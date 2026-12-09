@@ -2,7 +2,7 @@
 
 ## Full documentation in English
 
-### Actual for R-1.0.3 Version
+### Actual for R-1.0.4 Version
 
 > **IceBoxEngine** is extensible in two complementary ways:
 >
@@ -425,8 +425,8 @@ open them with `OpenAsset`.
 `FireEvent`, `GetLuaState` and `CheckScriptPath`. `GetConfigString`/`SetConfigString` are a simple
 in-memory key/value store shared by all runtime plugins; `FireEvent` emits a Lua event
 that `On("name", handler)` listeners receive. `CheckScriptPath(h, path, write, errorBuf, errorBufSize)`
-applies the engine's rules for file paths that scripts pass in (inside the game folders, no `..`; see
-[LuaAPI 41.3](LuaAPI-EN-DOC.md#413-sandbox)) — call it before your plugin reads, writes or uploads a path a
+applies the engine's rules for file paths that scripts pass in (inside the game folders, no `..`, no addresses such
+as `content://…`; see [LuaAPI 41.3](LuaAPI-EN-DOC.md#413-sandbox)) — call it before your plugin reads, writes or uploads a path a
 script gave it. It returns `false` and writes the reason into `errorBuf` for a refused path.
 
 API version 2 appends the functions that extend the engine itself
@@ -445,7 +445,10 @@ API version 2 appends the functions that extend the engine itself
 * **Entities:** `EntityExists(uuid)`, `FindEntityByName(name)` (`0` when none),
   `GetEntityTransform(uuid, position[3], scale[2], &rotation)` and
   `SetEntityTransform(uuid, position, scale, rotation)` — pass `nullptr` for a part you do not
-  want to read or change; a physics body follows the new position and rotation.
+  want to read or change; a physics body moves to the new position and rotation together with
+  its separate collider bodies, without the smoothing of physics interpolation, and a new scale
+  rebuilds the entity's colliders, as the Lua setters do
+  ([Lua API → Transform and physics bodies](LuaAPI-EN-DOC.md#transform-and-physics-bodies)).
 
 Entities are addressed by their **UUID** — the `Entity` field of a component context, or the
 value `EnumEntities` reports. All of these functions work on the scene that is running (Play
@@ -1225,7 +1228,7 @@ IceBox::IceComponentTypeDesc kSpinnerType = [] {
 | `Flags` | `ICE_COMPONENT_UNIQUE` — at most one instance per entity. `ICE_COMPONENT_DRAW_IN_GAME` — `OnDraw` also runs in the game. |
 | `Properties`, `PropertyCount` | The values every instance carries. |
 | `OnStart(ctx, user)` | The instance starts running: the first runtime frame it exists in. |
-| `OnUpdate(ctx, dt, user)` | Every runtime frame while the entity is enabled. |
+| `OnUpdate(ctx, dt, user)` | Every runtime frame while the entity is enabled together with all its parents ([disabling an entity](LuaAPI-EN-DOC.md#disabling-an-entity)). `dt` is in the entity's own time — the game delta times its [time scale](LuaAPI-EN-DOC.md#per-entity-time-scale), like the `dt` of its scripts. |
 | `OnStop(ctx, user)` | The instance stops: Play stops, the level changes, the component or its entity is removed, or your plugin unloads. |
 | `OnDraw(ctx, draw, user)` | Draws the instance — in the editor viewport and the Class Editor always, in the game with `ICE_COMPONENT_DRAW_IN_GAME`. |
 | `User` | Handed to every callback. |
@@ -1427,7 +1430,7 @@ Mods/MyMod/
 ```
 
 This mirrors the bundled `Mods/PlatformerTimeAttack`, which ships a HUD class, a HUD
-widget with its own script, a sprite atlas, a font and two sounds.
+widget with its own script, a sprite atlas, a font, two sounds and a localization table.
 
 ### 4.3 The `mod.json` manifest
 
@@ -1530,6 +1533,27 @@ end
   script, so replacing one changes it only for your mod.
 * Widget (UI) scripts run in a separate Lua state; a mod's changes do not reach them.
 
+#### Mods started by the game
+
+Because a mod shares `_G`, `package.loaded` and every module the game has loaded, a mod can replace any rule of the
+game. A game that has to keep its rules out of reach of mod code turns on **Edit → Preferences → Engine →
+Scripting → Mods Are Started by the Game** (`Engine.GameStartsMods` in `Config/Engine.json`). The engine then never
+runs a mod: it still discovers mods, lists them in the `Mods` API, installs and removes player mods and saves which
+ones are enabled, but runs no entry script and dispatches no hook of [4.5](#45-lifecycle-hooks). The game loads the
+files of the mods it chooses into an environment it builds itself — `loadfile(path, "t", env)` reads the folders of
+the discovered mods — so mod code reaches only what the game puts into that environment, and tables put there as
+read-only views made with [`ReadOnly`](LuaAPI-EN-DOC.md#readonly--read-only-views-of-tables) can be read but not
+changed; [Lua API → Mods started by the game](LuaAPI-EN-DOC.md#mods-started-by-the-game) has an example. Plugins that players
+put into their own `Plugins/` folder on macOS and iOS ([5.5](#55-player-installed-plugins--mods)) are not loaded in
+this mode, because native code cannot be sandboxed. The Mods tab of the Plugins & Mods panel says so above the list,
+and ticking a mod there only marks it enabled.
+
+Together with **Protect Content**
+([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)) the game's own code also
+stays out of sight: it ships as bytecode inside a pak encrypted with the game's key, the game mounts no pak a player
+puts next to it, and scripts — mods included — have no `string.dump` to turn a game function back into bytecode.
+Mods themselves stay Lua source and load as described above.
+
 ### 4.5 Lifecycle hooks
 
 Define these as **global functions** in your entry script (or in a file pulled in with
@@ -1570,6 +1594,31 @@ The Content Browser indexes the project's `Content/` tree, not `Mods/`, so mod a
 not browsable in the editor — that is by design: a mod resolves its own files through
 `MOD_DIR` at runtime. For the asset types you can ship (sprites, classes, widgets,
 materials, …) and how they work, see [Assets & Content Browser](Assets-EN-DOC.md).
+
+Data files of your own — item tables in JSON, dialogue texts, CSV balance sheets — are read
+with [`Content`](LuaAPI-EN-DOC.md#content--reading-the-games-own-files):
+
+```lua
+local items = Content.ReadJson(MOD_DIR .. "/Data/Items.json")
+for _, path in ipairs(Content.List(MOD_DIR .. "/Data/Quests", { extension = "json" })) do
+    RegisterQuest(Content.ReadJson(path))
+end
+```
+
+`Content` reads every file of a mod's folder, its Lua scripts included, so a mod menu can show a
+mod's code; the code itself still runs through `ModRequire` and the other loaders. The game's own
+code stays closed to `Content` — its levels, classes, widgets and effects give their data without
+the code — unless the project turns on **Edit → Preferences → Engine → Scripting → Content Reads
+Game Scripts**.
+
+The engine loads the localization tables of the game's `Content` by itself; a mod's texts live in a
+`.ice_localization` table of its own, which the mod adds on top with `LoadLocalization`. Its keys win
+over the same keys of the game, so a mod can also retranslate the game
+([Lua API → Localization](LuaAPI-EN-DOC.md#28-localization--localization)):
+
+```lua
+LoadLocalization(MOD_DIR .. "/Localization/LC_MyMod.ice_localization")
+```
 
 ### 4.7 Load order & dependencies
 
@@ -1638,7 +1687,8 @@ Open it from `Tools → Plugins & Mods`. It has two tabs:
   ([3.14.3](#3143-engine-settings)).
 * **Mods (Lua)** — the same layout for mods, plus each mod's **Load Order**. A mod that is
   enabled but not yet running shows a yellow `[Pending]` badge; a running one turns green
-  with `[Loaded]`.
+  with `[Loaded]`. When the game starts mods itself ([4.4](#mods-started-by-the-game)), a
+  note above the list says so and enabled mods get no `[Pending]` badge.
 
 Both list tabs have a **Refresh** button and a **search box** that filters the list by
 name (case-insensitive substring). Toggling a checkbox immediately writes the
@@ -1709,10 +1759,13 @@ The values of the settings plugins declare live in a third file, `Config/Engine.
 file ships with the game, so a game starts with the values you saved; the values of a plugin
 that is not loaded stay in the file untouched.
 
-> **Read-only installs.** If the config lives inside a macOS `.app` bundle, the engine
-> keeps the shipped file as the baseline and writes/reads a per-user override in the
-> writable config directory, so a player's choices survive without touching the signed
-> bundle.
+> **Player choices outside the game folder.** When a shipped game does not write into its own
+> folder — a macOS `.app` bundle, a game installed into `%ProgramFiles%` or `/opt`, a build
+> with **Keep Player Data in the User Folder**
+> ([Profiling & Building → 7.5](Profiling-And-Building-EN-DOC.md#75-where-a-shipped-game-keeps-its-player-data)) —
+> the engine keeps the shipped file as the baseline and writes/reads a per-user override in
+> the `Config/` folder of the game's writable data folder, so a player's choices survive
+> without touching the installed files.
 
 ### 5.3 Managing mods from Lua
 
@@ -1740,6 +1793,9 @@ Mods can also be inspected and managed at runtime from script through the engine
 Mods.SetEnabled("PlatformerTimeAttack", false)
 Mods.Refresh()
 ```
+
+With **Mods Are Started by the Game** ([4.4](#mods-started-by-the-game)) none of these functions runs a mod: they
+only change which mods are installed and enabled, and `loaded` stays `false`.
 
 Extra search paths are what let mods live outside the game folder. Register the folders that hold them and rescan;
 nothing is copied:
@@ -1804,7 +1860,8 @@ A shipped game also loads mods the player installs, on **every platform**:
 
 The player's mods folder is `Mods/` in the game's writable data location, and
 `Mods.GetUserFolder()` returns it. On Windows and Linux that is the game's own `Mods/` when the
-game folder is writable, otherwise `Mods/` in the game's per-user data folder; on macOS it lies
+game folder is writable and the game was not built with **Keep Player Data in the User Folder**,
+otherwise `Mods/` in the game's per-user data folder; on macOS it lies
 outside the signed `.app`, in that same per-user data folder, and on iOS it is
 `Documents/Mods`, which players can also reach in the Files app. Every game has a data folder
 of its own, named after its publisher and game name
@@ -1817,7 +1874,8 @@ On **macOS and iOS** the first run also creates a user content root — the app'
 data directory, or `Documents` on iOS — with `Saves/`, `Config/`, `Mods/`, `Plugins/` and a
 short `README.txt` explaining the layout. A folder with a valid `plugin.json` dropped into that
 `Plugins/` is loaded as well: player-installed **plugins** exist on those two platforms only.
-This is what lets players extend a signed, read-only build.
+This is what lets players extend a signed, read-only build. A game that starts mods itself
+([4.4](#mods-started-by-the-game)) does not load them.
 
 ## 6. How plugins & mods are loaded
 
@@ -1840,7 +1898,8 @@ runtime. Its flow:
    dependencies).
 4. **Load enabled mods** — this happens at **play/runtime start**, not at editor startup.
    Resolve order from `LoadOrder` + dependencies (skipping cycles), run each mod's entry
-   script in its own environment, and call `OnModLoad`.
+   script in its own environment, and call `OnModLoad`. A game that starts mods itself
+   ([4.4](#mods-started-by-the-game)) skips this step.
 5. **Dispatch** — forward `OnUpdate` (runtime frames), runtime start/stop, level
    start/end/update, Lua/Python registration and events to the loaded plugins/mods, gated
    by API version where relevant. Every dispatch is exception-guarded.
@@ -1903,7 +1962,10 @@ When you build a game (see
 * Then **overlays the built plugin artifacts** on top: only the compiled library
   (`.dll`/`.so`/`.dylib`), its `.pdb` if present, and `plugin.json`.
 * For **mods**, ships the whole enabled mod folder (its `Content/`, `main.lua`,
-  `mod.json`, icon, README), since mods are loaded as-is at runtime.
+  `mod.json`, icon, README), since mods are loaded as-is at runtime. **Protect Content**
+  ([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content))
+  encrypts and compiles only the game's own `Content/`: mod folders ship as they are, and mods
+  stay Lua source.
 
 Per-platform placement:
 
@@ -2047,7 +2109,8 @@ the launcher copies packages there from the engine's own `Plugins/` and `Mods/`
 ([5.4](#54-the-launchers-plugins--mods-tab)) — and a plugin's library is loaded from its own
 folder, `Plugins/<Name>/`. A shipped game looks next to its executable (inside the `.app` on
 macOS, in the APK on Android — see [7.2](#72-what-the-build-does)) and additionally scans the
-player's mods folder (every platform) and, on macOS/iOS, the player's `Plugins/` folder. When a
+player's mods folder (every platform) and, on macOS/iOS, the player's `Plugins/` folder (not
+when the game starts mods itself — [4.4](#mods-started-by-the-game)). When a
 game is built, CMake looks for plugin sources in the project root first and then in the engine
 root ([3.10](#310-the-plugins-cmakeliststxt)).
 
@@ -2056,6 +2119,27 @@ Not by default. Lua scripts, mods included, cannot load native libraries (`packa
 C modules through `require`) or precompiled bytecode unless the project enables
 **Edit → Preferences → Engine → Allow Lua Native Modules and Bytecode** — and with that option on,
 any mod can run native code on the player's machine. For native code of your own, write a plugin.
+
+**Can a mod change my game's own rules?**
+By default, yes: a mod shares `_G` and every loaded module with the game
+([4.4](#44-the-mod-environment--injected-globals)). To keep your rules out of its reach, turn on
+**Edit → Preferences → Engine → Scripting → Mods Are Started by the Game** and load the mods into
+an environment of your own ([Mods started by the game](#mods-started-by-the-game)).
+
+**Can a mod use the network or the web page?**
+Yes, like any engine module: with [`Http`](LuaAPI-EN-DOC.md#81-http--web-requests-and-rest-apis) a mod
+sends web requests to `https://` addresses (and to `http://` ones when the project allows plain HTTP),
+and in a Web build [`Web`](LuaAPI-EN-DOC.md#82-web--javascript-bridge-for-web-builds) lets it call the
+page's JavaScript. A game that has to keep the network or the page to itself turns on **Mods Are
+Started by the Game** and leaves `Http` and `Web` out of the environment it gives the mods
+([Mods started by the game](#mods-started-by-the-game)).
+
+**Can players read my game's scripts and assets?**
+In a build with **Pack Content** they cannot browse loose files, but the archive format is open: the
+file names are in plain sight and every file is an ordinary zstd stream. **Protect Content** encrypts the
+archive with the game's key, compiles the game's Lua to bytecode and removes `string.dump` from scripts
+([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)). Mods are not
+affected: they stay Lua source.
 
 **My mod's content can't be found.**
 Build paths from `MOD_DIR` (e.g. `MOD_DIR .. "/Content/Classes/Foo.ice_class"`); don't

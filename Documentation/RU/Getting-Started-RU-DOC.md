@@ -2,7 +2,7 @@
 
 ## Полная документация на русском языке
 
-### Актуальная для версии R-1.0.3
+### Актуальная для версии R-1.0.4
 
 > Это **первая остановка** для всех, кто только что установил **IceBoxEngine**.
 > Ещё до того, как вы откроете редактор, вас встречают два небольших
@@ -133,14 +133,14 @@ IceBoxEngine поставляется в виде **трёх отдельных 
 под которые они собраны:
 
 ```
-IceBoxEngine-1.0.3-Release-Windows-x64-Setup.exe
-IceBoxEngine-1.0.3-Release-Windows-x86-Setup.exe
-IceBoxEngine-1.0.3-Release-Windows-arm64-Setup.exe
-IceBoxEngine-1.0.3-Release-Linux-x64-Setup.deb
-IceBoxEngine-1.0.3-Release-Linux-x86-Setup.deb
-IceBoxEngine-1.0.3-Release-Linux-arm64-Setup.deb
-IceBoxEngine-1.0.3-Release-macOS-arm64-Setup.pkg
-IceBoxEngine-1.0.3-Release-macOS-x64-Setup.pkg
+IceBoxEngine-1.0.4-Release-Windows-x64-Setup.exe
+IceBoxEngine-1.0.4-Release-Windows-x86-Setup.exe
+IceBoxEngine-1.0.4-Release-Windows-arm64-Setup.exe
+IceBoxEngine-1.0.4-Release-Linux-x64-Setup.deb
+IceBoxEngine-1.0.4-Release-Linux-x86-Setup.deb
+IceBoxEngine-1.0.4-Release-Linux-arm64-Setup.deb
+IceBoxEngine-1.0.4-Release-macOS-arm64-Setup.pkg
+IceBoxEngine-1.0.4-Release-macOS-x64-Setup.pkg
 ```
 
 **Windows.** Файл `…-Setup.exe` — это установщик **NSIS**, ему нужны права
@@ -245,10 +245,10 @@ desktop-файлов и MIME.
 
 | Файл | Для чего |
 | ---- | -------- |
-| `IceBoxEngine-1.0.3-Release-Android-arm64-v8a.apk` | Любой телефон или планшет примерно последних восьми лет. **Если не знаете, что выбрать — берите этот.** |
-| `IceBoxEngine-1.0.3-Release-Android-armeabi-v7a.apk` | Старые 32-битные ARM-устройства |
-| `IceBoxEngine-1.0.3-Release-Android-x86_64.apk` | Эмуляторы Android на ПК, Chromebook, x86-планшеты |
-| `IceBoxEngine-1.0.3-Release-Android-x86.apk` | 32-битные x86-эмуляторы и совсем старые x86-планшеты |
+| `IceBoxEngine-1.0.4-Release-Android-arm64-v8a.apk` | Любой телефон или планшет примерно последних восьми лет. **Если не знаете, что выбрать — берите этот.** |
+| `IceBoxEngine-1.0.4-Release-Android-armeabi-v7a.apk` | Старые 32-битные ARM-устройства |
+| `IceBoxEngine-1.0.4-Release-Android-x86_64.apk` | Эмуляторы Android на ПК, Chromebook, x86-планшеты |
+| `IceBoxEngine-1.0.4-Release-Android-x86.apk` | 32-битные x86-эмуляторы и совсем старые x86-планшеты |
 
 В каждом файле только одна архитектура — именно поэтому он небольшой; не тот файл просто
 не установится с ошибкой `INSTALL_FAILED_NO_MATCHING_ABIS`, так что ошибиться нестрашно —
@@ -565,7 +565,7 @@ Android неудачный старт Vulkan переходит на OpenGL ES 3
 ┌───────────────────┬──────────────────────────────────────────────┐
 │ 🧊 лого           │                                              │
 │ IceBoxEngine™     │                                              │
-│ Release 1.0.3     │          Содержимое активной вкладки         │
+│ Release 1.0.4     │          Содержимое активной вкладки         │
 │ ───────────────── │   (Мои проекты / Новый проект / Плагины и    │
 │ Мои проекты       │    моды / Настройки / О программе)           │
 │ Новый проект      │                                              │
@@ -900,7 +900,7 @@ all of the code used other than those components.
 ```json
 {
     "Name": "MyNewGame",
-    "EngineVersion": "1.0.3",
+    "EngineVersion": "1.0.4",
     "StartScene": "Content/Levels/L_Frost_Title.icemap",
     "UseCurrentLevelAsStartScene": false,
     "ScriptingMode": "Code",
@@ -971,7 +971,7 @@ all of the code used other than those components.
 
 И `Scripting`, и `Platforms` принимают щедрый набор написаний, поэтому каталог,
 написанный руками, редко приходится править: `lua`, `script`, `text`, `cpp`
-означают *Код*; `visual`, `graph`, `nodes`, `nodegraph`, `blueprint` — *Визуальный*;
+означают *Код*; `visual`, `graph`, `nodes`, `nodegraph` — *Визуальный*;
 `any`, `both`, `all`, `either`, `mixed`, `*` — оба режима. Платформы понимают `win`,
 `win64`, `pc`, `osx`, `darwin`, `mac`, `html5`, `wasm`, `webgl`, `emscripten` и
 подобные.

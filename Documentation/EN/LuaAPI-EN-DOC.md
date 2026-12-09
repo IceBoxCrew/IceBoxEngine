@@ -2,7 +2,7 @@
 
 ## Full documentation in English
 
-### Actual for R-1.0.3 Version
+### Actual for R-1.0.4 Version
 
 > **IceBoxEngine** uses **Lua** through **sol2** to script gameplay logic.
 > Scripts can be embedded in `.ice_class` (entity classes), `.icemap` (level scripts),
@@ -46,15 +46,20 @@
 3. [Script lifecycle](#3-script-lifecycle)
 4. [Transform — Position, Scale, Rotation](#4-transform--position-scale-rotation)
 5. [Physics — Physics (Box2D)](#5-physics--physics-box2d)
+   - [Contacts — what the entity touches now](#contacts--what-the-entity-touches-now)
+   - [Ignoring collisions between two entities](#ignoring-collisions-between-two-entities)
 6. [Input — Input (Keyboard, Mouse, Gamepad, Touch)](#6-input--input-keyboard-mouse-gamepad-touch)
    - [Button prompts — the right key or button on screen](#button-prompts--the-right-key-or-button-on-screen)
    - [Gesture recognition — shapes drawn by the player](#gesture-recognition--shapes-drawn-by-the-player)
+   - [Input simulation — automated tests (InputSim)](#input-simulation--automated-tests-inputsim)
 7. [Entity — Entities](#7-entity--entities)
+   - [Disabling an entity](#disabling-an-entity)
 8. [Sprite — Sprites](#8-sprite--sprites)
 9. [Flipbook — Frame Animation](#9-flipbook--frame-animation)
 10. [Animation — Animator (State Machine)](#10-animation--animator-state-machine)
    - [Skeleton — Bone Animation and Ragdoll](#105-skeleton--bone-animation-and-ragdoll)
 11. [Camera — Camera](#11-camera--camera)
+   - [Pixel Perfect](#pixel-perfect)
    - [Camera rig — dead zone, look-ahead, groups, rooms and shake](#camera-rig--dead-zone-look-ahead-groups-rooms-and-shake)
 12. [Audio — Sound and Music](#12-audio--sound-and-music)
    - [Sounds made in code](#sounds-made-in-code)
@@ -67,13 +72,18 @@
    - [World Override — Persistent Level Override (Physics + Rendering)](#134-world-override--persistent-level-override-physics--rendering)
 14. [Collision — Collisions (AABB)](#14-collision--collisions-aabb)
 15. [Traces — Tracing (Raycast and Shape Sweep)](#15-traces--tracing-raycast-and-shape-sweep)
+   - [Picking by pixels — sprites, flipbooks and skeletons under a point](#picking-by-pixels--sprites-flipbooks-and-skeletons-under-a-point)
 16. [Time — Time and Timers](#16-time--time-and-timers)
+   - [Per-entity time scale](#per-entity-time-scale)
+   - [Real time — `unscaledTime` and `pausesWithGame`](#real-time--unscaledtime-and-pauseswithgame)
+   - [Timers, tweens and coroutines of an entity](#timers-tweens-and-coroutines-of-an-entity)
    - [HitStop — freeze frames on impact](#hitstop--freeze-frames-on-impact)
 17. [Tween — Smooth Value Animations](#17-tween--smooth-value-animations)
 18. [Coroutine — Coroutines](#18-coroutine--coroutines)
    - [Worker — background Lua machines](#worker--background-lua-machines)
 19. [FSM — Finite State Machine](#19-fsm--finite-state-machine)
 20. [Scene — Scenes, Saves, Files](#20-scene--scenes-saves-files)
+   - [Content — reading the game's own files](#content--reading-the-games-own-files)
    - [JSON](#json)
    - [Hashing, Base64 and encryption (`Crypto`)](#hashing-base64-and-encryption-crypto)
 21. [Widget — UI widgets](#21-widget--ui-widgets)
@@ -102,6 +112,7 @@
    - [Tilesets made in code](#tilesets-made-in-code--tileset)
    - [Tilemaps made in code](#tilemaps-made-in-code--tilemap)
 31. [Component — Component Checks and Management](#31-component--component-checks-and-management)
+   - [Finding entities by component](#finding-entities-by-component)
 32. [Network — Multiplayer (Network)](#32-network--multiplayer-network)
    - [Rollback — Deterministic Rollback Netcode (Rollback)](#325-rollback--deterministic-rollback-netcode-rollback)
 33. [Navigation — Navigation and Pathfinding](#33-navigation--navigation-and-pathfinding)
@@ -111,10 +122,15 @@
 36. [PointMarker — Point Markers](#36-pointmarker--point-markers)
 37. [DataUtils — Data Structures and Utilities](#37-datautils--data-structures-and-utilities)
    - [Data — native binary serialization](#data--native-binary-serialization)
+   - [PriorityQueue — queue by priority](#priorityqueue--queue-by-priority)
+   - [Deque — double-ended queue](#deque--double-ended-queue)
+   - [UndoStack — undo and redo](#undostack--undo-and-redo)
+   - [ReadOnly — read-only views of tables](#readonly--read-only-views-of-tables)
 38. [Material — Materials and Shaders](#38-material--materials-and-shaders)
 39. [Destruction — Destruction](#39-destruction--destruction)
 40. [Practical examples](#40-practical-examples)
 41. [Mods — Mod System](#41-mods--mod-system)
+   - [Mods started by the game](#mods-started-by-the-game)
    - [Mods Lua API (`Mods.*`)](#4110-mods--lua-api-for-mod-management)
    - [Installing mods from inside the game](#4111-installing-and-removing-mods-from-inside-the-game)
 42. [DLC — Downloadable Content](#42-dlc--downloadable-content)
@@ -154,7 +170,21 @@
 75. [Ballistics — Trajectories and Aiming](#75-ballistics--trajectories-and-aiming)
 76. [Bullets — Bullet Patterns and Emitters](#76-bullets--bullet-patterns-and-emitters)
 77. [System — Operating System and Window](#77-system--operating-system-and-window)
+   - [Window — title, position, state and limits](#window--title-position-state-and-limits)
+   - [System information](#system-information)
+   - [Message box](#message-box)
 78. [PixelWorld — Cell Simulation, Pixel Bodies and Per-Pixel Light](#78-pixelworld--cell-simulation-pixel-bodies-and-per-pixel-light)
+79. [CrashReport — Crash Report Context and Non-Fatal Errors](#79-crashreport--crash-report-context-and-non-fatal-errors)
+80. [Geometry — Polygons, Clipping, Offsets and Contours](#80-geometry--polygons-clipping-offsets-and-contours)
+81. [Http — Web Requests and REST APIs](#81-http--web-requests-and-rest-apis)
+   - [Downloads to a file](#downloads-to-a-file)
+   - [Forms and file uploads](#forms-and-file-uploads)
+   - [Plain HTTP](#plain-http)
+82. [Web — JavaScript Bridge for Web Builds](#82-web--javascript-bridge-for-web-builds)
+   - [Page events](#page-events)
+   - [Recipes for game portals](#recipes-for-game-portals)
+83. [RichText — Text Markup](#83-richtext--text-markup)
+   - [Text from players](#text-from-players)
 
 ---
 
@@ -348,6 +378,11 @@ More math and logic nodes:
   Vec4 / Color** split it. **Make Rect** / **Break Rect** (*X*, *Y*, *W*, *H*) and **Make Transform** /
   **Break Transform** (*X*, *Y*, *Z*, *Rotation*, *Scale X*, *Scale Y*) do the same for the Lua `Rect`
   and `Transform` values.
+* **Break Contact** splits the *contact* pin of the collision, sensor and hit events into *Other Collider*,
+  *Has Point*, *X*, *Y*, *Normal X*, *Normal Y* and *Speed*; *Has Point* is false in **On Collision Exit** and the
+  sensor events, which carry only *Other Collider* ([Contact data](#entity-script-entity-script)). The compiled
+  event declares the `contact` parameter only while its pin is wired (or a **Parent** call node of the event
+  forwards it), so a graph without it builds no contact table.
 * **Equal (Case Insensitive)** compares two strings ignoring letter case.
 * **Format Number** turns a number into text with a fixed number of *Decimals* and, with
   *Min Integer Digits*, leading zeros — `Format Number(7.456, 2, 2)` gives `"07.46"`, handy for
@@ -462,8 +497,8 @@ that class and of its parent classes:
 | **Gate** | *Enter* passes only while open. *Open*, *Close* and *Toggle* change it; *Start Closed* sets the initial state. |
 | **MultiGate** | Each *Enter* fires the next output (or a random unused one with *Is Random*). *Loop* starts over after the last output, *Start Index* picks the first one, *Reset* clears it. |
 | **Switch on Int / String / Enum** | Fires the matching case, otherwise *Default*. Cases are edited in Details; *Switch on Enum* gets one output per enum value. |
-| **Delay** | Waits *Duration* seconds, then continues. While it is waiting, further triggers are **ignored**. |
-| **Retriggerable Delay** | Every trigger restarts the countdown; continues once, *Duration* seconds after the last trigger. |
+| **Delay** | Waits *Duration* seconds, then continues. While it is waiting, further triggers are **ignored**. With *Unscaled Time* it counts real seconds: slow motion and hit stops do not stretch the wait and it keeps counting while the game is paused; *Pauses With Game* holds it during a pause ([Real time](#real-time--unscaledtime-and-pauseswithgame)). |
+| **Retriggerable Delay** | Every trigger restarts the countdown; continues once, *Duration* seconds after the last trigger. *Unscaled Time* and *Pauses With Game* work as on **Delay**. |
 | **Is Valid** | Branches on whether the value is not `nil`. |
 
 State such as a Gate being open or a pending Delay belongs to each entity separately.
@@ -472,7 +507,10 @@ State such as a Gate being open or a pending Delay belongs to each entity separa
 
 Select a **Timeline** node to set its *Length*, *Loop* and *Rate* and to add tracks — Float,
 Vec2, Vec3 or Color, each with an easing. **Edit Curves** opens the keyframe editor. Every
-track becomes an output pin that holds its current value.
+track becomes an output pin that holds its current value. **Unscaled Time** plays the timeline
+on real time, so slow motion and hit stops do not change its pace and it keeps playing while the
+game is paused; **Pauses With Game** (with Unscaled Time) holds it during a pause
+([Real time](#real-time--unscaledtime-and-pauseswithgame)).
 
 | Input | Effect |
 |-------|--------|
@@ -952,9 +990,10 @@ the end of it.
 | **Axes** | **X+** is right, **X−** is left; **Y+** is up, **Y−** is down — in the world, on screen and in every normalized space below. |
 | **Rotation** | Degrees, **clockwise is positive**, counter-clockwise negative: entity and instance transforms, physics bodies and rotated queries (`OverlapBoxRotated`, `BoxTraceRotated`, …), joints, the camera roll, widgets, tiles, decals, attach points, light cookies and particles (Initial Rotation, Rotation Over Life, Orbit, Vortex, Custom Script). `RotatePoint`, `AngleToDirection`, `DirectionToAngle` and `SignedAngle` follow the same rule: `0°` points right, `90°` points down. |
 | **Pivots and normalized points** | `0..1`, **`(0, 0)` is the bottom-left corner**, `(1, 1)` the top-right: `SetSpritePivot`, `Draw.SetPivot` and the `px, py` fields, frame-region pivots, attach points, collision polygons, widget element pivots, decal pivots. |
-| **Flip X / Flip Y** | Both **off** = exactly as authored. **Flip X** mirrors horizontally and **Flip Y** vertically, around the pivot — the same for sprites, flipbooks, skeletons (the whole rig), tilemaps (layout, tile images and tile colliders), FX and decals. A widget element flips in place around its own center, together with all of its children, so its layout slot does not move. |
-| **Screen space** | Pixels of the game viewport with the **origin at the bottom-left corner**, Y up: `Draw` in `screen` space, `GetMousePosition` / `GetMouseX` / `GetMouseY`, `GetTouchPositionPixels`, `GetPointerScreenPosition`, `ScreenToWorld` / `WorldToScreen`, `SetCursorPosition`, the gamepad cursor, `OverlapAtScreenPoint`, `GetEntitiesInScreenRect`. `GetViewportSize()` returns its size. |
-| **Normalized screen** | `0..1` over the game viewport, origin at the bottom-left: `GetTouchPosition`, virtual sticks and virtual buttons. |
+| **Flip X / Flip Y** | Both **off** = exactly as authored. **Flip X** mirrors horizontally and **Flip Y** vertically, around the pivot — the same for sprites, flipbooks, skeletons (the whole rig), tilemaps (layout, tile images and tile colliders), FX and decals. A widget element flips in place around its own center, together with all of its children, so its layout slot does not move. The entity's **Flip X** — the flip of its first sprite, flipbook or skeleton — also mirrors its colliders, joints and point and spot lights around the entity's origin: positions, rotations, the sides of one-way colliders, spot directions and light cookies, a true mirror of the whole layout. Flip Y does not move them. A one-way side stays in the axes of its body and is swapped only by a full mirror: the entity's Flip X for colliders, the Flip X / Flip Y of a sprite or flipbook for its collision polygon and of a tilemap instance for its tiles. |
+| **Negative scale** | A negative entity or instance scale mirrors along that axis the way the art is mirrored: positions, images and shapes flip (a box collider around its anchor corner, a spot light's direction in its own axes), while the turn of rotated children stays as authored — a sprite rotated by 30° stays rotated by 30°, and so do rotated colliders, Separate Body parts and the axes, limits and motors of joints. The side of a one-way shape does not change either. For a full physical mirror use Flip X. |
+| **Screen space** | Pixels of the game viewport with the **origin at the bottom-left corner**, Y up: `Draw` in `screen` space, `GetMousePosition` / `GetMouseX` / `GetMouseY`, `GetTouchPositionPixels` / `GetTouchPositionPixelsById`, `GetPointerScreenPosition`, `ScreenToWorld` / `WorldToScreen`, `SetCursorPosition`, the gamepad cursor, `OverlapAtScreenPoint`, `GetEntitiesInScreenRect`. `GetViewportSize()` returns its size. With [Pixel Perfect](#pixel-perfect) on, the game viewport is the game area, and with its **Buffer** screen UI screen-space `Draw` and widgets count in game pixels (`PixelPerfect.ScreenToCanvas`). |
+| **Normalized screen** | `0..1` over the game viewport, origin at the bottom-left: `GetTouchPosition` / `GetTouchPositionById`, `GetTouchDelta` / `GetTouchDeltaById`, virtual sticks and virtual buttons. |
 | **Directions from input** | Y+ is up: mouse, touch and swipe deltas, gamepad sticks and the `lefty` / `righty` axes (pushed up = `+1`), virtual stick axes, `GetUniversalMovement`, local-player movement and aim. |
 | **Exception — inside an image** | A rectangle or UV *inside an image* keeps the image's own raster layout, **origin at the top-left**, `v` growing downward: `SetSpriteRegion`, a sprite's `SourceRect`, the `sx, sy` of `Draw.Region` / `Draw.Quad`, the `u, v` of `Draw`, frame-region `x, y`, atlas and slicer rectangles, and material texture coordinates (including the Panner, Rotator and Tiler nodes). |
 | **Exception — UI layout** | Widget element *positions* are layout offsets from the anchor that grow **downward**, like every UI layout tool (a vertical box stacks from the top). Element pivots, rotation and flips follow the rules above. |
@@ -2107,6 +2146,7 @@ local enemies = {
 table.sort(enemies, function(a, b)
     return a.hp < b.hp  -- By HP (weak to strong)
 end)
+-- table.sort is stable: enemies with equal HP keep their order
 
 -- ═══════════════════════════════════
 -- CONCATENATION
@@ -2783,10 +2823,13 @@ local hp = Math.Clamp(150, 0, 100)  -- 100
 > `loadfile`, `dofile` and the `package.path` templates read through the same virtual file
 > system, so they work in packed builds too. Relative paths are resolved from the project root as
 > before; an absolute path must lie inside the project folder, the game's data folder or the folder
-> of a discovered mod (`MOD_DIR`), and `..` is not allowed in these paths. A folder registered with
+> of a discovered mod (`MOD_DIR`), and `..` and addresses such as `content://…` are not allowed in these paths. A folder registered with
 > `Mods.AddSearchPath` counts only through the mods found in it. Scripts load Lua source only:
 > bytecode and native modules need the project option described under
-> [Standard libraries](#standard-libraries).
+> [Standard libraries](#standard-libraries). A game built with **Protect Content** is the one
+> exception: `require`, `loadfile` and `dofile` also load the bytecode of the game's own encrypted
+> pak, where every `.lua` of `Content/` is compiled, and errors still name the file and the line
+> ([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)).
 
 ---
 
@@ -2915,15 +2958,15 @@ scripts and widget scripts):
 
 | Library | Available | Notes |
 | ------- | --------- | ----- |
-| `base` | ✅ | `print` is redirected to the engine log, like `Print`. Unlike `Print` it takes any number of values of any type and joins them with tabs, as in standard Lua. `load`, `loadfile` and `dofile` accept Lua source only; `loadfile` and `dofile` read inside the game folders ([Modules and require](#modules-and-require)). |
-| `string` | ✅ | Lua patterns, `string.format`, … |
-| `table` | ✅ | `table.insert`, `table.sort`, … |
+| `base` | ✅ | `print` is redirected to the engine log, like `Print`. Unlike `Print` it takes any number of values of any type and joins them with tabs, as in standard Lua. `load`, `loadfile` and `dofile` accept Lua source only; `loadfile` and `dofile` read inside the game folders ([Modules and require](#modules-and-require)). In a game built with **Protect Content**, `loadfile` and `dofile` also load the bytecode of the game's own encrypted pak. |
+| `string` | ✅ | Lua patterns, `string.format`, … In a game built with **Protect Content** `string.dump` is absent, in workers too, so no script — a mod included — can turn the game's functions back into bytecode ([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)). |
+| `table` | ✅ | `table.insert`, `table.sort`, … `table.sort` is a stable merge sort: elements equal for the comparator keep their order, the same way in the Game and Widget machines and in workers, on every run and platform. |
 | `math` | ✅ | See also the engine math functions (`Clamp`, `Lerp`, `Remap`, … — [section 25](#25-math--math-and-noise)). |
 | `coroutine` | ✅ | See also `StartCoroutine` / `WaitSeconds` below. |
 | `utf8` | ✅ | `utf8.len`, `utf8.char`, `utf8.codepoint`, `utf8.codes`, `utf8.offset`, `utf8.charpattern`. |
 | `package` | ✅ | `require` — see [Modules and require](#modules-and-require). Native modules (`package.loadlib`, C modules found through `package.cpath`) are off by default — see below. |
 | `os` | ❌ | It also exposes `os.execute` / `os.remove` / `os.exit`. Use the engine date/time API instead: `GetUnixTime`, `GetDateTable`, `FormatDate`. |
-| `io` | ❌ | Use the sandboxed `WriteFile` / `ReadFile` / `PersistentTable` / `SaveGameState` instead — they write only inside the save folder. |
+| `io` | ❌ | Use the sandboxed `WriteFile` / `ReadFile` / `PersistentTable` / `SaveGameState` instead — they write only inside the save folder. Read the files the game ships with [`Content`](#content--reading-the-games-own-files). |
 | `debug` | ❌ | The engine installs its own error handler, so **every runtime error already carries a full stack traceback**; `debug.sethook` would collide with the built-in Lua debugger. |
 
 > **Native modules and bytecode are off by default.** A script cannot load a native library
@@ -2984,9 +3027,9 @@ For an explicit traversal order, continue to use `Map.SortedKeys` or a sequence 
 
 The hash seed is separate from the engine's `RandomService`. Seed that generator independently with
 `math.randomseed`, `SetRandomSeed` or `RNG.SetSeed`; the same calls must consume random values in the same order.
-The option also leaves `table.sort` unstable: its randomized pivot selection is independent of the Lua hash seed.
-When the relative order of equal elements must repeat, use the stable [Array.Sort](#array) with the same input order
-and a correct deterministic comparator.
+`table.sort` does not depend on the option: it is stable in every machine, so elements equal for the comparator keep
+their input order on every run and platform. A comparator that is not a strict order (for example `<=`) raises no
+error but gives an unspecified order.
 
 A fixed hash seed weakens protection against deliberately constructed key collisions. Keep the option off unless
 your game needs repeatable hash-table traversal, particularly when tables accept untrusted keys.
@@ -3058,6 +3101,8 @@ end
 function OnFixedUpdate(dt)
     -- Called with FIXED step (for physics)
     -- Use for physics calculations
+    -- IsKeyJustPressed, IsActionJustPressed and the other "just" input
+    -- queries count here from the previous fixed step (see "Input in OnFixedUpdate")
 end
 
 function OnLateUpdate(dt)
@@ -3084,20 +3129,36 @@ function OnDestroy()
 end
 
 function OnEnable()
-    -- Called when the entity is enabled
+    -- Called when the entity turns on: SetEnabled(true) on it or on its parent
+    -- (see "Disabling an entity" in section 7)
 end
 
 function OnDisable()
-    -- Called when the entity is disabled
+    -- Called when the entity turns off: SetEnabled(false) on it or on one of its parents
+end
+
+function OnSaveSceneState()
+    -- Called right before the entity is written into a scene state snapshot
+    -- (SaveSceneState, every rollback frame): put the variables you want back into SetData
+    -- (see "Scene state snapshot" in section 20)
+    SetData("health", health)
+end
+
+function OnLoadSceneState()
+    -- Called after a snapshot is loaded, once every entity of it is back:
+    -- read your variables from GetData
+    health = GetData("health") or health
 end
 
 -- ═══════════════════════════════════
 -- COLLISIONS (Box2D physics)
 -- ═══════════════════════════════════
 
-function OnCollisionEnter(otherTag, otherEntityId, selfCollider)
+function OnCollisionEnter(otherTag, otherEntityId, selfCollider, contact)
     -- Collision with a physics body started
     -- selfCollider = name of this entity's collider that touched, e.g. "Feet"
+    -- contact = where and how they touched: contact.x, contact.y, contact.normalX,
+    -- contact.normalY, contact.speed, contact.otherCollider (see below)
     if otherTag == "Enemy" then
         health = health - 10
     end
@@ -3105,18 +3166,20 @@ end
 
 function OnCollisionStay(otherTag, otherEntityId, selfCollider)
     -- Every physics step while the bodies keep touching
+    -- (add a fourth parameter, contact, to get the current contact point too)
 end
 
-function OnCollisionExit(otherTag, otherEntityId, selfCollider)
-    -- Collision ended
+function OnCollisionExit(otherTag, otherEntityId, selfCollider, contact)
+    -- Collision ended (contact.otherCollider only)
 end
 
 -- ═══════════════════════════════════
 -- SENSORS (TRIGGERS)
 -- ═══════════════════════════════════
 
-function OnSensorEnter(otherTag, otherEntityId, selfCollider)
+function OnSensorEnter(otherTag, otherEntityId, selfCollider, contact)
     -- Enter sensor zone (collider with isSensor flag)
+    -- contact.otherCollider = the other entity's collider that entered
     if otherTag == "Coin" then
         DestroyEntity(otherEntityId)
         score = score + 1
@@ -3127,7 +3190,7 @@ function OnSensorStay(otherTag, otherEntityId, selfCollider)
     -- Every physics step while the other body stays in the sensor zone
 end
 
-function OnSensorExit(otherTag, otherEntityId, selfCollider)
+function OnSensorExit(otherTag, otherEntityId, selfCollider, contact)
     -- Exit sensor zone
 end
 
@@ -3135,8 +3198,8 @@ end
 -- HIT
 -- ═══════════════════════════════════
 
-function OnHit(otherTag, otherEntityId, speed, selfCollider)
-    -- Called when hit with a certain speed
+function OnHit(otherTag, otherEntityId, speed, selfCollider, contact)
+    -- Called when hit with a certain speed; contact.x, contact.y = where
 end
 
 -- ═══════════════════════════════════
@@ -3203,8 +3266,37 @@ function OnInputDeviceChanged(device, style)
     -- style is "keyboard", "xbox", "playstation", "nintendo" or "touch" - refresh button prompts here
 end
 
+function OnGamepadConnected(index, name, player)
+    -- A gamepad was plugged in and took slot index (0-3); player is the local player
+    -- registered on that slot (RegisterLocalPlayer) or -1
+end
+
+function OnGamepadDisconnected(index, name, player)
+    -- A gamepad was unplugged from slot index; player is the local player who lost
+    -- it or -1 - pause the game and ask to reconnect here
+end
+
 function OnWindowFocusChanged(focused)
     -- The game window got (true) or lost (false) the keyboard focus
+end
+
+-- ═══════════════════════════════════
+-- WINDOW (see section 77)
+-- ═══════════════════════════════════
+
+function OnWindowStateChanged(state)
+    -- The game window was minimized, maximized, restored or switched to or from fullscreen:
+    -- state is "normal", "minimized", "maximized" or "fullscreen"
+end
+
+function OnWindowMoved(x, y, display)
+    -- The game window moved: x, y is the bottom-left corner of the game area in pixels from the
+    -- bottom-left corner of monitor display (an index as in Settings.GetDisplays)
+end
+
+function OnScreenResized(width, height)
+    -- The game area changed size in pixels: the window was resized, fullscreen switched,
+    -- a phone turned or, in the editor, the viewport resized
 end
 
 -- ═══════════════════════════════════
@@ -3249,6 +3341,39 @@ end
 > them. The full delivery rules are in
 > [Engine → How collision events reach your code](Engine-EN-DOC.md#35-how-collision-events-reach-your-code).
 
+> **Contact data.** The last parameter, `contact`, is a table about the touch itself. Scripts written without it
+> keep working, and the engine builds the table only for a callback that declares the parameter, so
+> `OnCollisionStay` and `OnSensorStay` cost nothing extra without it.
+>
+> | Field | Meaning |
+> | --- | --- |
+> | `otherCollider` | Name of the **other** entity's collider that took part, as `selfCollider` names this one: `""` when the other shape is not one of its Collider component's colliders. In every callback. |
+> | `x`, `y` | World point of the touch — the middle of the contact points. |
+> | `normalX`, `normalY` | Unit normal pointing **from the other entity toward this one**: standing on a floor gives `normalY = 1`, bumping into a ceiling gives `normalY = -1`. |
+> | `speed` | How fast the two bodies were approaching along the normal, in world units per second: the impact speed in `OnCollisionEnter`, the same value as the `speed` argument in `OnHit`, about `0` in `OnCollisionStay` while they rest on each other. |
+> | `points` | The one or two contact points, `{ {x = …, y = …}, … }`: a box lying flat on a floor has two. |
+>
+> `x`, `y`, `normalX`, `normalY`, `speed` and `points` come in `OnCollisionEnter`, `OnCollisionStay` and `OnHit`.
+> Box2D reports no geometry when a contact ends or for sensors, so `OnCollisionExit` and the three sensor
+> callbacks carry `otherCollider` only. The point is where the shapes met at the start of the physics step, as
+> Box2D measures it. `GetContacts()` lists what the entity touches right now
+> ([Contacts](#contacts--what-the-entity-touches-now)).
+
+```lua
+function OnCollisionEnter(otherTag, otherEntityId, selfCollider, contact)
+    -- Stomp: this entity's Feet came down on an enemy's Head from above
+    if otherTag == "Enemy" and selfCollider == "Feet" and contact.otherCollider == "Head"
+        and contact.normalY > 0.7 then
+        DestroyEntity(otherEntityId)
+    end
+    -- A hard impact shakes the camera and throws sparks where the bodies met
+    if contact.speed > 600 then
+        ShakeCamera(4.0, 0.2)
+        SpawnFXAtPosition("Content/FX/Sparks.ice_fx", contact.x, contact.y)
+    end
+end
+```
+
 > **App in the background.** `OnAppBackground` and `OnAppForeground` come in Play — in a build and in
 > the editor: on Android and iOS when the app leaves or returns to the screen, on desktop when the game
 > window is minimized or restored. They run on the main thread at the start of a frame, before the engine
@@ -3260,10 +3385,28 @@ end
 > another kind of device — a key or mouse button after a gamepad, a gamepad button or stick after the keyboard, a
 > finger on the screen — so a hint like "Press A" can turn into "Press E" at once (see
 > [Button prompts](#button-prompts--the-right-key-or-button-on-screen)). `style` names the glyph set that fits: the
-> family of the gamepad in use, or `"keyboard"` and `"touch"`. `OnWindowFocusChanged(focused)` comes when the game
-> window gets or loses the keyboard focus — alt-tab, a click on another window, a system dialog — so a game can
-> pause itself or lower its music; `System.IsWindowFocused()` reads the current state. Both come in Play only, reach
-> widget scripts too and have Visual Script event nodes; neither changes anything by itself.
+> family of the gamepad in use, or `"keyboard"` and `"touch"`. `OnGamepadConnected(index, name, player)` and
+> `OnGamepadDisconnected(index, name, player)` come when a gamepad is plugged in or unplugged: `index` is its slot
+> (0-3, as in `IsGamepadConnected(index)`), `name` the name it reports, and `player` the local player registered on
+> that slot with `RegisterLocalPlayer`, or `-1` (see [Gamepad](#gamepad)). Gamepads that are already connected when
+> the game starts send no event. `OnWindowFocusChanged(focused)` comes when the game window gets or loses the
+> keyboard focus — alt-tab, a click on another window, a system dialog — so a game can pause itself or lower its
+> music; `System.IsWindowFocused()` reads the current state. All four come in Play only, also while the game is
+> paused, so a pause menu can follow them; they reach widget scripts too and have Visual Script event nodes, and
+> none of them changes anything by itself.
+
+> **Window.** `OnWindowStateChanged(state)` comes when the game window is minimized, maximized, restored or switched
+> to or from fullscreen; `state` is the new value of `System.GetWindowState()`. `OnWindowMoved(x, y, display)` comes
+> when the window moves — dragged by the player, moved by `System.SetWindowPosition` or `Settings.SetDisplay`, or
+> carried to another monitor; the numbers are what `System.GetWindowPosition()` returns, the bottom-left corner of the
+> game area counted from the bottom-left corner of monitor `display`. It never comes where the game cannot read its
+> window position (Wayland, the Web, phones, Xbox). `OnScreenResized(width, height)` comes when the game area changes
+> size in pixels — the size `Screen.GetWidth()` and `Screen.GetHeight()` return: the window was resized or maximized,
+> fullscreen was switched, a phone turned, a browser window changed size; in the editor it follows the Play viewport.
+> Each of them comes at most once a frame with the final values, never for the state, position and size the game
+> starts with, and only in Play — also while the game is paused. They reach widget scripts too, have Visual Script
+> event nodes and change nothing by themselves. In the editor the state and position events describe the editor
+> window, the window the game runs in there (see [section 77](#77-system--operating-system-and-window)).
 
 ### Batched class updates
 
@@ -3347,8 +3490,28 @@ function OnInputDeviceChanged(device, style)
     -- The player switched between keyboard and mouse, a gamepad and touch
 end
 
+function OnGamepadConnected(index, name, player)
+    -- A gamepad was plugged in (slot index, local player or -1)
+end
+
+function OnGamepadDisconnected(index, name, player)
+    -- A gamepad was unplugged (slot index, local player or -1)
+end
+
 function OnWindowFocusChanged(focused)
     -- The game window got or lost the keyboard focus
+end
+
+function OnWindowStateChanged(state)
+    -- The game window was minimized, maximized, restored or switched to or from fullscreen
+end
+
+function OnWindowMoved(x, y, display)
+    -- The game window moved (bottom-left corner of the game area on monitor display)
+end
+
+function OnScreenResized(width, height)
+    -- The game area changed size in pixels
 end
 
 function OnLanguageChanged(newLang, oldLang)
@@ -3425,15 +3588,20 @@ end
 
 - **Class script reload during Play.** When you save a class script while the game runs, the engine reloads it
   on every entity of that class and of its child classes. The old script's `On` listeners, timers (`Delay`,
-  `SetInterval`, `RetriggerableDelay`), tweens, coroutines and `GameplayTags`, `Interfaces` and
-  `Settings.OnSettingChanged` listeners are removed before the new script runs `OnConstruct` and `OnCreate`, so
-  nothing reacts twice.
+  `SetInterval`, `RetriggerableDelay`), tweens, coroutines, `GameplayTags`, `Interfaces` and
+  `Settings.OnSettingChanged` listeners, `System.ShowMessageBox` callbacks, the callbacks of its pending `Http`
+  requests (the requests still run to their end) and its `Web` listeners, callback handles and page calls are removed
+  before the new script runs `OnConstruct` and `OnCreate`, so nothing reacts twice.
 - **Play sessions in the editor.** Every press of Play starts clean. When Play starts and when it stops, the
   engine also removes the callbacks that otherwise last for the whole run of a game: `Settings.OnSettingChanged`
   listeners, `PP.OnVolumeEnter` / `PP.OnVolumeExit`, the platform callbacks (`Ads`, `IAP`, `PlayGames`,
   `Permissions`, `Consent`, `Review`, `Notifications`, `Bluetooth`, `SavedGames`, `DeepLinks`, `Xbox`),
-  `Matchmaking` callbacks and search state, and console commands and CVars registered with
-  `Console.RegisterCommand` / `Console.RegisterCVar`. In a built game they stay registered across level changes.
+  `Matchmaking` callbacks and search state, `System.ShowMessageBox` callbacks, and console commands and CVars
+  registered with `Console.RegisterCommand` / `Console.RegisterCVar`, and they stop every pending `Http` request. In a
+  built game they stay registered across level changes. Play start and stop also clear the `CrashReport` keys,
+  breadcrumbs and upload permission and bring back the **Target FPS** of Preferences that `Settings.SetFPSLimit` may
+  have changed, and Stop puts back everything the game changed on the editor window with the `System` window
+  functions.
 
 ---
 
@@ -3473,7 +3641,7 @@ local y = GetPositionY()
 local z = GetPositionZ()
 SetPositionX(100)
 SetPositionY(200)
-SetPositionZ(0)  -- Z = draw order (higher = farther)
+SetPositionZ(0)  -- Z = draw depth (higher = closer, drawn in front)
 
 -- Move by delta (dx, dy)
 Translate(5, 0)  -- Move right by 5 pixels
@@ -3515,6 +3683,24 @@ local dist = DistanceTo(x, y)
 LookAtDirection(dx, dy)
 
 ```
+
+### Transform and physics bodies
+
+In Play, every function that sets a position or rotation moves the entity's physics body there too: `SetPosition`,
+`SetPositionX`/`Y`, `Translate`, `SetRotation`, `Rotate`, `MoveTowards`, `LookAt`, `LookAtDirection`,
+`LookAtEntity`, `MoveInDirection`, `MoveForward`, `RotateAround`, `OrbitAround`, `TeleportTo`, the
+[`SetEntity*` functions](#working-with-other-entities), the [local and world setters](#local-and-world-transform-entity)
+and `FollowParent`.
+
+- [Separate collider bodies](#physics-parts--multi-body-classes-separate-body) move with the body and keep their
+  offset and turn relative to it.
+- The body appears at the new place from the next frame, without the smoothing of physics interpolation — no slide
+  from the old place, however short the move. Its velocity is kept: set it yourself when a teleport should stop it.
+- Relative moves (`Translate`, `Rotate`, `MoveTowards`, `MoveForward`, …) start from where the body is now, not from
+  the smoothed position drawn on screen.
+- `SetScale` and the other scale setters rebuild the colliders for the new size right away: the shapes, separate
+  collider bodies and the joints on them; the mass follows the new shapes. No shape gets smaller than 0.005 m — see
+  [Engine → Live edits](Engine-EN-DOC.md#39-live-edits-collision-groups-flipping--scale).
 
 ---
 
@@ -3585,6 +3771,9 @@ GLSL_FlipbookSetSway(amplitude, speed [, phaseOffset] [, gradient] [, index])
 GLSL_FlipbookSetWind(strength [, speed] [, index])
 ```
 
+In the `sliced` and `tiled` [draw modes](#draw-mode-9-slice-and-tiled) sway and wind bend the whole sprite as one
+piece, exactly as on a simple sprite. Parallax shifts the tile pattern in `tiled` mode and is ignored in `sliced` mode.
+
 #### Examples
 
 ```lua
@@ -3630,6 +3819,9 @@ SetSpriteUVScroll(offsetX, offsetY [, instanceIndex])
 local scroll = GetSpriteUVScroll([instanceIndex])
 ```
 
+In the `tiled` [draw mode](#draw-mode-9-slice-and-tiled) the scroll moves the tile pattern instead (`1.0` = one tile),
+and in the `sliced` mode it is ignored.
+
 **Example — auto-scrolling clouds with infinite parallax:**
 
 ```lua
@@ -3671,6 +3863,11 @@ SetSpriteUVScale(scaleX, scaleY [, instanceIndex])
 -- Get current UV scale → {x, y}
 local uvs = GetSpriteUVScale([instanceIndex])
 ```
+
+For a wall, a floor or a platform of repeating tiles, the `tiled` [draw mode](#draw-mode-9-slice-and-tiled) is usually
+the better tool: it repeats the frame at its native pixels over any size, works on sheets and the texture atlas, and keeps
+the collision polygon on every tile. In that mode the UV scale is the tile density (`2.0` = tiles at half size), and in
+the `sliced` mode it is ignored.
 
 **Example — scrolling cloud wider than the viewport (no visible seam):**
 
@@ -3856,9 +4053,33 @@ local onWall = IsOnWall()       -- Wall nearby?
 local onWallRight = IsOnWall(1) -- Check right
 local onWallLeft = IsOnWall(-1) -- Check left
 local ceiling = IsCeiling()     -- Ceiling overhead
+
+-- What counts as ground, wall and ceiling, and how far the probe reaches (pixels)
+SetGroundProbe({ "Ground", "Platforms" }, 4)  -- only these collision groups, 4 px
+SetGroundProbe("Ground")                      -- one group, default reach (3.2 px)
+SetGroundProbe(0x0006, 2)                     -- layer mask: bit N = collision group N
+SetGroundProbe()                              -- back to the defaults
+local mask, distance = GetGroundProbe()       -- → mask, pixels
 ```
 
-> `IsGrounded`, `IsInAir`, `IsOnWall` and `IsCeiling` probe with short rays and only count **solid** geometry. Sensor shapes and the entity's own body are skipped and do **not** block the probe — a trigger volume, coin or checkpoint lying on the floor will not stop `IsGrounded()` from finding the floor underneath it. `IsInAir()` is exactly `not IsGrounded()` — both run the same check.
+> `IsGrounded`, `IsInAir`, `IsOnWall` and `IsCeiling` cast three short rays from just inside the edge of the entity's
+> solid shapes and report a hit within the probe distance beyond that edge — 3.2 pixels by default, the same at any
+> pixels-per-meter. The edge is the tight bounding box of the solid shapes, without the margin Box2D adds to the
+> boxes it keeps for them. Only **solid** geometry the body collides with by the collision matrix counts: sensor
+> shapes, groups the body doesn't collide with, entities [ignored](#ignoring-collisions-between-two-entities) with
+> `IgnoreCollisionWith` and the entity's own bodies — the rigidbody, separate collider bodies and skeleton bone
+> bodies — are skipped. A trigger volume, coin or checkpoint lying on the floor will not stop `IsGrounded()` from
+> finding the floor underneath it. `IsInAir()` is exactly `not IsGrounded()` — both run the same check.
+>
+> `SetGroundProbe(groups, distance)` narrows what counts as a surface and sets the probe distance in pixels. `groups`
+> is a collision group name, a list of group names or indexes, or a layer mask (bit N = group N); `nil` keeps every
+> group the body collides with. It only narrows the collision matrix: a group the body doesn't collide with never
+> counts. `distance` defaults to 3.2, a negative one counts as 0. An unknown group name or index prints a warning,
+> returns `false` and keeps the current setting. The setting is used by `IsGrounded`, `IsInAir`, `IsOnWall`,
+> `IsCeiling`, `Jump`, `OnLanded`/`OnStartFalling` and — for its groups — the
+> [platformer controller](#74-platformercontroller--platformer-character-controller). It belongs to this entity for
+> the current Play session, `CloneEntity` copies it, and it is not saved with the level. `GetGroundProbe()` returns
+> the mask (every bit set by default) and the distance.
 
 ### Body properties
 
@@ -3891,7 +4112,7 @@ EnableSleep(true)
 local awake = IsAwake()
 local sleepEnabled = IsSleepEnabled()
 
--- Enable/disable physical body
+-- Enable/disable physical body (for a disabled entity: whether the body comes back with it)
 SetBodyEnabled(true)
 local bodyEnabled = IsBodyEnabled()
 
@@ -3950,6 +4171,15 @@ UnCrouch()
 local crouching = IsCrouching()
 ```
 
+> `Crouch` squashes every shape on the entity's body toward the common floor — the lowest point of its solid
+> shapes — so the feet stay where they were. The height is clamped to 0.1–1. Boxes, polygon colliders and sprite
+> collision polygons keep their outline, squashed toward that floor. A capsule keeps its radius and gets shorter, at
+> most down to a circle of that radius. A circle keeps its radius: its lowest point comes down toward the floor like
+> every other point, so a circle resting on a box stays on the squashed box. `Crouch` while crouching changes the
+> height; `UnCrouch` brings back the shapes the body had. A flip, a sprite or flipbook frame with its own collision,
+> `SetScale` and other collider rebuilds keep the crouch — the rebuilt shapes are squashed again. Separate collider
+> bodies keep their size. `SaveSceneState` and rollback snapshots keep the crouch and its height.
+
 ### Typical jump + crouch example
 
 ```lua
@@ -3999,7 +4229,10 @@ local airborne = IsInAir()
 -- Number of collider shapes on the body
 local shapeCount = GetShapeCount()
 
--- Shape settings (by index)
+-- Shape settings (by index). These raw functions change the Box2D shape as it is now. A shape that is built
+-- again — when SetCollisionEnabled or Set…ColliderCollisionEnabled switches it off and on or between solid and
+-- sensor, or when a Set…Collider… change needs a new shape — comes back with its collider's settings, and the
+-- order of the shapes may change.
 SetShapeDensity(1.0, 0)
 SetShapeFriction(0.3, 0)
 SetShapeRestitution(0.2, 0)
@@ -4015,7 +4248,9 @@ SetShapeOneWay(true, 0)
 local oneWay = IsShapeOneWay(0)
 
 -- One-way direction: 1 = Up (default, solid from above), 2 = Down, 3 = Left, 4 = Right
--- Direction is the side from which the platform IS solid (the side bodies cannot pass through)
+-- Direction is the side from which the platform IS solid (the side bodies cannot pass through),
+-- in the axes of the body. These raw functions read and write the shape as it is: the side of a one-way
+-- collider of an entity with Flip X reads mirrored (Left as Right), and a rebuilt shape gets its collider's side back.
 SetShapeOneWayDirection(1, 0)
 local dir = GetShapeOneWayDirection(0)  -- returns 0 if shape is not one-way
 
@@ -4035,8 +4270,9 @@ local hits = AreShapeHitEventsEnabled(0)
 SetShapePreSolveEvents(true, 0)
 local preSolve = AreShapePreSolveEventsEnabled(0)
 
--- Teleport (updates Transform too)
+-- Teleport (updates Transform too); angle in degrees, optional
 TeleportTo(100, 200)
+TeleportTo(100, 200, 90)
 
 -- Position/rotation from physics
 local physPos = GetPhysicsPosition()  -- → {x, y}
@@ -4047,6 +4283,24 @@ local physRot = GetPhysicsRotation()
 change a solid shape into a sensor. `IsShapeSensor` reads the actual shape type. Configure primitive collider
 sensors in the entity class before spawning; sprite, flipbook and tile collisions have their own
 `SetSpriteCollisionSensor`, `SetFlipbookCollisionSensor` and `SetTileColliderSensor` setters.
+
+### Contacts — what the entity touches now
+
+```lua
+local onGround = false
+for _, c in ipairs(GetContacts()) do
+    -- c.entityId (nil for a body of no entity), c.tag, c.selfCollider, c.otherCollider,
+    -- c.x, c.y, c.normalX, c.normalY, c.speed, c.points
+    if c.normalY > 0.7 then onGround = true end   -- something below pushes up: we stand on it
+end
+```
+
+`GetContacts()` lists every touch that lasts right now between this entity's bodies — the rigidbody, separate
+collider bodies, tilemap bodies and skeleton bone bodies — and anything else, untagged entities and bodies of no
+entity included; touches between the entity's own bodies are left out. Each entry has the fields of the
+[contact table](#entity-script-entity-script) of the collision callbacks (`normalX`/`normalY` point toward this
+entity) plus `entityId`, `tag` and `selfCollider`. The list reflects the last physics step. Sensors take no part:
+what overlaps a sensor comes through `OnSensorEnter` and `OnSensorExit`.
 
 ### Collision filters (Box2D)
 
@@ -4060,6 +4314,9 @@ local category = GetCollisionCategory()
 local mask = GetCollisionMask()
 local group = GetCollisionGroup()
 
+-- Switch off every collision, sensor overlap and trace hit of this body's shapes (maskBits = 0)
+-- and switch them back on: EnableCollision gives each shape the mask of its collision group again.
+-- A mask set with SetCollisionMask or SetCollisionFilter is not remembered: set it again after EnableCollision.
 DisableCollision()
 EnableCollision()
 
@@ -4067,28 +4324,81 @@ EnableCollision()
 SetEntityCollisionFilter(entityId, 0x0002, 0xFFFF, 0)
 ```
 
-### Named collision groups (entity-bound)
+These are raw Box2D filters: they change the shapes that are on the entity's own body right now, and the getters
+read the first of them. Separate Body parts keep their filters, and a shape that is built again — after a flip, a
+change of scale, a sprite or flipbook frame with its own collision, `SetCollisionEnabled`, `SetCollisionGroupByName`
+or a `Set…Collider…` change — gets the filter of its collision group back. For a lasting change of the whole entity
+use [`SetCollisionGroupByName` and `SetCollisionEnabled`](#named-collision-groups-entity-bound).
 
-> Apply a **named** collision group (defined in **Settings → Collision**) to every shape of this entity's `RigidbodyComponent` at runtime. Group `categoryBits` / `maskBits` are derived from the collision matrix automatically.
+### Ignoring collisions between two entities
 
 ```lua
--- Apply a named collision group to all shapes of this body.
--- Returns true on success, false if no rigidbody / no runtime body / group not found.
-local ok = SetCollisionGroupByName("Player")
+-- This entity and the other stop colliding; everything else collides as before
+IgnoreCollisionWith(otherId)                -- ignore defaults to true
+IgnoreCollisionWith(otherId, false)         -- collide again
+local ignoring = IsIgnoringCollisionWith(otherId)   -- → bool
 
--- Name of the group currently assigned to the first shape of this body
--- (looked up by its categoryBits). Returns "" if not found / no runtime body.
-local groupName = GetCollisionGroupName()
-
--- Change the collision mode for every shape on this body.
--- 0 = NoCollision     (maskBits = 0, no contact/sensor/hit events)
--- 1 = QueryOnly       (force sensor; sensor events on, contact/hit events off)
--- 2 = PhysicsOnly     (solid; contact + hit events on, sensor events off)
--- 3 = QueryAndPhysics (solid; all events enabled — default)
-SetCollisionEnabled(2)
+-- Any two entities, also from the level script
+IgnoreEntityCollision(playerId, platformId)          -- ignore defaults to true
+IgnoreEntityCollision(playerId, platformId, false)
+local ignored = IsEntityCollisionIgnored(playerId, platformId)   -- → bool
 ```
 
-> These functions only affect the **runtime** Box2D filter/flags — they do not change the serialized `CollisionGroupIndex` / `CollisionEnabled` fields of the collider components. Use them inside `OnUpdate` / event handlers to flip behaviour at runtime.
+```lua
+-- In the gun's script: the bullet flies out through the one who fired it
+local bullet = SpawnEntity("Content/Classes/Bullet.ice_class", x, y)
+IgnoreCollisionWith(bullet)
+
+-- Drop through one platform for half a second
+function DropThrough(platformId)
+    IgnoreCollisionWith(platformId)
+    Delay(0.5, function() IgnoreCollisionWith(platformId, false) end)
+end
+```
+
+`IgnoreCollisionWith` makes this entity and the other pass through each other: no `OnCollisionEnter`, `Stay`, `Exit`
+or `OnHit` comes between them, and the sensor callbacks between them stop too. Collisions with everything else stay
+as they are. Every body of both entities takes part — the rigidbody, separate collider bodies, tilemap and skeleton
+bone bodies — including bodies made later, such as a ragdoll that switches on. When the ignore starts while the two
+touch or overlap, `OnCollisionExit` and `OnSensorExit` come after the next physics step; when it ends while they
+still overlap, they collide again and the `Enter` callbacks come.
+
+- `IsGrounded`, `IsInAir`, `IsOnWall`, `IsCeiling`, `OnLanded`, the [platformer controller](#74-platformercontroller--platformer-character-controller)
+  and the cloth and hair of skeletons don't see the ignored entity either, so a player that ignores a platform falls
+  through it. Traces (`LineTrace`, `Overlap*`) and the overlap checks of section 14 still find it.
+- The ignore lasts until it is switched off or one of the two entities is destroyed. `CloneEntity` doesn't copy it,
+  and it is not saved with the level; `SaveSceneState` and rollback snapshots keep it. In network play the server's
+  pairs between two replicated entities reach the clients with the entity state.
+- While two movable bodies ignore each other, Box2D keeps them in one simulation island: they fall asleep only together.
+- The functions return `false` for an id that is not an entity, for the entity itself and outside Play.
+
+### Named collision groups (entity-bound)
+
+> Apply a **named** collision group (defined in **Settings → Collision**) and a collision mode to the whole entity at runtime: every collider of its Collider component, Separate Body parts included, and the collision polygons of its sprites and flipbooks. Group `categoryBits` / `maskBits` are derived from the collision matrix automatically.
+
+```lua
+-- Give every collider and every sprite and flipbook collision polygon of this entity a named group.
+-- Returns false without a body in Play or for a group that does not exist.
+local ok = SetCollisionGroupByName("Player")
+
+-- The entity's group: the one set with SetCollisionGroupByName, otherwise the group of its first collider
+-- (box, circle, capsule, polygon, chain), otherwise of its first sprite or flipbook collision polygon.
+-- Returns "" without a body in Play.
+local groupName = GetCollisionGroupName()
+
+-- Change the collision mode of every collider and every sprite and flipbook collision polygon of this entity.
+-- 0 = NoCollision     (no shape; Separate Body parts are removed with their joints)
+-- 1 = QueryOnly       (a sensor with sensor events on)
+-- 2 = PhysicsOnly     (solid, not seen by sensors)
+-- 3 = QueryAndPhysics (as authored: the shape's own Is Sensor and event switches — default)
+-- Returns false for another mode or without a body in Play.
+local ok = SetCollisionEnabled(0)
+SetCollisionEnabled(3)
+```
+
+> Both functions work like the [per-collider functions](#collision-group-and-mode--per-collider) applied to every collider at once: they write each collider's `CollisionGroupIndex` / `CollisionEnabled`, a switch to or from `0` removes or creates the shapes — a Separate Body part comes back together with its joints — and a switch between solid and sensor creates the shapes again. The change takes effect at once. The body's mass is computed again and a crouch is kept; a dynamic body keeps the mass it had when no shape with density is left, so with collision off it goes on falling through everything.
+> The collision polygons of sprites and flipbooks keep the entity's mode and group through frame changes, flips and rebuilds, until the next call or the end of Play; without a call they follow their sprite asset. The other systems that use these shapes — FX particle collisions, the navigation grid and collider shadows — follow the same mode.
+> A [chain collider](#polygon-and-chain-colliders) cannot be a sensor, so it exists only in the modes `2` and `3`: `SetCollisionEnabled(0)` or `(1)` removes the entity's chains, and `2` or `3` brings them back.
 
 ### Collision Groups (global `CollisionGroups.*`)
 
@@ -4125,7 +4435,8 @@ local cur = CollisionGroups.GetTraceLayerMask()        -- → uint64
 
 -- Scoped helper: runs `fn` with the trace-layer mask temporarily set to
 -- `mask`, then restores the previous override automatically (even on
--- Lua error). Returns the first value returned by `fn`.
+-- Lua error). Returns the first value returned by `fn`; an error in `fn`
+-- reaches the calling code after the mask is restored.
 local hit = CollisionGroups.WithLayerMask(mask, function()
     return LineTrace(x1, y1, x2, y2)
 end)
@@ -4212,8 +4523,9 @@ The following alternatives return `x, y` directly without a result table. Parame
 | `GetUniversalMovementXY(left, right, down, up)` | Combined keyboard/gamepad movement |
 | `GetMousePositionXY()` / `GetMouseDeltaXY()` | Screen pixels / per-frame pixel delta |
 | `GetMouseWorldPositionXY()` | World position |
-| `GetTouchPositionXY(fingerIndex?)` | Normalized viewport position |
-| `GetTouchPositionPixelsXY(fingerIndex?)` / `GetTouchDeltaXY(fingerIndex?)` | Screen pixels / pixel delta |
+| `GetTouchPositionXY(fingerIndex?)` / `GetTouchPositionByIdXY(id)` | Normalized viewport position |
+| `GetTouchPositionPixelsXY(fingerIndex?)` / `GetTouchPositionPixelsByIdXY(id)` | Screen pixels |
+| `GetTouchDeltaXY(fingerIndex?)` / `GetTouchDeltaByIdXY(id)` | Movement in the normalized viewport units of the position |
 | `GetGamepadLeftStickXY(index?)` / `GetGamepadRightStickXY(index?)` | Stick axes |
 | `GetActionAxis2DXY(name)` | Bound action axes |
 | `GetVirtualStickAxisXY(name)` / `GetVirtualStickKnobXY(name)` | Stick axes / knob position |
@@ -4223,6 +4535,45 @@ The following alternatives return `x, y` directly without a result table. Parame
 
 The pointer forms preserve device selection even when no world scene is available; world coordinates then return zero. Existing table-returning functions remain available.
 
+### Input in OnFixedUpdate
+
+A frame runs from zero to eight fixed physics steps: at a high frame rate most frames have none, after a slow frame one
+frame has several. That is why the "just" queries count from a different moment depending on where they are called:
+
+* **In the fixed step** — `OnFixedUpdate`, the `OnLevelFixedUpdate` of the level and mods, and the callbacks the
+  physics step sends (`OnCollisionEnter`/`Stay`/`Exit`, `OnSensorEnter`/`Stay`/`Exit`, `OnHit`, `OnJointBreak`,
+  `OnLanded`, `OnStartFalling`) — a press or a release counts **since the previous fixed step**.
+  `IsActionJustPressed("Jump")` is `true` on exactly one step, the first one after the press, also when the press came
+  in a frame without steps; a press and a release between two steps make both `IsKeyJustPressed` and
+  `IsKeyJustReleased` `true` on the next step.
+* **Everywhere else** — `OnUpdate`, `OnLateUpdate`, `OnLevelUpdate`, widget scripts — they count **in this frame**.
+
+This covers `IsKeyJustPressed`/`Released`, `IsMouseJustPressed`/`Released`, `IsGamepadButtonJustPressed`/`Released`,
+`Joystick.IsButtonJustPressed`/`Released`, `Pen.IsJustPressed`/`Released` and `Pen.IsButtonJustPressed`/`Released`,
+`IsTouchJustPressed`/`Released` and their `…ById` forms, `IsActionJustPressed`/`Released`,
+`IsPlayerButtonJustPressed`/`Released`, `DetectInputBinding` and `DetectPlayerInput`. The amounts follow the same
+rule: in the fixed step `GetMouseDelta`, `GetMouseScroll`/`GetMouseScrollX`, `GetTouchDelta`, `IsPinching`,
+`GetPinchScale`/`GetPinchRotation`, the swipes (`IsSwipe`, `GetSwipeCount` and the rest) and the axis actions bound to
+`mouse_deltax`, `mouse_deltay`, `mouse_delta`, `scroll_x` or `scroll_y` add up everything since the previous fixed step,
+so two steps in one frame do not count the mouse twice and a frame without steps loses nothing. The touch list of the
+fixed step (`GetTouchCount`, `GetTouchId` and the numbered touch functions) keeps a finger lifted since the previous
+step until a step has seen it. Held states — `IsKeyPressed`, `IsActionPressed`, sticks, triggers, positions — are the
+same everywhere. Visual Script graphs on the On Fixed Update event follow the same rule.
+
+While the game is paused — `PauseGame`, the editor pause or `SetTimeScale(0)`, everything `IsPaused()` reports — and
+while it is suspended in the background, presses are not carried to the steps after the pause, so the button that
+closed a pause menu does not make the character jump on resume. A `HitStop` freeze is not a pause: a press made during
+it reaches the first step after it. A level change drops what the old level's steps did not see.
+
+```lua
+-- A jump that neither drops a press nor jumps twice from one press
+function OnFixedUpdate(dt)
+    if IsActionJustPressed("Jump") and IsGrounded() then
+        Jump(500)
+    end
+end
+```
+
 ### Keyboard
 
 ```lua
@@ -4230,7 +4581,7 @@ The pointer forms preserve device selection even when no world scene is availabl
 if IsKeyPressed("space") then Jump(500) end
 if IsKeyPressed("w") then MoveUp() end
 
--- Key just pressed? (one frame)
+-- Key just pressed? (this frame; in OnFixedUpdate — since the previous fixed step)
 if IsKeyJustPressed("e") then Interact() end
 
 -- Key just released?
@@ -4306,13 +4657,18 @@ local screen = WorldToScreen(10, 20)   -- → {x, y}
 local scroll = GetMouseScroll()          -- vertical
 local scrollX = GetMouseScrollX()        -- horizontal (trackpad, tilt wheel)
 
--- Mouse delta per frame (for camera, drag, etc.)
+-- Mouse movement of this frame (for camera, drag, etc.), measured as soon as
+-- the frame's input is read
 local delta = GetMouseDelta()  -- → {x, y} pixels, X+ right, Y+ up
 
 -- Relative mouse mode (FPS — captures and hides mouse, reports deltas only)
 SetRelativeMouseMode(true)               -- enable
 SetRelativeMouseMode(false)              -- disable
 local relative = GetRelativeMouseMode()  -- is enabled?
+
+-- Keep the pointer inside the game window (edge scrolling, a second monitor in the way)
+SetCursorConfined(true)                  -- false where the platform cannot
+local confined = IsCursorConfined()      -- what the game asked for
 
 -- Cursor
 -- Cursor (.ice_sprite and .ice_flipbook assets, or a PixelBuffer drawn in code)
@@ -4342,6 +4698,19 @@ The pixels are copied, so the buffer can be changed or reused afterwards; `SetCu
 on this cursor too, `GetCursorType()` returns `"Pixels"` and `GetCustomCursorPath()` returns `""`. It returns `false`
 for an empty buffer.
 
+A cursor made from an asset is built once: the engine keeps up to 16 built cursors — one per asset, hotspot and scale —
+so a game that switches cursors, for example on every press and release of a mouse button, does not read or decode their
+files again. The new cursor replaces the old one directly, and the system arrow never shows in between. When the editor
+reloads changed assets it drops the kept cursors, so an edited cursor image is used the next time it is set.
+
+`SetCursorConfined(true)` keeps the mouse pointer inside the game window while the window has the focus — edge
+scrolling in a strategy game, a second monitor the player keeps clicking by mistake. The pointer still moves freely
+inside the window and is free again whenever the player switches to another window. It works on Windows, macOS and
+Linux (X11 and Wayland) and returns `false` on the Web, phones and Xbox, where the browser or the system owns the
+pointer; `System.CanControlWindow("confineCursor")` tells in advance. **Confine Cursor to Window** in
+[Preferences → Engine](Editor-EN-DOC.md#101-engine) turns it on when a built game starts. Relative mouse mode holds
+the pointer by itself, whether it is confined or not.
+
 > **Game cursor vs editor cursor.** Everything above drives the **game** cursor and
 > nothing else: the editor never changes it, and in a shipped build there is nothing
 > else to share the pointer with. Inside the editor the same calls behave exactly the
@@ -4359,6 +4728,10 @@ for an empty buffer.
 >
 > Note that `HideCursor()` also turns relative-mouse mode on and `ShowCursor()` turns
 > it off; use `SetRelativeMouseMode()` when you want to change only that half.
+>
+> `SetCursorConfined` never holds the editor window: while Play owns the pointer it is
+> already kept inside the viewport, and `Shift+F1` frees it. `IsCursorConfined()` still
+> reports what the game asked for, and starting or stopping Play clears the request.
 
 ### Gamepad
 
@@ -4368,6 +4741,10 @@ if IsGamepadConnected() then ... end
 if IsGamepadConnected(1) then ... end  -- Second gamepad
 local count = GetGamepadCount()
 local name = GetGamepadName()
+
+-- Plugged in / unplugged (any script; also while the game is paused)
+function OnGamepadConnected(index, name, player) end
+function OnGamepadDisconnected(index, name, player) end
 
 -- Buttons (strings or PlayStation names)
 if IsGamepadButtonPressed("a") then Jump(500) end    -- Xbox: A
@@ -4445,6 +4822,39 @@ if IsGamepadRumbleSupported(1) then SetGamepadRumble(0.5, 0.5, 200, 1) end
 | `IsGamepadTriggerRumbleSupported(idx?)` | Does the pad support adaptive trigger rumble (DualSense / Xbox Elite) |
 | `IsGamepadLEDSupported(idx?)` | Does the pad have an RGB LED that `SetGamepadLED` can drive |
 
+> **Slots and connection events.** Up to four gamepads are used at a time, each in a slot `0`-`3` — the `index` of
+> every gamepad function; functions called without an index read slot `0`. A gamepad keeps its slot while it stays
+> connected, a newly connected one takes the lowest free slot, and a fifth one waits and takes the first slot that
+> frees up. `OnGamepadConnected(index, name, player)` and `OnGamepadDisconnected(index, name, player)` reach class,
+> level and widget scripts and mods in Play, also while the game is paused; `player` is the
+> [local player](#55-localplayer--local-multiplayer-and-split-screen) registered on that slot, or `-1`. Gamepads
+> connected before the game started send no event — read `GetGamepadCount()` in `OnCreate` or `OnLevelStart`. Browsers
+> show a gamepad to a Web build only after one of its buttons is pressed, so there `OnGamepadConnected` comes with
+> that first press.
+
+```lua
+-- Pause when the last gamepad goes away
+function OnGamepadDisconnected(index, name, player)
+    if GetGamepadCount() == 0 and not IsPaused() then
+        PauseGame()
+        ShowReconnectHint(name)        -- your UI
+    end
+end
+
+function OnGamepadConnected(index, name, player)
+    HideReconnectHint()                -- your UI; the player resumes from the pause menu
+end
+```
+
+A single-player game that should answer to whichever gamepad the player picked up passes the slot of the gamepad
+used last, `GetActiveGamepadIndex()` (`-1` before any gamepad input), instead of relying on slot `0`:
+
+```lua
+local pad = math.max(GetActiveGamepadIndex(), 0)
+local move = GetGamepadLeftStick(pad)
+if IsGamepadButtonJustPressed("a", pad) then Jump(500) end
+```
+
 **Gamepad sensor types:**
 
 | String | Description |
@@ -4478,11 +4888,11 @@ if IsGamepadRumbleSupported(1) then SetGamepadRumble(0.5, 0.5, 200, 1) end
 ```lua
 -- Support
 local supported = IsTouchSupported()
-local count = GetTouchCount()
+local count = GetTouchCount()  -- fingers on screen plus the ones lifted this frame
 
--- Touches
+-- Touches by number, 0 .. GetTouchCount() - 1
 if IsTouchPressed() then ... end
-if IsTouchJustPressed(0) then ... end  -- Finger 0
+if IsTouchJustPressed(0) then ... end  -- Touch 0
 if IsTouchJustReleased(0) then ... end
 
 -- Finger position (normalized 0..1 over the game viewport, origin bottom-left, Y up)
@@ -4491,17 +4901,65 @@ local pos = GetTouchPosition(0)  -- → {x, y}
 -- Finger position (screen pixels, origin bottom-left — same space as GetMousePosition)
 local pix = GetTouchPositionPixels(0)  -- → {x, y}
 
--- Delta (movement this frame, normalized, Y+ up)
+-- Delta (movement this frame in the units of GetTouchPosition, Y+ up)
 local delta = GetTouchDelta(0)  -- → {x, y}
 
 -- Pressure
 local pressure = GetTouchPressure(0)
 
--- Multi-touch gestures
-local pinching = IsPinching()
-local scale = GetPinchScale()
+-- Multi-touch gestures (the first two fingers on screen)
+local pinching = IsPinching()        -- their distance or angle changed this frame
+local scale = GetPinchScale()        -- how many times their distance changed this frame (1 = no change)
 local rotation = GetPinchRotation()  -- degrees turned this frame, clockwise positive
 ```
+
+**Touch ids.** The number of a touch is its place among the touches of this frame, and it changes when an earlier
+finger is lifted or a new finger takes a free place before it. To follow one finger from frame to frame, take its id:
+`GetTouchId(n)` returns the id of touch `n`, or `0` when there is no such touch. The engine gives every new touch its
+own id — a positive integer that grows and is never given again while the game runs — on every platform with a touch
+screen and in the editor's Remote Preview. The id stays with the finger until it is lifted; in the frame it is lifted
+the touch is still listed with `IsTouchJustReleasedById(id)` returning `true`, after that the id is gone. The `…ById`
+functions read a touch by its id; for an id that is not on screen they return `false`, `{x = 0, y = 0}` and `0`, the
+same as the numbered functions for a number past the last touch. The engine follows up to 16 touches at once.
+
+```lua
+-- A virtual stick that follows the finger that started on it
+local stickTouch = 0
+
+function OnUpdate(dt)
+    if stickTouch == 0 then
+        for n = 0, GetTouchCount() - 1 do
+            local x = GetTouchPositionXY(n)
+            if IsTouchJustPressed(n) and x < 0.4 then
+                stickTouch = GetTouchId(n)
+            end
+        end
+    end
+    if stickTouch ~= 0 then
+        if IsTouchPressedById(stickTouch) then
+            local x, y = GetTouchPositionByIdXY(stickTouch)
+            SteerTowards(x, y)       -- your code
+        else
+            stickTouch = 0           -- lifted this frame or already gone
+        end
+    end
+end
+```
+
+| Function | Description |
+|---|---|
+| `GetTouchCount()` | Touches of this frame: the fingers on screen and the ones lifted this frame |
+| `GetTouchId(n?)` | Id of touch `n` (default `0`); `0` when there is no such touch |
+| `IsTouchPressed(n?)` / `IsTouchPressedById(id)` | The finger is on the screen |
+| `IsTouchJustPressed(n?)` / `IsTouchJustPressedById(id)` | The finger touched the screen this frame |
+| `IsTouchJustReleased(n?)` / `IsTouchJustReleasedById(id)` | The finger was lifted this frame |
+| `GetTouchPosition(n?)` / `GetTouchPositionById(id)` | `{x, y}` 0..1 over the game viewport, origin bottom-left, Y up |
+| `GetTouchPositionPixels(n?)` / `GetTouchPositionPixelsById(id)` | `{x, y}` in screen pixels, origin bottom-left |
+| `GetTouchDelta(n?)` / `GetTouchDeltaById(id)` | `{x, y}` — how far the finger moved this frame, in the units of `GetTouchPosition`, Y up |
+| `GetTouchPressure(n?)` / `GetTouchPressureById(id)` | Pressure as the device reports it, 0..1 |
+
+Every function that returns `{x, y}` also has an `…XY` form that returns `x, y`. In `OnFixedUpdate` "this frame" means
+"since the previous fixed step" — see [Input in OnFixedUpdate](#input-in-onfixedupdate).
 
 ### Swipe gestures
 
@@ -4666,7 +5124,7 @@ local slotsPlaying = GetHapticMaxEffectsPlaying()  -- e.g. 16  (how many can pla
 | `GetHapticMaxEffectsPlaying()` | Max effects that can play simultaneously |
 
 > **Platform notes:**
-> • Force-feedback wheels (Logitech G29/G923, Thrustmaster T-series, Fanatec) usually support all effect types incl. `constant`, `sine`, `ramp`, `friction`, `damper`.
+> • Force-feedback wheels usually support all effect types incl. `constant`, `sine`, `ramp`, `friction`, `damper`.
 > • Xbox / DualSense gamepads typically expose only `leftright` (and trigger rumble — see `SetGamepadTriggerRumble`).
 > • Mobile devices and Web have **no** SDL haptic effect support — always check `IsHapticEffectTypeSupported(...)` first; for phone vibration use `PlayHaptic(...)`.
 
@@ -4768,7 +5226,8 @@ local nearCm = GetDeviceSensorData("proximity").x
 ### Text input
 
 ```lua
-StartTextInput()               -- Enable text input (opens keyboard on mobile; call again to bring back a keyboard the player hid)
+StartTextInput()               -- Enable text input (opens an on-screen keyboard where one is needed; call again to bring back a keyboard the player hid)
+StartTextInput({ type = "number", maxLength = 4 })   -- The same with options, see below
 local text = GetTextInput()    -- Get entered text
 ClearTextInput()               -- Clear buffer
 StopTextInput()                -- End the text input started by StartTextInput()
@@ -4780,9 +5239,42 @@ local active = IsTextInputActive()
 InputField has focus the engine keeps text input on for it and turns it off by itself when the field loses
 focus.
 
-### Screen keyboard (mobile IME)
+`GetTextInput()` collects everything typed since your last `ClearTextInput()`; Backspace adds the character `"\b"`.
+Enter and Esc are not text — read them with `IsKeyJustPressed("enter")` and `IsKeyJustPressed("escape")`. Every
+on-screen keyboard types into the same buffer, so one piece of code serves a hardware keyboard, a phone keyboard and
+the [built-in keyboard](#screen-keyboard).
 
-On Android / iOS, `StartTextInput()` brings up the soft keyboard. Use these helpers to know whether a soft keyboard exists at all and whether it is currently visible — useful for resizing UI to avoid being covered.
+Every field of the `StartTextInput` options is optional:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `type` | `"text"` | `"text"`, `"number"`, `"email"` or `"password"`. Picks the on-screen keyboard: a number pad for `"number"`, **@** and **.com** keys for `"email"`; word suggestions and automatic capital letters only for `"text"`; a phone keyboard hides the characters of a `"password"`. Your own buffer is not filtered — check the text yourself |
+| `multiline` | `true` | `false` turns Enter of a phone keyboard into a *Done* key that hides it. Only for `"text"` |
+| `title` | `""` | The title of the console's system keyboard (Xbox) |
+| `text` | `""` | The text your script already shows. The console's system keyboard (Xbox) opens with it; when the player confirms, the buffer gets one `"\b"` per character of the old text, then the new text, and Enter is pressed |
+| `maxLength` | `0` | The character limit of the console's system keyboard (Xbox); `0` — no limit |
+
+### Screen keyboard
+
+A player without a hardware keyboard types on a keyboard drawn on the screen. The engine opens one for a focused
+**InputField** and for your own `StartTextInput()` — a system keyboard where the platform has a fitting one,
+otherwise the engine's built-in keyboard:
+
+| Platform | Typing with a gamepad | Typing with touch |
+|---|---|---|
+| Windows, macOS, Linux | Built-in keyboard | Built-in keyboard when the computer reports no keyboard (a tablet) |
+| Linux under Steam Big Picture (Steam Deck included) | Steam's keyboard — it is the system one there | Steam's keyboard |
+| Web | Built-in keyboard | Built-in keyboard on phones and tablets |
+| Android / iOS | Built-in keyboard | System keyboard |
+| Android TV | System keyboard | — |
+| Xbox | System keyboard | — |
+
+On a Linux desktop under Wayland with no keyboard attached, the desktop's own on-screen keyboard takes the place of the
+built-in one when the desktop offers it. With a mouse and a hardware keyboard nothing appears — `ScreenKeyboard.Show()` opens a keyboard anyway. A key
+pressed on a hardware keyboard hides the built-in one; the field keeps its focus, so the player just goes on typing.
+A field focused with a gamepad means one reached with the D-pad / stick and opened with **A**, clicked with the
+[gamepad cursor](#gamepad-cursor-point-and-click-with-a-gamepad) or focused by a script while the gamepad is the active
+device.
 
 ```lua
 if HasScreenKeyboardSupport() then
@@ -4796,10 +5288,189 @@ end
 
 | Function | Description |
 |---|---|
-| `HasScreenKeyboardSupport()` | The platform has a software keyboard (Android/iOS true; desktop usually false) |
-| `IsScreenKeyboardShown()` | The soft keyboard is currently visible on the focused window |
-| `SetScreenKeyboardAvoidance(enabled)` | `true` (default) keeps a tapped **InputField** above the soft keyboard; `false` leaves the layout to your script. Takes effect the next time a field is focused and is reset to `true` when the level stops |
+| `HasScreenKeyboardSupport()` | A keyboard can appear on the screen. The built-in keyboard exists on every platform, so this is `false` only in the mode `"off"`, or in the mode `"system"` on a platform without a system keyboard. Same as `ScreenKeyboard.HasSupport()` |
+| `IsScreenKeyboardShown()` | The built-in or a system keyboard is on the screen now. Same as `ScreenKeyboard.IsShown()` |
+| `SetScreenKeyboardAvoidance(enabled)` | `true` (default) keeps a tapped **InputField** above a phone's system keyboard and moves the built-in keyboard to the top of the view when it would cover the focused field; `false` leaves the layout to your script. Takes effect the next time a field is focused and is reset to `true` when the level stops |
 | `IsScreenKeyboardAvoidanceEnabled()` | Current state of the switch above |
+
+#### The built-in keyboard
+
+The built-in keyboard is a panel across the bottom of the player's view — across the top when it would cover the
+focused field. Above the keys it shows the text of the field with the caret (dots in a **Password** field) and the
+field's tooltip as a caption; while a gamepad drives it, a row of button hints runs along the bottom. It types
+into the field like a hardware keyboard: **Done** works like Enter — the field's **OnSubmit**, then the field loses
+focus — and closing the keyboard works like Esc. For your own `StartTextInput()` it types into the
+`GetTextInput()` buffer, **Done** presses Enter and closing presses Esc.
+
+| Gamepad | Action |
+|---|---|
+| D-pad / left stick | Move the highlight |
+| A (Cross) | Press the highlighted key |
+| B (Circle) | Close the keyboard, like Esc |
+| X (Square) | Backspace; hold to repeat |
+| Y (Triangle) | Space |
+| LB / RB (L1 / R1) | Move the caret left / right; hold to repeat |
+| LT (L2) | Shift; two quick presses turn on Caps Lock |
+| RT (R2) | Digits and symbols, and back to the letters |
+| Left stick click (L3) | Caps Lock |
+| Start (Options) | Done, like Enter |
+| Back (Share) | Next layout |
+
+The hints show the buttons of the pad in the player's hands — Xbox, PlayStation or Nintendo — and follow
+`ScreenKeyboard.SetButton`. A tap or a click presses a key directly; holding Backspace repeats it.
+
+The letters page has Shift — it also turns on by itself at the start of a sentence — and Backspace, the **?123**
+key for digits and symbols (**=\\<** opens more of them), a key with accented letters in the Latin layouts, a globe
+key that switches layouts when there are several, the space bar with the name of the layout and **Done**. A
+**Number** field gets a number pad, an **Email** field gets **@**, **.** and **.com** keys.
+
+While the built-in keyboard is open, the gamepad that types on it belongs to the keyboard: for that pad
+`IsGamepadButtonPressed` and the other gamepad functions, actions bound to its buttons, `IsConfirmPressed`,
+`GetUniversalMovement`, `IsPlayerButtonPressed`, `GetPlayerMovement`, widget navigation and the gamepad cursor see
+nothing. After the keyboard closes, the pad stays silent until all its buttons, sticks and triggers are let go, and
+widget navigation does not take the Enter or Esc of **Done** or closing for a press of its own, so the press that
+closed the keyboard does not press a button of the menu behind it. Keys of a hardware keyboard are not held back. In
+split-screen the keyboard of a field is drawn in the view of the player whose widget it is, and only that player's
+gamepad types on it.
+
+With text-to-speech turned on in the accessibility settings, the highlighted key is read out, and so is the name of a
+layout the player switches to. The **Done** label and the spoken names come from the game's localization when it has
+these keys, otherwise they are English: `ICE_KeyboardDone`, `ICE_KeyboardShift`, `ICE_KeyboardBackspace`,
+`ICE_KeyboardSpace`, `ICE_KeyboardLeft`, `ICE_KeyboardRight`, `ICE_KeyboardSymbols`, `ICE_KeyboardLetters`,
+`ICE_KeyboardAccents` and `ICE_KeyboardLayout`.
+
+On Xbox the system keyboard opens over the game for a gamepad. It starts with the text of the field, shows the
+field's tooltip as its description and keeps to its **Max Length** and **Input Type**. Its **Done** replaces the
+whole text of the field and works like Enter (**OnSubmit**, then the field loses focus); cancelling works like Esc.
+For your own `StartTextInput()` pass the current text, a title and a limit in the options.
+
+#### Layouts
+
+The built-in keyboard has a layout for each language of the engine:
+
+| Id | Layout | Id | Layout |
+|---|---|---|---|
+| `en` | English (QWERTY) | `ru` | Russian (ЙЦУКЕН) |
+| `de` | German (QWERTZ) | `ua` | Ukrainian |
+| `fr` | French (AZERTY) | `ar` | Arabic |
+| `es` | Spanish | `he` | Hebrew |
+| `it` | Italian | `hi` | Hindi (Devanagari) |
+| `pt` | Portuguese | `ja` | Japanese: hiragana and katakana |
+| `pl` | Polish | `kr` | Korean: Hangul |
+
+By default the keyboard offers the layout of the game language (`GetGameLanguage()`) and English; Chinese uses the
+English layout. The Japanese layout types kana — the katakana key switches the alphabet, and the ゛, ゜ and 小 keys add
+a voicing mark or make the kana before the caret small; it does not convert to kanji. The Korean layout joins jamo
+into syllables as they are typed.
+
+The key labels need a font that has the letters of the layout. They use the font of the focused field, so a field
+with a Japanese font shows Japanese keys; for your own `StartTextInput()`, or when the field's font lacks the
+letters, set `font` in `ScreenKeyboard.SetStyle` (or in a registered layout). Without any of them the labels use the
+[system font](#66-systemfont--font-for-the-console-debug-overlays-and-font-less-text) — on Web and Xbox, which give a
+game no operating-system font, assign a font in one of these places.
+
+```lua
+ScreenKeyboard.SetLayouts({ "fr", "en" })     -- the layouts the player switches between, in this order
+ScreenKeyboard.SetLayout("en")                -- the one shown now
+local ids = ScreenKeyboard.GetAvailableLayouts()
+
+-- Your own layout: rows of keys separated by spaces; a key may hold several characters
+local ok, err = ScreenKeyboard.RegisterLayout({
+    id = "eo",
+    name = "Esperanto",
+    letters      = { "ŝ ĝ e r t ŭ u i o p ĵ", "a s d f g h j k l ĉ ĥ", "z x c v b n m" },
+    shiftLetters = { "Ŝ Ĝ E R T Ŭ U I O P Ĵ", "A S D F G H J K L Ĉ Ĥ", "Z X C V B N M" },
+})
+if ok then
+    ScreenKeyboard.SetLayouts({ "eo", "en" })
+else
+    Print(err)
+end
+```
+
+| Layout field | Meaning |
+|---|---|
+| `id` | Required. A short name such as `"eo"`; it is lowercased and spaces are dropped. A layout with the id of an existing one replaces it — a built-in one too |
+| `name` | Shown on the space bar and spoken when the layout is picked; defaults to the id |
+| `letters` | Required. The rows of the letters page, top to bottom: strings with the keys separated by spaces, up to 8 rows of up to 20 keys |
+| `shiftLetters` | The same rows with Shift held; each row needs as many keys as in `letters`. Without it the layout has no Shift |
+| `accents` / `shiftAccents` | A second page of letters, for example accented ones, opened with its own key |
+| `extraSymbols` | Extra keys at the bottom of the second symbols page, separated by spaces |
+| `lettersLabel` / `accentsLabel` | The text of the keys that open the letters / the second page; by default their first keys |
+| `cased` | Shift turns on by itself at the start of a sentence. Default `true` when there are `shiftLetters`; set `false` when Shift gives other signs rather than capital letters |
+| `shiftLabel` / `unshiftLabel` | Text on the Shift key instead of the arrow, before and after it is pressed (as かな / カナ do) |
+| `shiftSticky` | Shift stays on until it is pressed again — for a second alphabet rather than capital letters |
+| `comma` / `period` | The keys next to the space bar; `","` and `"."` by default, `""` — no key |
+| `rtl` | The script is written right to left: a mark that joins a letter is shown on a kashida (ـ) instead of a dotted circle |
+| `hangul` | Join Korean jamo into syllables as they are typed |
+| `font` | The font of the key labels of this layout |
+
+#### ScreenKeyboard
+
+| Function | Description |
+|---|---|
+| `ScreenKeyboard.Show()` | Opens a keyboard for the focused **InputField** or for your `StartTextInput()`, also when the player uses a mouse and a hardware keyboard: the system one where there is one, otherwise the built-in one. `false` when there is nothing to type into or the mode does not allow a keyboard |
+| `ScreenKeyboard.Hide()` | Hides the built-in or system keyboard. Text input goes on and the field keeps its focus; pressing **A** on the field or tapping it brings the keyboard back |
+| `ScreenKeyboard.IsShown()` | `true` while the built-in or a system keyboard is on the screen |
+| `ScreenKeyboard.GetShownKeyboard()` | `"builtin"`, `"system"` or `"none"` |
+| `ScreenKeyboard.HasSupport()` | `false` only when no keyboard can appear on the screen, see `HasScreenKeyboardSupport()` |
+| `ScreenKeyboard.GetRect()` | `{x, y, width, height}` of the built-in keyboard in screen pixels (origin at the bottom-left corner) of the view it is drawn in; all `0` while it is hidden |
+| `ScreenKeyboard.SetMode(mode)` / `GetMode()` | `"auto"` (default) — as in the table above; `"builtin"` — the built-in keyboard everywhere, also instead of the system keyboards of phones and consoles; `"system"` — system keyboards only, nothing where there is none; `"off"` — no on-screen keyboard for fields and `StartTextInput()`. `SetMode` returns `false` for an unknown mode |
+| `ScreenKeyboard.SetLayouts(ids)` / `GetLayouts()` | The layouts the player can switch between, in order. `{}` brings back the default (the game language and English). Unknown ids are skipped with a warning and make it return `false` |
+| `ScreenKeyboard.SetLayout(id)` / `GetLayout()` | The layout shown now; it must be one of `GetLayouts()`. `false` otherwise |
+| `ScreenKeyboard.GetAvailableLayouts()` | The ids of all built-in and registered layouts |
+| `ScreenKeyboard.RegisterLayout(layout)` | Adds a layout, see above. Returns `true`, or `false` and the reason |
+| `ScreenKeyboard.SetButton(role, button)` / `GetButton(role)` | The gamepad button of an action, see below |
+| `ScreenKeyboard.SetStyle(style)` / `GetStyle()` / `ResetStyle()` | The look, see below. `SetStyle` changes only the fields it gets |
+
+Like the other input settings, everything set through `ScreenKeyboard` — the mode, the layouts and registered
+layouts, the buttons and the style — returns to the defaults when the level stops.
+
+`ScreenKeyboard.SetButton(role, button)` moves an action to another gamepad button:
+
+| Role | Default button |
+|---|---|
+| `"press"` | `"A"` |
+| `"close"` | `"B"` |
+| `"backspace"` | `"X"` |
+| `"space"` | `"Y"` |
+| `"left"` / `"right"` | `"LeftShoulder"` / `"RightShoulder"` |
+| `"shift"` | `"LeftTrigger"` |
+| `"symbols"` | `"RightTrigger"` |
+| `"capslock"` | `"LeftStick"` |
+| `"done"` | `"Start"` |
+| `"layout"` | `"Back"` |
+
+Buttons: `"A"`, `"B"`, `"X"`, `"Y"`, `"Back"`, `"Guide"`, `"Start"`, `"LeftStick"`, `"RightStick"`, `"LeftShoulder"`,
+`"RightShoulder"`, `"LeftTrigger"`, `"RightTrigger"` and `"None"` (the action has no button); letter case does not
+matter. The D-pad and the left stick always move the highlight and cannot be given to an action. `SetButton` returns
+`false` for an unknown role or button; `GetButton(role)` returns the name of the button, or `nil` for an unknown role.
+
+```lua
+ScreenKeyboard.SetButton("done", "RightShoulder")
+ScreenKeyboard.SetButton("right", "None")
+```
+
+| Style field | Default | Meaning |
+|---|---|---|
+| `height` | `0.42` | The height of the panel as a part of the view height, `0.15`–`0.9` |
+| `side` | `"auto"` | `"auto"` — at the bottom, at the top when it would cover the focused field (with `SetScreenKeyboardAvoidance` on); `"bottom"` or `"top"` — always there |
+| `opacity` | `1` | `0`–`1` |
+| `cornerRadius` | `0.16` | Rounding of the key corners as a part of the key height, `0`–`0.5` |
+| `showPreview` | `true` | The line with the text of the field above the keys (InputField only) |
+| `showHints` | `true` | The gamepad button hints, shown while a gamepad drives the keyboard |
+| `font` | `""` | The font of the key labels; `""` — the font of the focused field, then the system font |
+| `background`, `key`, `specialKey`, `accentKey`, `keyText`, `highlight`, `pressed`, `previewBackground`, `previewText`, `hintText` | dark theme | Colors `{r, g, b, a}` from `0` to `1`: the panel, letter keys, other keys, **Done** and an active Shift, key labels, the gamepad highlight frame, a pressed key, the text line, its text, the hints |
+| `moveSound` / `pressSound` | `""` | Sound files played when the highlight moves / a key is pressed, like the state sounds of a widget element |
+
+```lua
+ScreenKeyboard.SetStyle({
+    height = 0.38,
+    font = "Content/Fonts/NotoSansJP.ice_font",
+    accentKey = { r = 0.9, g = 0.4, b = 0.1, a = 1 },
+    pressSound = "Content/Audio/UI/click.wav",
+})
+```
 
 How the soft keyboard behaves on Android and iOS:
 
@@ -4808,9 +5479,9 @@ How the soft keyboard behaves on Android and iOS:
   **InputField** again brings the keyboard back; for your own text input call `StartTextInput()` again when
   the player taps your field.
 * **Enter / Done finishes a single-line field.** A focused **InputField** gets a *Done* key on the keyboard.
-  Pressing it — or Enter / Esc on a hardware keyboard — removes the focus, fires the field's
-  **OnFocusLost** callback and hides the keyboard. Check `IsKeyJustPressed("enter")` inside **OnFocusLost**
-  to tell a confirmed entry (for example, sending a chat line) from a tap somewhere else.
+  Pressing it — or Enter on a hardware keyboard — fires the field's **OnSubmit**, then removes the focus (firing
+  **OnFocusLost**) and hides the keyboard. Esc on a hardware keyboard removes the focus without **OnSubmit**, and so
+  does a tap somewhere else.
 * **Caret and selection.** A tap or click puts the caret exactly where the finger or pointer lands, so a
   single letter in the middle of a word can be fixed without retyping the rest. Dragging across the text
   selects it, a double tap / double click selects a word and a triple tap / triple click selects everything;
@@ -4847,15 +5518,14 @@ keyboard and mouse:
 | Backspace / Delete | Delete a character or the selection; with Ctrl (Option on Apple) — a whole word |
 | Ctrl+A / C / X / V (Cmd on Apple) | Select all / copy / cut / paste; Shift+Delete, Ctrl+Insert and Shift+Insert also work outside Apple |
 | Ctrl+Z / Ctrl+Y (Cmd+Z / Shift+Cmd+Z on Apple) | Undo / redo |
-| Enter / Esc | Finish editing (removes the focus, fires **OnFocusLost**) |
+| Enter | Confirm: fires **OnSubmit**, then removes the focus (**OnFocusLost**) |
+| Esc | Finish editing without **OnSubmit**: removes the focus (**OnFocusLost**) |
 
 ```lua
--- Widget script; the chat InputField has OnFocusLost = "OnChatBlur"
-function OnChatBlur(name)
-    if IsKeyJustPressed("enter") then
-        SendChat(GetInputText(name))
-        SetInputText(name, "")
-    end
+-- Widget script; the chat InputField has OnSubmit = "OnChatSubmit"
+function OnChatSubmit(name)
+    SendChat(GetInputText(name))
+    SetInputText(name, "")
 end
 ```
 
@@ -5109,7 +5779,7 @@ function OnFixedUpdate(dt)
 
     -- Charge move: hold back for 40 frames, then forward + kick
     if InputBuffer.IsHeld(LEFT, 40) and InputBuffer.WasPressed(RIGHT | KICK, 6) then
-        DoSonicBoom()
+        DoChargeAttack()
     end
 
     -- Jump buffer: the press may have landed up to 6 frames before touching the ground
@@ -5150,15 +5820,27 @@ if IsConfirmPressed() then ... end   -- Space/Enter/Gamepad A/Touch
 if IsCancelPressed() then ... end    -- Escape/Gamepad B
 ```
 
+`BindAction(action, binding)` returns `true` when the action answers to the source — also when it already did: a
+source is never added twice, and bindings that name one source in different ways (`"space"` and `"SPACE"`, `"enter"`
+and `"return"`, `"gamepad_a"`, `"gamepad_0_a"` and `"gamepad_cross"`, `"mouse_left"` and `"mouse_1"`, `"touch"` and
+`"touch_0"`) count as one. For an unknown source it returns `false` and logs a warning, so a saved profile can be
+applied without checking it first:
+
+```lua
+if not BindAction("Jump", profile.jump) then
+    BindAction("Jump", "space")   -- the profile names a source this build does not know
+end
+```
+
 **Action binding format:**
 
 | Format | Example | Description |
 |---|---|---|
 | `"key"` | `"space"`, `"w"`, `"f1"` | Keyboard key |
-| `"mouse_N"` | `"mouse_1"`, `"mouse_3"` | Mouse button (1-5) |
+| `"mouse_N"` | `"mouse_1"`, `"mouse_3"` | Mouse button (1-5); `"mouse_left"`, `"mouse_middle"`, `"mouse_right"` |
 | `"gamepad_button"` | `"gamepad_a"`, `"gamepad_lb"` | Gamepad 0, button |
 | `"gamepad_N_button"` | `"gamepad_1_a"`, `"gamepad_2_x"` | Gamepad N (0-3), button |
-| `"touch"` / `"touch_N"` | `"touch_0"`, `"touch_1"` | Finger N |
+| `"touch"` / `"touch_N"` | `"touch_0"`, `"touch_1"` | Touch number N (0-15) — see [Touch screen](#touch-screen-mobile) |
 
 ### Axis Actions (analog 1D)
 
@@ -5203,6 +5885,10 @@ engine axes: `leftx`/`rightx` right = +1, `lefty`/`righty` up = +1.
 
 **Options table (optional):** `{ scale = 1.0, deadzone = 0.0 }`
 
+`BindAxisAction` and `BindAxisActionKeys` return `true` when the source is bound and `false` for an unknown source or
+key (with a warning in the log). Binding a source the action already has does not add it twice — it replaces its
+`scale` and `deadzone`.
+
 ### 2D Axis Actions (analog 2D)
 
 Map 2D inputs to an `{x, y}` table (e.g., movement, camera look).
@@ -5236,6 +5922,8 @@ UnbindAxis2DAction("Move")
 | `"gamepad_rightstick"` | — | Gamepad 0 right stick (X+ right, Y+ up) |
 | `"gamepad_N_leftstick"` | `"gamepad_1_leftstick"` | Gamepad N left stick |
 | `"mouse_delta"` | — | Mouse movement delta (X+ right, Y+ up) |
+
+`BindAxis2DAction` and `BindAxis2DActionKeys` return `true` or `false` and treat a source bound again the same way.
 
 ### Input Contexts
 
@@ -5351,7 +6039,7 @@ local data = ExportInputBindings()
 --   axes2d  = { Move = { { type="keys", left="a", right="d",
 --                          down="s", up="w", scale=1.0, deadzone=0.0 } }, ... }
 -- }
-ImportInputBindings(data)                     -- replaces current bindings
+ImportInputBindings(data)                     -- replaces current bindings; a source listed twice is bound once
 ```
 
 > **Paths.** A relative path passed to `SaveInputBindings` / `LoadInputBindings` is resolved from the
@@ -5359,7 +6047,8 @@ ImportInputBindings(data)                     -- replaces current bindings
 > (saves and config — `GetInputBindingsPath()` is fine), and `..` is not allowed; `LoadInputBindings`
 > may also read from a mod's folder.
 > Scripts can never overwrite the engine's own `Config/Engine.json` or the asset redirects in
-> `Saved/Redirectors`. A refused path makes the call return `false` and logs a warning.
+> `Saved/Redirectors`, and never read or write the project's content key `Config/ContentKey.json`.
+> A refused path makes the call return `false` and logs a warning.
 
 **Typical settings menu flow**
 
@@ -5547,8 +6236,9 @@ end
 > * Inside the editor the cursor is clamped to the game viewport automatically, so
 >   play-testing works without setting bounds by hand. In a shipped game the default
 >   bounds are the whole window.
-> * A click focuses an input field just like a mouse click does, but typing into it
->   still needs a keyboard or the on-screen keyboard (`HasScreenKeyboardSupport`).
+> * A click focuses an input field just like a mouse click does and opens an on-screen
+>   keyboard for it, as a field focused with a gamepad does (see [Screen keyboard](#screen-keyboard));
+>   the cursor stays put while the player types on it.
 > * The cursor is reset when the runtime stops, so a level never inherits it.
 
 ### Universal Pointer (mouse / touch / gamepad cursor)
@@ -5686,6 +6376,130 @@ end
 > the strokes do not matter. Swipes, pinches and taps have their own functions — see [Swipe gestures](#swipe-gestures).
 > A `GestureRecognizer` is a value object: call its methods with `:`. It works in class, level and widget scripts.
 
+### Input simulation — automated tests (InputSim)
+
+`InputSim` presses keys, types text, moves and clicks the mouse, plugs in gamepads, touches the screen and presses
+actions for the player — for automated tests that go through menus and controls the way a player does. Simulated
+input takes the same path as the real one: the keyboard and the mouse go through the same events, the gamepads are
+virtual devices of the system, so `IsKeyPressed`, the "just" queries, [actions](#action-system-action-bindings),
+`DetectInputBinding`, widgets, [virtual controls](#virtual-controls-mobile), the
+[gamepad cursor](#gamepad-cursor-point-and-click-with-a-gamepad), button prompts and `OnGamepadConnected` see it
+exactly like the player's devices. A Python scenario in the editor drives the same simulation through the
+[`inputsim` module](PythonAPI-EN-DOC.md#14-inputsim-module--simulated-input-for-the-running-game).
+
+```lua
+-- A probe that opens the pause menu, clicks its "Controls" button and walks the hero right for a second
+function RunMenuProbe()
+    InputSim.Key("escape")                                   -- one frame down, the next frame up
+    Delay(0.5, function()
+        local view = GetViewportSize()
+        InputSim.Click(view.width * 0.5, view.height * 0.4)  -- where the menu draws "Controls"
+    end, { unscaledTime = true })
+    Delay(1.0, function()
+        InputSim.Key("escape")
+        InputSim.Key("right", 1.0)                           -- held for a second
+    end, { unscaledTime = true })
+end
+
+-- A gamepad session: plug in a DualSense, run right and jump
+local pad = InputSim.ConnectGamepad("ps5")                   -- slot 0-3, glyphs switch to PlayStation
+InputSim.GamepadStick("left", 1, 0, 2.0)                     -- stick right for two seconds, then back to rest
+InputSim.GamepadButton("cross", 0.2, pad)                    -- ✕ held for 0.2 s
+InputSim.Action("Jump")                                      -- whatever Jump is bound to
+```
+
+**When it works.** In Play in the editor `InputSim` always works. In a built game it works only when **Edit →
+Preferences → Engine → Scripting → Input Simulation in Builds** is on (`Engine.InputSimulationInBuilds` in
+`Config/Engine.json`, off by default) — turn it on for test builds on phones, the Web or a console, and leave it off in
+a release. Otherwise every function returns `false` (`ConnectGamepad` returns `-1`) and the first call writes a
+warning to the log. `InputSim.IsAvailable()` tells which case it is.
+
+**Frames and time.** A call takes effect at the start of the next frame, like an event from a real device, and the
+whole game sees it in that frame: `IsKeyJustPressed` is `true` in that frame and in the next
+[fixed step](#input-in-onfixedupdate). `Key(key)` presses for one frame and releases on the next; with `seconds` the
+key stays down that long, counted in real time from the frame the press reached the game — slow motion and a pause do
+not stretch it, and the release always comes at least one frame later. Calls for the **same** key, mouse, gamepad
+button, stick, trigger or finger run one after another — two `Key("a")` calls in a row are a double press — while
+different keys run side by side, so `KeyDown("shift")` and `Key("right", 1)` in one frame hold both together.
+`KeyDown` and `KeyUp` (and every other `…Down` / `…Up`) cancel the automatic release of the same key still waiting
+from a timed call: `Key("right", 10)` followed later by `KeyUp("right")` releases it on the next frame.
+`InputSim.IsBusy()` is `true` while something is still waiting — holds, glides, drags and swipes in progress.
+
+**Mouse.** The simulated mouse moves the game's pointer in screen pixels — the space of `GetMousePosition`: origin at
+the bottom-left corner of the game viewport, Y up. After the first simulated move the game reads the simulated pointer
+instead of the real one until `InputSim.Reset()` or the end of Play; buttons and the wheel add to the real ones. One
+mouse does one thing at a time: moves, clicks, drags and wheel turns run in the order they were called, and a click
+right after a move lands at the new place in the same frame. `MouseMove` and `Drag` glide over `seconds`.
+
+**Gamepads.** `ConnectGamepad(type)` plugs a virtual gamepad into the lowest free slot `0`-`3` and returns the slot,
+or `-1` when four gamepads are connected already. It behaves like a gamepad of that type: `OnGamepadConnected` /
+`OnGamepadDisconnected` fire, `GetGamepadType`, the button labels and the glyphs of [button
+prompts](#button-prompts--the-right-key-or-button-on-screen) follow the type, and the sticks pass through the dead zone
+(`SetGamepadDeadzone`) like real ones. Stick values run from `-1` to `1` with Y up — the space of
+`GetGamepadLeftStick` — and triggers from `0` to `1`. Buttons are named as in `IsGamepadButtonPressed` (`"a"`,
+`"cross"`, `"start"`, `"dpadup"` …). Without an `index` a function uses the lowest slot that holds a simulated
+gamepad. A simulated gamepad has no rumble, light bar, touchpad or motion sensors (`IsGamepadRumbleSupported` is
+`false`). While one is connected, gamepads — real ones too — keep working when the game window loses the focus.
+When the system cannot create a virtual gamepad, `ConnectGamepad` returns `-1` too and the log says why.
+
+**Touch.** Fingers are numbered `0`-`15`; positions run from `0` to `1` over the game viewport with the origin at the
+bottom-left, Y up — the space of `GetTouchPosition`. The first simulated touch, or `ConnectTouchScreen()`, gives the
+game a touch screen: `IsTouchSupported()` is `true` until `DisconnectTouchScreen()`, `Reset()` or the end of Play.
+`Tap` and `Swipe` take the lowest finger that is not held down, so two `Tap` calls in a row are a double tap; a swipe
+counts as one when it is long and fast enough for `SetSwipeMinDistance` and `SetSwipeMaxDuration`. Two fingers moved
+with `TouchDown` and `TouchMove` make a pinch. A level change lifts every finger, simulated ones too.
+
+**Text.** `Text(text)` types into the focused input field of a widget, or into the script text input of
+`StartTextInput` and `GetTextInput`, the way a screen keyboard or an input method does; Enter, Backspace and the
+arrows come from `Key`.
+
+**Actions.** `Action`, `ActionDown` and `ActionUp` press the first source of the action's
+[bindings](#action-system-action-bindings) that can be pressed — a key, else a mouse button, else a button of a
+simulated gamepad (touch bindings are skipped) — so the binding is tested too and `IsKeyPressed` sees the key. An
+action with no such source returns `false` and writes a warning. `ActionUp` releases what `ActionDown` pressed, even
+when the bindings changed in between.
+
+**What simulated input does not reach.** The [game input gate](#game-input-gate-debug) blocks it like real input:
+`SetGameInputEnabled(false)`, a cinema with *Block Gameplay Input* and the ejected camera of the editor. In the
+editor the simulated mouse reaches the game, like the real one, only while the game holds the pointer — `Shift+F1`
+and the Python `editor.set_editor_cursor` switch it; keys, text, touches and gamepads reach the game either way, and
+text reaches the game's input fields even while an editor text field has the keyboard focus. The editor itself never
+reacts to simulated input: its hotkeys (`F2`, `F5`), its free camera and its panels read only the real devices.
+
+**Mods.** `InputSim` is part of the shared engine API, so in the default mode a mod can call it like any other engine
+function — in a built game only when the setting above is on. A game that keeps its rules out of reach of mods turns
+on [Mods Are Started by the Game](#mods-started-by-the-game) and does not put `InputSim` into the environment of the
+mods it loads.
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `InputSim.IsAvailable()` | `bool` | `true` while the game runs and simulated input is allowed. |
+| `InputSim.IsBusy()` | `bool` | Something is still waiting for its frame. |
+| `InputSim.KeyDown(key)` / `InputSim.KeyUp(key)` | `bool` | `key`: a name as in `IsKeyPressed` (`"space"`, `"a"`, `"left"`, `"f1"` …) or a key code. |
+| `InputSim.Key(key, seconds?)` | `bool` | Press and release; `seconds` (0 = one frame) is the hold. |
+| `InputSim.Text(text)` | `bool` | Types `text`. |
+| `InputSim.MouseMove(x, y, seconds?)` | `bool` | Screen pixels; glides over `seconds`. |
+| `InputSim.MouseDown(button?)` / `InputSim.MouseUp(button?)` | `bool` | `1` left (default), `2` middle, `3` right, `4`, `5`. |
+| `InputSim.Click(x?, y?, button?, seconds?)` | `bool` | Without `x` and `y` it clicks where the pointer is: `InputSim.Click(nil, nil, 3)` is a right click there. |
+| `InputSim.Drag(fromX, fromY, toX, toY, seconds?, button?)` | `bool` | Press, glide over `seconds` (`0.2`), release. |
+| `InputSim.Scroll(y, x?)` | `bool` | Wheel: `y > 0` away from the player (as `GetMouseScroll`), `x > 0` to the right. |
+| `InputSim.ConnectGamepad(type?)` | `int` | `"xboxone"` (default), `"xbox360"`, `"ps3"`, `"ps4"`, `"ps5"`, `"switch_pro"`, `"standard"` — the values of `GetGamepadType`. Slot or `-1`. |
+| `InputSim.DisconnectGamepad(index?)` | `bool` | Unplugs a simulated gamepad. |
+| `InputSim.GamepadButtonDown(button, index?)` / `InputSim.GamepadButtonUp(button, index?)` | `bool` | |
+| `InputSim.GamepadButton(button, seconds?, index?)` | `bool` | Press and release; `InputSim.GamepadButton("a", nil, 1)` presses A on slot 1 for a frame. |
+| `InputSim.GamepadStick(stick, x, y, seconds?, index?)` | `bool` | `stick`: `"left"` or `"right"`. Without `seconds` the stick stays there; with them it springs back to rest after that time. |
+| `InputSim.GamepadTrigger(trigger, value, seconds?, index?)` | `bool` | `trigger`: `"left"`/`"lt"`/`"l2"` or `"right"`/`"rt"`/`"r2"`, `value` `0`-`1`. |
+| `InputSim.ConnectTouchScreen()` / `InputSim.DisconnectTouchScreen()` | `bool` | Disconnecting lifts every simulated finger first. |
+| `InputSim.TouchDown(finger, x, y)` / `InputSim.TouchUp(finger)` | `bool` | `finger` `0`-`15`, position `0`-`1` over the viewport. |
+| `InputSim.TouchMove(finger, x, y, seconds?)` | `bool` | Moves a finger that is down; glides over `seconds`. |
+| `InputSim.Tap(x, y, seconds?)` | `bool` | |
+| `InputSim.Swipe(fromX, fromY, toX, toY, seconds?)` | `bool` | Down, slide over `seconds` (`0.2`), up. |
+| `InputSim.Action(name, seconds?)` / `InputSim.ActionDown(name)` / `InputSim.ActionUp(name)` | `bool` | Through the action's bindings, see above. |
+| `InputSim.Reset()` | `bool` | Cancels everything still waiting, releases every simulated key, button and finger on the next frame and unplugs the simulated gamepads and touch screen. |
+
+> At the end of Play everything simulated is dropped at once. `InputSim` works in class, level and widget scripts;
+> a mistake in a name or a missing gamepad returns `false` and writes a warning to the log.
+
 ---
 
 ## 7. Entity — Entities
@@ -5741,7 +6555,19 @@ end
 local all = GetAllEntities()
 local count = GetEntityCount()
 local enemyCount = GetEntityCountByTag("Enemy")
+
+-- By component (the names of HasComponent) → table of IDs in ascending order
+local lit = FindEntitiesWithComponent("Light")
+local movers = FindEntitiesWithComponent({ "Sprite", "Rigidbody" })   -- entities with both
 ```
+
+The component queries — counting, walking, the nearest one, all within a radius — are in
+[Finding entities by component](#finding-entities-by-component).
+
+The queries by place — `GetClosestEntityByTag`, `GetEntitiesInRadius`, `GetEntitiesInMyRadius`, `GetEntitiesInRect`
+and `GetEntitiesInCone` — skip [disabled](#disabling-an-entity) entities, as they are out of the game. The queries by
+name, tag and component — `FindEntityByTag`, `FindEntitiesByTag`, `GetAllEntities`, the counts and the iterations —
+find disabled entities too, so an object pool can still reach the objects it has put away.
 
 ### Iteration
 
@@ -5757,6 +6583,8 @@ ForEachEntityByTag("Enemy", function(id)
     DestroyEntity(id)
 end)
 ```
+
+An error in the callback stops the walk and reaches the calling code, prefixed with the function name.
 
 ### Creation and deletion
 
@@ -5815,17 +6643,25 @@ if EntityExists(entityId) then ... end
 -- Get self ID
 local myId = GetEntityId()
 
+-- UUID: the identity of the entity that stays the same in the level file, in scene state snapshots and after a
+-- restart, while the entity id above can differ from session to session
+local uuid = GetEntityUUID()               -- decimal string; "" when the entity does not exist
+local uuid = GetEntityUUID(entityId)       -- "" for a nil entityId too
+local id = FindEntityByUUID(uuid)          -- entity id, or nil
+
 -- Tag
 local tag = GetTag()
 SetTag("Player")
 SetEntityTag(entityId, "Dead")
 local hasTag = EntityHasTag(entityId, "Enemy")
 
--- Enable/disable entity
+-- Enable/disable entity (see "Disabling an entity" below)
 SetEnabled(false)
 SetEntityEnabled(entityId, false)
-local enabled = IsEnabled()
+local enabled = IsEnabled()                           -- its own flag
 local enabled = IsEntityEnabled(entityId)
+local active = IsActiveInHierarchy()                  -- on together with all its parents
+local active = IsEntityActiveInHierarchy(entityId)
 
 -- Entity visibility (global flag — affects all components)
 SetVisible(false)
@@ -5838,7 +6674,51 @@ SetRenderInGame(false)
 SetEntityRenderInGame(entityId, false)
 local rig = GetRenderInGame()
 local rig = GetEntityRenderInGame(entityId)
+
+-- Render layers of everything the entity draws: sprites, flipbooks, skeleton, tilemaps, FX,
+-- decals, widgets and lights (see Camera → Render layers and render to texture)
+SetEntityRenderLayers(entityId, { "Default", "Minimap" })
+local layers = GetEntityRenderLayers(entityId)   -- → mask: the layers of all its parts together
 ```
+
+### Disabling an entity
+
+`SetEnabled(false)` turns the whole entity off. The **Enabled** checkbox in the Transform section of the Properties
+panel and of the Class Editor does the same before the game starts, so an entity can start the level off, and every
+entity spawned from a class with the checkbox off starts off. An entity is **active** while it and all its parents
+are enabled: turning a parent off turns its children off with it, and turning the parent back on turns on again the
+children that are enabled themselves. `IsEnabled()` and `IsEntityEnabled(id)` return the entity's own flag;
+`IsActiveInHierarchy()` and `IsEntityActiveInHierarchy(id)` return whether it is active.
+
+While an entity is not active:
+
+- **Scripts.** Its `OnUpdate`, `OnLateUpdate`, `OnFixedUpdate` and `OnUpdateBatch` are not called and its behavior
+  tree stands; collision, sensor, hit, joint break and fracture callbacks do not reach it. The timers, tweens and
+  coroutines its script started wait until it is active again
+  ([Timers, tweens and coroutines of an entity](#timers-tweens-and-coroutines-of-an-entity)). Other scripts can still
+  call its functions.
+- **Physics.** All its bodies leave the physics world — the main body, the bodies of
+  [Separate Body parts](#physics-parts--multi-body-classes-separate-body), the bones and ragdoll of its skeleton and
+  the collision of its tilemaps: nothing collides with them, traces and queries do not find them, and the joints
+  attached to them hold nothing. The bodies keep their pose and velocity and go on with them when the entity turns
+  back on. In between their velocity reads as 0 and velocities, forces and impulses given to them are ignored, while
+  moving the entity (`SetPosition`, `SetEntityPosition`) works — so to bring an entity back at rest or with a new
+  velocity, as on a respawn or when it comes out of an object pool, set the velocity after `SetEnabled(true)`.
+  `SetBodyEnabled` and `IsBodyEnabled` set and read whether the body comes back together with the entity.
+- **Drawing.** Nothing of it is drawn: its sprites, flipbooks, skeletons, tilemaps, decals, lights, particles and
+  widgets stay hidden, it neither casts nor blocks 2D shadows, and
+  [pixel picking](#picking-by-pixels--sprites-flipbooks-and-skeletons-under-a-point) skips it.
+- **Animation, FX and sound.** Its flipbooks, skeletons and animators stand, its particles pause, and the sounds of
+  its Audio component pause; all of them go on from where they were when it turns back on.
+- **AI.** Its perception stops, other AI neither sees nor hears it, and it takes no part in avoidance: its agents of
+  `Crowd` and of the AI Brain stand, and other agents do not steer around it.
+- **Widgets.** Its widgets take no clicks, touches or focus.
+
+The children of an entity keep following its transform while they are off. When an entity turns off,
+`OnCollisionExit` and `OnSensorExit` come at once for everything its bodies touched — to it and to the other side —
+and then its `OnDisable`; when it turns back on, its `OnEnable` comes, and the contacts begin again with
+`OnCollisionEnter` and `OnSensorEnter`. Children that a parent turns off or on get `OnDisable` and `OnEnable` too. An
+entity that starts the level off gets `OnCreate` as usual and no `OnDisable`; its `OnEnable` comes when it turns on.
 
 ### Working with other entities
 
@@ -5896,6 +6776,11 @@ local hp = GetEntityData(entityId, "health")
 local has = HasEntityData(entityId, "health")
 ClearEntityData(entityId)
 ```
+
+Entity Data is part of the [scene state snapshot](#scene-state-snapshot-save-states-checkpoints-rollback): `SaveSceneState`
+and every rollback frame keep it, and a load gives every entity its saved data back. Values follow the
+[Data](#data--native-binary-serialization) rules — a value that Data cannot encode, such as a function, is left out of
+the snapshot with one warning.
 
 ### Hierarchy (parent attachment)
 
@@ -5997,6 +6882,10 @@ AddLocalRotation(15)               -- Add to local rotation (degrees)
 AddWorldScale(0.5, 0.5)            -- Add to world scale (dx, dy), recalculates local
 AddLocalScale(0.5, 0.5)            -- Add to local scale (dx, dy)
 ```
+
+In Play these setters, `FollowParent`, `FollowParentHierarchy` and the `SetEntity*` functions above move the physics
+body and rebuild the colliders exactly like `SetPosition`, `SetRotation` and `SetScale` — see
+[Transform and physics bodies](#transform-and-physics-bodies).
 
 **Example: Attaching a weapon to a character:**
 
@@ -6187,7 +7076,7 @@ local all= GameplayTags.GetAllTagsInScene()                   -- deduped
 GameplayTags.AddTagToAll({id1, id2, id3}, "Team.Enemy")       -- returns count applied
 GameplayTags.RemoveTagFromAll({id1, id2}, "Team.Enemy")
 
--- ---------- Tag queries (GameplayTagQuery-lite) ----------
+-- ---------- Tag queries ----------
 local q = GameplayTags.MakeQuery({
     all   = { "Status.Buff" },                -- every tag must match at least one held
     any   = { "Team.Ally", "Team.Neutral" },  -- at least one must match
@@ -6215,7 +7104,7 @@ local r4 = GameplayTags.OnTagRemovedForEntity(entityId, "Status", function(eid,t
 GameplayTags.RemoveListener(l1)
 GameplayTags.RemoveAllListeners()                 -- also cleared automatically on runtime stop
 
--- ---------- Messaging (GameplayMessageSubsystem-lite) ----------
+-- ---------- Messaging ----------
 -- Broadcast() fires every Listen()/ListenExact() subscriber whose subscribed tag is
 -- a parent of (or equal to, or exactly equal to) the broadcast tag.
 local m1 = GameplayTags.Listen("Combat", function(tag, payload) end)
@@ -6376,21 +7265,97 @@ local visible = IsSpriteVisible()
 ### Texture and region
 
 ```lua
--- Change texture at runtime
-SetSpriteTexture("Content/Textures/hero_damaged.png")
-local path = GetSpriteTexturePath()
+-- Show another texture instead of the sprite asset: a texture file, a texture made by a script
+-- (Texture.Create, Draw.CreateRenderTarget, Video) or the render target of a camera
+local found = SetSpriteTexture("Content/Textures/hero_damaged.png")   -- → true when the texture exists right now
+SetSpriteTexture("Minimap")              -- the render target of a camera named "Minimap"
+SetSpriteTexture("")                     -- back to the sprite asset
+local texture = GetSpriteTexture()       -- → the Texture field, "" while the sprite asset is shown
+local path = GetSpriteTexturePath()      -- → the Texture field, or the sprite asset path when it is empty
 
 -- Region (for sprite sheets / atlases)
 SetSpriteRegion(0, 0, 32, 32)     -- x, y, w, h in pixels of the sprite's image (w or h <= 0 = whole image)
 local reg = GetSpriteRegion()       -- → {x, y, w, h}
 
 -- Size of current texture/region
-local size = GetSpriteSize()        -- → {width, height}
+local size = GetSpriteSize()        -- → {width, height} of the region, not the drawn size (see GetSpriteDrawSize)
 ```
+
+`SetSpriteTexture` sets the sprite's **Texture** field — the same field as in the Properties panel and the Class
+Editor, saved with the level and the class and replicated in multiplayer like the other sprite settings (it reaches a
+client when the entity appears there and stays in sync while its Replication component has both **Visuals** and
+**Full State** on). The name is looked up again whenever textures are created or destroyed, so a texture that appears
+later shows up by itself: the render target of a camera appears on the camera's first render in Play, a script texture
+when the script creates it, and a texture that is destroyed and created again is picked up again. Until the texture
+exists the sprite shows its sprite asset. An empty name shows the sprite asset again, and `SetSpriteAsset` clears the
+field too.
 
 A region set via `SetSpriteRegion` is safe to apply as early as `OnCreate`: it persists across deferred texture loading and is not reset back to the sprite asset's default rect. `SetSpriteTexture` clears the custom region and returns the sprite to asset-driven region resolution.
 
 Region coordinates always refer to the sprite's own image file, also when that image is packed into the texture atlas: the engine maps them onto the atlas page for you.
+
+### Draw mode: 9-slice and Tiled
+
+A sprite can fill a rectangle of any size without distorting its frame: a panel, a frame, a rope bridge, a wall or a
+long platform made of one small image. The draw mode, the size and the tile mode are fields of the instance: they are
+set in the Properties panel and in the Class Editor, saved with the level and the class, and replicated in multiplayer
+like the other sprite settings: they reach a client when the entity appears there and stay in sync while its Replication
+component has both **Visuals** and **Full State** on.
+The border — how many pixels at each edge of the region must not stretch — belongs to the sprite asset (*Border* in
+the Sprite Editor).
+
+```lua
+-- "simple" (default), "sliced" or "tiled"; an unknown name only logs a warning
+SetSpriteDrawMode("sliced")
+local mode = GetSpriteDrawMode()           -- → "simple" | "sliced" | "tiled"
+
+-- Size in pixels before Scale; 0 on an axis = the region size on that axis
+SetSpriteDrawSize(240, 96)
+local drawn = GetSpriteDrawSize()          -- → {width, height} actually drawn ({0, 0} while the texture is not loaded)
+
+-- Tiled only: "continuous" (default) or "adaptive"
+SetSpriteTileMode("adaptive")
+local tiling = GetSpriteTileMode()         -- → "continuous" | "adaptive"
+
+-- Border in region pixels: left, top, right, bottom
+SetSpriteBorder(12, 12, 12, 12)            -- overrides the asset's border on this instance
+local b = GetSpriteBorder()                -- → {left, top, right, bottom}
+```
+
+| Mode | What is drawn |
+| ---- | ------------- |
+| `simple` | The region at its own size; the draw size is ignored. |
+| `sliced` | 9-slice: the four corners keep their size, the edges stretch along their length and the middle stretches on both axes. Without a border the whole region stretches to the size. |
+| `tiled` | The region repeats at its native pixels from the bottom-left corner; the last tiles are cut at the right and top. With a border the corners stay fixed, the edges repeat along their length and the middle repeats on both axes. |
+
+| Tile mode | Tiles |
+| --------- | ----- |
+| `continuous` | Native size; the last row and column are cut. |
+| `adaptive` | A whole number of tiles (the nearest one) slightly stretched to fill the size, so no tile is cut. |
+
+- **Scale** still scales the whole result, borders included: the draw size is the size before scale. A negative scale
+  and Flip X/Y mirror the drawn rectangle around the pivot, as for a simple sprite. The pivot is a fraction of the
+  drawn rectangle.
+- When the borders of an axis are wider than the size, the corners shrink proportionally and never overlap. Borders
+  that cover the whole region on an axis leave a middle of zero width, and the column (or row) of pixels where they
+  meet is stretched: a left border as wide as the region stretches the last column of the frame.
+- **UV scale, UV scroll and parallax** in `tiled` mode work on the tile pattern: `SetSpriteUVScale(2, 2)` draws the tiles
+  at half size (a negative value mirrors them), `SetSpriteUVScroll` and parallax shift the pattern by tiles
+  (`1.0` = one tile) — exactly as they shift a repeating texture on a simple sprite. The pattern stays inside the sprite's
+  own region, so this works on a frame of a sheet and on the texture atlas, and the sprite needs no standalone texture
+  for it. In `sliced` mode UV scale, UV scroll and parallax are ignored. Sway and wind bend the whole sprite as one piece
+  in every mode.
+- The collision polygon of the sprite asset follows the drawn shape: in `sliced` mode it stretches with the art (the
+  parts inside the corners keep their size), in `tiled` mode it repeats with the tiles. Physics and shadows follow the
+  tile density but not UV scroll or parallax, so a scrolling pattern never drags its colliders along. Pixel-accurate
+  picking (`PickAt`) and `Fracture` use exactly what is drawn.
+- Attach points move with the stretched art; in `tiled` mode they are placed as in `sliced` mode, because a socket
+  exists once.
+- `GetSpriteSize` keeps returning the region (the source frame); `GetSpriteDrawSize` returns what is drawn.
+- `SetSpriteBorder` is a runtime override of this instance, like `SetSpriteRegion`: it is not saved with the level, not
+  replicated, and it survives animation frames. `SetSpriteAsset` drops it and takes the border of the new asset;
+  `SetSpriteTexture` drops it too, and a bare image has no border, so call `SetSpriteBorder` after it when you need one.
+  An Animator that swaps frames gives the sprite the border of each frame's sprite asset.
 
 ### Local transform (sprite offset relative to entity)
 
@@ -6443,8 +7408,8 @@ World scale is read-only — set the entity scale or the local scale instead.
 local ok = SetSpriteAsset("Content/Weapons/SP_Pistol.ice_sprite", 1)
 local path = GetSpritePath(1)           -- → current .ice_sprite path
 
--- SetSpriteTexture only swaps the raw image. It clears attach points
--- (they belong to the old sprite) and keeps pivot and collision polygon.
+-- SetSpriteTexture shows another image and keeps the sprite asset underneath. It clears
+-- attach points (they belong to the sprite asset) and keeps pivot and collision polygon.
 SetSpriteTexture("Content/Weapons/T_Pistol.png", 1)
 ```
 
@@ -6483,6 +7448,10 @@ local path = GetSpritePath()
 -- Render in game
 SetSpriteRenderInGame(true)
 local render = GetSpriteRenderInGame()
+
+-- Render layers (see Camera → Render layers and render to texture)
+SetSpriteRenderLayers({ "Default", "Minimap" })
+local spriteLayers = GetSpriteRenderLayers()     -- → mask
 
 -- Cast shadows (without collider)
 SetSpriteCastShadow(true)
@@ -6654,7 +7623,8 @@ SetSpriteCollisionOneWay(true)
 local oneWay = IsSpriteCollisionOneWay()
 
 -- One-way direction: 1 = Up (default), 2 = Down, 3 = Left, 4 = Right
--- Direction is the side from which the platform is solid (cannot pass through)
+-- Direction is the side from which the platform is solid (cannot pass through), as authored:
+-- the sprite's Flip X swaps Left and Right, its Flip Y swaps Up and Down
 SetSpriteCollisionOneWayDirection(1)
 local dir = GetSpriteCollisionOneWayDirection()
 
@@ -6729,6 +7699,10 @@ local vis = IsFlipbookVisible()
 SetFlipbookRenderInGame(true)
 local render = GetFlipbookRenderInGame()
 
+-- Render layers (see Camera → Render layers and render to texture)
+SetFlipbookRenderLayers({ "Default", "Minimap" })
+local flipbookLayers = GetFlipbookRenderLayers() -- → mask
+
 -- Cast shadows (without collider)
 SetFlipbookCastShadow(true)
 local shadow = GetFlipbookCastShadow()
@@ -6799,6 +7773,16 @@ local uv = GetFlipbookUVScroll()          -- → {x, y}
 -- UV scale / tiling (how many times texture repeats across the flipbook)
 SetFlipbookUVScale(2.0, 1.0)
 local uvs = GetFlipbookUVScale()          -- → {x, y}
+
+-- Draw mode: 9-slice and tiled (see "Draw mode: 9-slice and Tiled" in the Sprite section — same rules).
+-- The border comes from the sprite asset of the CURRENT frame, so it can change frame by frame.
+SetFlipbookDrawMode("tiled")              -- "simple" | "sliced" | "tiled"
+local fbMode = GetFlipbookDrawMode()
+SetFlipbookDrawSize(320, 64)              -- 0 on an axis = the region size of the frame
+local fbDrawn = GetFlipbookDrawSize()     -- → {width, height} actually drawn
+SetFlipbookTileMode("adaptive")           -- "continuous" | "adaptive"
+local fbTiling = GetFlipbookTileMode()
+local fbBorder = GetFlipbookBorder()      -- → {left, top, right, bottom}, read-only
 
 -- World transform (see the Sprite section — same rules and same conversion)
 SetFlipbookWorldPosition(120, 64, 0)
@@ -6915,7 +7899,8 @@ SetFlipbookCollisionOneWay(true)
 local oneWay = IsFlipbookCollisionOneWay()
 
 -- One-way direction: 1 = Up (default), 2 = Down, 3 = Left, 4 = Right
--- Direction is the side from which the platform is solid (cannot pass through)
+-- Direction is the side from which the platform is solid (cannot pass through), as authored:
+-- the flipbook's Flip X swaps Left and Right, its Flip Y swaps Up and Down
 SetFlipbookCollisionOneWayDirection(1)
 local dir = GetFlipbookCollisionOneWayDirection()
 
@@ -7259,6 +8244,10 @@ ShowSkeletonSlot("left_arm")
 -- Whole-skeleton visibility
 SetSkeletonVisible(true)
 local vis = IsSkeletonVisible()
+
+-- Render layers of the whole skeleton (see Camera → Render layers and render to texture)
+SetSkeletonRenderLayers({ "Default", "Minimap" })
+local skeletonLayers = GetSkeletonRenderLayers() -- → mask
 ```
 
 ### Shadows
@@ -7659,7 +8648,8 @@ GLSL_ClearEffects()
 
 ## 11. Camera — Camera
 
-> **Type:** Entity-bound + global. Works with the **primary camera** (Primary = true).
+> **Type:** Entity-bound + global. Functions without an entity id work with the **primary camera** (Primary = true and
+> no Render Target); the `...ByEntity` functions and the render-to-texture functions take a camera's entity id.
 
 ### Position
 
@@ -7672,7 +8662,7 @@ MoveCamera(5, 0)                 -- Move
 ### Orthographic width (camera scale)
 
 ```lua
-SetCameraOrthoWidth(2.0)               -- Scale up (zoom in)
+SetCameraOrthoWidth(2.0)               -- show twice as much of the world (zoom out)
 local ortho = GetCameraOrthoWidth()    -- Get current ortho width
 ```
 
@@ -7895,11 +8885,153 @@ local p = GetCameraPrimaryByEntity(otherCameraId)  -- → bool
 
 -- Get all cameras in the scene
 local cameras = GetAllCameras()
--- → array of { entity, primary, orthoWidth, rotation, playerIndex, x, y, viewportX, viewportY, viewportW, viewportH }
+-- → array of { entity, primary, renderTarget, renderLayers, orthoWidth, rotation, playerIndex, x, y,
+--              viewportX, viewportY, viewportW, viewportH }
 for _, cam in ipairs(cameras) do
     Print("Entity " .. cam.entity .. " player=" .. cam.playerIndex)
 end
 ```
+
+### Render layers and render to texture
+
+**Render layers** decide which cameras draw what. There are 32 layers: layer 0 is always `Default`, and you name the
+others in [Preferences → Rendering](Editor-EN-DOC.md#105-rendering) (the names are saved in `Config/Engine.json`).
+Every sprite, flipbook, skeleton, tilemap, FX, decal, widget in the world, point and spot light, rope and world-space
+`Draw` geometry has a **Render Layers** field — `Default` for new objects — and so does every camera — **Everything**
+for new cameras. A camera draws an object only when they share a layer. A light shines only in the picture of the
+cameras that draw one of its layers, and only what a camera draws casts shadows in its picture. Widgets on the screen,
+screen-space `Draw` geometry and debug drawing belong to the screen and ignore layers. Objects store layer numbers, so
+renaming a layer keeps them on it.
+
+A **camera that renders into a texture** draws its picture into a texture with a name instead of on the screen: a
+minimap, a security monitor, a mirror, a portrait in the HUD, a picture-in-picture view. Type a name into the camera's
+**Render Target** field and show the texture by typing the same name into the **Texture** field of a sprite or of a
+widget's Image element — no code is needed. Such a camera is never the primary camera, never a split-screen view and
+never the audio listener, and it renders only while the game runs (Play and builds).
+
+```lua
+-- An argument that takes layers accepts a layer name, an index, a list of names and indices, or a mask
+local minimap = GetRenderLayerIndex("Minimap")        -- → index 0..31, or -1 when there is no such layer
+local name = GetRenderLayerName(1)                    -- → "" for a layer without a name
+for _, layer in ipairs(GetRenderLayers()) do          -- → { {index, name}, ... } of the named layers
+    Print(layer.index, layer.name)
+end
+local mask = RenderLayerMask({ "Default", "Minimap" })   -- → mask; 0 and a warning for an unknown layer
+local onMap = HasRenderLayer(mask, "Minimap")             -- → bool
+
+-- The layers a camera draws (Everything by default)
+SetCameraRenderLayers({ "Default" })                  -- the primary camera
+local layers = GetCameraRenderLayers()
+SetCameraRenderLayersByEntity(mapCam, "Minimap")      -- any camera, by entity id
+local camLayers = GetCameraRenderLayersByEntity(mapCam)
+local primary = GetPrimaryCameraEntity()              -- → entity id of the primary camera, or nil
+
+-- Render to texture; every function takes the camera's entity id first
+SetCameraRenderTarget(mapCam, "Minimap")              -- "" turns it back into a normal camera
+local target = GetCameraRenderTarget(mapCam)
+SetCameraTargetSize(mapCam, 256, 256)                 -- pixels, 1..8192
+local size = GetCameraTargetSize(mapCam)              -- → {width, height}
+SetCameraTargetFilter(mapCam, "nearest")              -- "linear" (default) | "nearest"
+local filter = GetCameraTargetFilter(mapCam)
+SetCameraBackgroundColorByEntity(mapCam, 0, 0, 0, 0)  -- r, g, b and an optional alpha: a transparent background
+local bg = GetCameraBackgroundColorByEntity(mapCam)   -- → {r, g, b, a}
+SetCameraTargetUpdateRate(mapCam, 10)                 -- redraws per second, 0 = every frame
+local rate = GetCameraTargetUpdateRate(mapCam)
+SetCameraTargetManualUpdate(mapCam, true)             -- draw only when asked to
+local manual = GetCameraTargetManualUpdate(mapCam)
+RenderCameraTarget(mapCam)                            -- draw it in the next frame, also between timed redraws
+local pending = IsCameraTargetRenderPending(mapCam)   -- true until that render has happened
+SetCameraTargetOrder(mapCam, 1)                       -- lower orders draw first in a frame
+local order = GetCameraTargetOrder(mapCam)
+SetCameraTargetLighting(mapCam, false)                -- draw unlit
+local lit = GetCameraTargetLighting(mapCam)
+SetCameraTargetPostProcess(mapCam, true)              -- apply post-processing (off by default)
+local pp = GetCameraTargetPostProcess(mapCam)
+```
+
+- **The texture.** The first time the camera renders, it creates the render target with its **Texture Size** and
+  **Texture Filter** unless a texture with that name already exists; while it keeps rendering, a new size or filter
+  changes that texture. If a script made the render target first (`Draw.CreateRenderTarget`), the camera draws into
+  it with the script's size and filter. A name that belongs to a texture that is not a render target — a file, a
+  `Texture.Create` texture, a video — is not used: the camera logs a warning and tries again when its target name or
+  size changes or when textures are created or destroyed. Camera textures live until Play stops, like every script
+  texture, are transparent until the first render, and work in every function that takes a texture name:
+  `SetSpriteTexture`, `Draw.Sprite`, `Material.SetTexture`, `RenderTarget.ReadPixels` and the others.
+- **The picture.** The camera sees the world from its position with its own **Ortho Width** (world units per pixel of
+  the texture), rotation and offset and fills the whole texture, so the shape of the view follows the texture size.
+  The background is the camera's **Background** color with **Background Alpha**: 1 is opaque, 0 leaves the empty parts
+  transparent. Fog of war is drawn as on the screen.
+- **How often.** Every frame by default; with an **Update Rate** the camera redraws that many times per second, and
+  with **Manual Update** only after `RenderCameraTarget`. **Max Cameras per Frame**
+  ([Preferences → Optimization](Editor-EN-DOC.md#106-optimization), `Settings.SetMaxTargetCamerasPerFrame`, 4 by
+  default, 0 = no limit) caps how many cameras draw in one frame: when more are due, the ones that waited longest go
+  first and the others follow in the next frames. Cameras draw in **Render Order** before the screen, so a camera can
+  show the texture of a camera with a lower order, and the screen always shows the textures of the same frame.
+- **Lighting and post-processing.** With **Lighting** on (the default) the texture has the scene's lights, 2D shadows
+  and ray-traced light as the camera sees them; off, everything is drawn unlit, which is cheaper. **Post Process**
+  (off by default) applies the project's post-processing and the post-process volumes at the camera's position.
+- **Not in the texture:** widgets on the screen, screen-space `Draw` geometry, debug drawing, the cinema overlay and
+  subtitles. Widgets placed in the world are drawn when the camera draws their layers.
+- **Picking.** [Picking by pixels](#picking-by-pixels--sprites-flipbooks-and-skeletons-under-a-point) sees only what
+  the primary camera draws; pass `renderLayers` to pick among the objects of another camera.
+- **Cost.** Each camera that renders draws the scene once more at the size of its texture. Small textures, an update
+  rate and layers that leave out what the picture does not need keep it cheap.
+
+`GetAllCameras()` also returns `renderTarget` and `renderLayers` for every camera, and its `primary` is `true` only for
+the camera that draws the screen.
+
+### Pixel Perfect
+
+**Pixel Perfect** draws the game at a fixed virtual resolution and enlarges it by a whole number, so every game pixel
+is a crisp square — the look of pixel-art games. Turn it on in [Preferences → Rendering](Editor-EN-DOC.md#105-rendering);
+how it works is in [Graphics → Pixel-perfect rendering](Graphics-EN-DOC.md#112-pixel-perfect-rendering). It works only
+while the game runs (Play and builds). With it on, the primary camera's **Ortho Width** is world units per game pixel:
+`SetCameraOrthoWidth(1)` shows one world unit per game pixel at any window size.
+
+The `PixelPerfect` table reads the settings and changes them for the current game session; `PixelPerfect.Reset()` and
+the end of Play return to the project settings. Changes apply from the next frame.
+
+```lua
+PixelPerfect.SetEnabled(true)
+local on = PixelPerfect.IsEnabled()
+PixelPerfect.SetMethod("buffer")              -- "buffer" (low-resolution buffer) | "full" (full resolution); false for an unknown name
+local method = PixelPerfect.GetMethod()
+PixelPerfect.SetResolution(320, 180)          -- virtual resolution in game pixels, 16..4096
+local res = PixelPerfect.GetResolution()      -- → {width, height}
+PixelPerfect.SetFill("letterbox")             -- "letterbox" (bars) | "expand" (expand view)
+local fill = PixelPerfect.GetFill()
+PixelPerfect.SetBarColor(0, 0, 0)             -- 0..1
+local bar = PixelPerfect.GetBarColor()        -- → {r, g, b}
+PixelPerfect.SetUI("full")                    -- screen UI: "full" (screen pixels) | "buffer" (game pixels)
+local ui = PixelPerfect.GetUI()
+PixelPerfect.SetSmoothCamera(true)            -- the camera moves by screen pixels
+local smooth = PixelPerfect.IsSmoothCamera()
+PixelPerfect.Reset()                          -- back to the project settings
+
+local active = PixelPerfect.IsActive()        -- true while the mode is on and the game runs
+local scale = PixelPerfect.GetScale()         -- screen pixels per game pixel (1 when inactive)
+local view = PixelPerfect.GetViewSize()       -- → {width, height}: the view in game pixels
+local area = PixelPerfect.GetGameArea()       -- → {x, y, width, height}: window pixels, from the bottom-left corner
+local px = PixelPerfect.GetWorldPixelSize()   -- world units per game pixel (per screen pixel when inactive)
+local snapped = PixelPerfect.SnapToPixel(x, y)                 -- → {x, y} on the game pixel grid
+local mouse = GetMousePosition()
+local onCanvas = PixelPerfect.ScreenToCanvas(mouse.x, mouse.y)  -- → {x, y} for screen-space Draw and widgets
+```
+
+- **Inactive** — the mode is off, the game is not running or the free camera is ejected: `GetScale()` is 1,
+  `GetViewSize()` and `GetGameArea()` describe the whole game view, `SnapToPixel` and `ScreenToCanvas` return the point
+  unchanged.
+- **Expand view** changes the view size with the window — read `GetViewSize()` instead of assuming the virtual
+  resolution.
+- **Screen coordinates.** `GetMousePosition()`, touch positions and the other screen functions count in screen pixels
+  from the bottom-left corner of the game area. Screen-space `Draw` and widgets use the UI canvas: the game area in
+  screen pixels with the **Full** screen UI, in game pixels with **Buffer** — `Draw.GetViewportSize()` returns it and
+  `ScreenToCanvas` converts a screen point to it. `Screen.GetWidth()` and `Screen.GetHeight()` still report the window.
+- **World coordinates.** `GetMouseWorldPosition`, `GetPointerWorldPosition`, `GetCameraWorldBounds`, `IsOnScreen` and
+  the camera bounds already account for the game area and the aligned camera.
+- **Snapping.** Sprites, flipbooks, tilemaps, particles and world-space text of `Draw.Text` and `FloatingText` are
+  snapped by the engine; `SnapToPixel` puts a position of a `Draw` sprite or shape (or anything else) on the same grid.
+  Positions of entities and physics are never changed.
 
 ### Camera rig — dead zone, look-ahead, groups, rooms and shake
 
@@ -8257,8 +9389,8 @@ Audio.PlaySound("S_Note")                          -- A4
 Audio.PlaySound("S_Note", { pitch = 2 ^ (7 / 12) }) -- a fifth higher
 ```
 
-`Audio.CreateSound(name, samples, options?)` returns `true` when the sound is ready. `samples`
-can be:
+`Audio.CreateSound(name, samples, options?)` returns `true` when the sound is created and can be
+played. `samples` can be:
 
 * a `SoundBuffer` — its sample rate and channel count are used;
 * a `NumericArray` of type `float32` or `float64`;
@@ -8285,10 +9417,15 @@ The other options are the same settings a sound asset has, all optional:
 Calling `CreateSound` again with the same name replaces the sound; copies that are still playing
 fade out, exactly as with `LoadSound`. The samples are copied, so the buffer can be changed or
 reused right away. The sound is converted to the output sample rate once, when it is created,
-and rebuilt automatically when the output device or the audio quality changes. It uses up to
-256 MiB of memory at the output rate. It stays until `Audio.UnloadSound`, also when another
-level is loaded: a level change stops every sound and unloads the ones loaded from files, while
-sounds and streams made in code only stop. In the editor every sound is released when Play stops.
+and rebuilt automatically when the output device or the audio quality changes. A sound of a
+second or more whose sample rate differs from the output rate is converted in the background:
+`CreateSound` only copies the samples and returns, so the frame does not wait for the resampling
+of a whole piece of music. Everything works on it right away: the first call that needs the
+converted sound — `PlaySound`, a setter, a query — waits only for what is left of the conversion,
+so create a long sound a little before it plays and no frame waits at all. It uses up to 256 MiB
+of memory at the output rate. It stays until `Audio.UnloadSound`, also when another level is
+loaded: a level change stops every sound and unloads the ones loaded from files, while sounds and
+streams made in code only stop. In the editor every sound is released when Play stops.
 
 #### Exact timing — Audio.GetTime and `at`
 
@@ -8597,6 +9734,12 @@ local paused = Audio.IsGamePaused()   -- true while the game (or time scale 0) p
 Sounds you start while the game is paused play normally, so pause-menu music and UI clicks keep
 working.
 
+The sounds of an entity's Audio component also hold while the entity is [disabled](#disabling-an-entity), and those
+that follow the time scale follow the entity's own [time scale](#per-entity-time-scale) as well: their pitch is the
+game time scale times the entity's scale, and at an entity scale of 0 they hold. `Audio.ResumeSound` and
+`Audio.ResumeAllSounds` do not wake a sound held this way; it goes on by itself when the entity turns back on or its
+scale grows above 0. A sound paused with `Audio.PauseSound` stays paused.
+
 ### Voice limit and statistics
 
 ```lua
@@ -8834,23 +9977,34 @@ Captions.Show("CAPTION_DOOR_LOCKED", { entity = doorId })
 ### Playback
 
 ```lua
-PlayFX()              -- Play first effect (resets time, clears pause)
+PlayFX()              -- Play the first effect from the start (clears pause)
 PlayFX(1)             -- Play second effect
 StopFX()              -- Stop emitting and clear existing particles
+StopFX(0, true)       -- Stop emitting and let the live particles finish
 PauseFX()             -- Freeze the effect in place, keeping its particles
 ResumeFX()            -- Unfreeze without time reset
-ResetFX()             -- Reset time to 0
+ResetFX()             -- Rewind to the start of the cycle, keeping the live particles
 
 -- All effects at once
-PlayAllFX()           -- Play all (resets time)
-StopAllFX()           -- Stop all
+PlayAllFX()           -- Play all from the start
+StopAllFX()           -- Stop all and clear their particles
+StopAllFX(true)       -- Stop all and let the live particles finish
 PauseAllFX()          -- Freeze all in place
 ResumeAllFX()         -- Unfreeze all
 ```
 
 **Stop vs Pause.** `StopFX` stops emission *and* clears the particles that are already
-alive. `PauseFX` freezes everything exactly as it is — the particles stay on screen and
+alive. With `keepParticles` (`StopFX(index, true)`, `StopAllFX(true)`) it only stops
+emission and the live particles finish their lifetime — the soft way to end smoke, a jet or
+a trail. `PauseFX` freezes everything exactly as it is — the particles stay on screen and
 resume from the same state on `ResumeFX`.
+
+**Play from the start.** `PlayFX`, `PlayAllFX` and `PlayEntityFX` restart the effect: time,
+bursts and Spawn Per Unit start over, the particles and ribbon trails are cleared, the
+sub-effects restart with it, and an emitter with **Warmup Time** is pre-simulated again, so
+the effect starts already running — also the first time an effect with Play On Wake off is
+played. `ResetFX` only rewinds the cycle: the start delay and the bursts come again, the live
+particles stay.
 
 **End of a non-looping effect.** When an emitter reaches its Duration it stops emitting,
 but the particles it already spawned keep simulating until their lifetime runs out. Only
@@ -8862,6 +10016,16 @@ an effect that should emit forever, such as a standing pool of water.
 including particles, fluids and sub-effects started by `SpawnFXAtPosition`. They do not
 carry over into the next level or the editor. FX asset previews remain available.
 
+**Emitters exist from the start.** An FX instance gets its runtime emitters as soon as it
+appears: when Play or a level starts, in `SpawnEntity`, `CloneEntity`,
+`InstantiateClassComponent` and `SetFXAsset`, and when a network client receives it —
+whether the effect is visible, hidden or its entity disabled, and on a dedicated server
+that draws nothing. So
+`GetFXEmitterCount`, `SetFXParticleState`, `SetFXEmitterParam` and the `OnFX*` callbacks
+already work in `OnCreate`. The emitters start at the instance's place, so **Warmup Time**
+and **Spawn Per Unit** count from there. An instance without an `.ice_fx`
+(`AddComponent("FX")` before `SetFXAsset`) has no emitters.
+
 ### Checks and information
 
 ```lua
@@ -8869,9 +10033,10 @@ local playing = IsFXPlaying()           -- Is playing?
 local finished = IsFXFinished()         -- Finished (not playing + no alive particles)?
 local count = GetFXCount()              -- Number of FX instances on entity
 local emitters = GetFXEmitterCount()    -- Number of runtime emitters in instance
-local time = GetFXElapsedTime()         -- Elapsed time
+local time = GetFXElapsedTime()         -- Time in the current cycle of the first emitter, 0..duration
 local duration = GetFXDuration()        -- Duration from asset (emitter Duration)
 local particles = GetFXParticleCount()  -- Total alive particles
+local awake = GetFXFluidAwakeCount()    -- Fluid particles awake now (the rest sleep)
 ```
 
 ### Name and path
@@ -8894,6 +10059,13 @@ SetFXPlayOnWake(true)
 local pow = GetFXPlayOnWake()
 ```
 
+`SetFXSpeed` sets the simulation speed of the instance, `0..10` (`1` = normal, `0` freezes it), on top of
+`SetFXTimeScale`; its sub-effects follow it. The **Speed Multiplier** field of the FX component is the same value.
+
+**Play On Wake** decides whether an instance plays when Play or its level starts, when its entity is spawned with
+`SpawnEntity` and when it comes with `InstantiateClassComponent`. `CloneEntity` copies the current state of the source
+instead.
+
 ### Visibility and render
 
 ```lua
@@ -8902,6 +10074,10 @@ local vis = IsFXVisible()
 
 SetFXRenderInGame(true)
 local rig = GetFXRenderInGame()
+
+-- Render layers; sub-effects and the effects that its particle events spawn get the same layers
+SetFXRenderLayers({ "Default", "Minimap" })
+local fxLayers = GetFXRenderLayers()             -- → mask
 
 SetFXCastShadow(false)
 local shadow = GetFXCastShadow()
@@ -8923,6 +10099,14 @@ local zo = GetFXShadowZOrder()      -- → float
 SetFXShadowZOrder(1, 0)
 ```
 
+An FX hidden with `SetFXVisible(false)`, `SetFXRenderInGame(false)` (in Play) or through its entity (`SetVisible(false)`,
+`SetRenderInGame(false)`) is not drawn and its particles give no light and no shadow, but it keeps running and following
+the entity, so it shows its current state when it is shown again. This holds for an FX that starts hidden too: it is
+simulated from the start, so stop it (`StopFX`, or **Play On Wake** off) if it should not cost anything until shown.
+The FX of a [disabled](#disabling-an-entity) entity — `SetEnabled(false)` on it or on one of its parents — is hidden
+and paused, and goes on from where it was when the entity turns back on. The entity's own
+[time scale](#per-entity-time-scale) speeds up or slows down its FX on top of their Speed Multiplier.
+
 ### Render order
 
 ```lua
@@ -8940,6 +10124,12 @@ local flipX = GetFXFlipX()
 SetFXFlipY(false)
 local flipY = GetFXFlipY()
 ```
+
+Flip mirrors the whole effect around the instance position: the offsets and rotations of the emitters
+(Emitter Transform), the spawn shapes, the initial velocities, gravity, acceleration and wind, the spin of the
+particles, orbits and vortices, the points of Attractor, Vortex and Kill Condition placed relative to the emitter,
+the sub-effects and the particle images. With both flags on, the effect is turned by 180°. Initial velocities in
+world space (**World Space** in Initial Velocity) are not mirrored.
 
 ### Local transform
 
@@ -8960,7 +10150,7 @@ SetFXWorldRotation(30, 0)
 local fwr = GetFXWorldRotation(0)          -- → number
 local fws = GetFXWorldScale(0)             -- → {x, y}, read-only
 
--- Swap the FX asset (destroys the current emitters, they respawn on next draw)
+-- Swap the FX asset (replaces the emitters right away; callbacks and SetFXEmitter* changes have to be set again)
 local ok = SetFXAsset("Content/FXs/MuzzleFlash.ice_fx", 0)
 local fxPath = GetFXPath(0)                -- → current .ice_fx path
 ```
@@ -8988,13 +10178,18 @@ ClearFXParticles(1)     -- For second instance
 
 ```lua
 -- Global time scale (affects all FX in scene)
-SetFXGlobalTimeScale(0.5)              -- Slow down 2x
-local ts = GetFXGlobalTimeScale()
+SetFXTimeScale(0.5)                    -- Slow down 2x
+local ts = GetFXTimeScale()
 
 -- Global quality scale (particle count multiplier)
 SetFXQualityScale(0.5)                 -- Halve particle count
 local qs = GetFXQualityScale()
 ```
+
+Both are global functions: they work in entity scripts, the level script, modules loaded with `require`, mods and
+widget scripts. `SetFXTimeScale` keeps the value in `0..10` and is reset to `1` when Play stops or the level changes.
+`SetFXQualityScale` keeps the value in `0..2` and scales the spawn rate and the particle limit of every emitter;
+`Settings.SetRenderScale` sets it too.
 
 ### FX Event Callbacks
 
@@ -9101,8 +10296,8 @@ function OnUpdate(dt)
 end
 ```
 
-A sleeping fluid still answers this query, still reports sensor overlaps, and still renders —
-sleep only skips the simulation, never the results.
+Sleeping areas of a fluid still answer this query, still report sensor overlaps and contacts, and
+still render — sleep only skips the simulation, never the results.
 
 ### Determinism and rollback
 
@@ -9128,22 +10323,61 @@ is faster than a GPU pass would be for the particle counts fluids run at.
 
 ### Fluid sleep
 
-With **Allow Sleep** on (the default), a fluid stops simulating once every particle has been
-slower than **Sleep Speed** for about half a second, and resumes by itself. It wakes when any
-of these happens: a particle is spawned or dies, the emitter moves, its parameters are rebuilt
-or written from Lua, a collider appears, disappears, enters or leaves the area next to the
-fluid (the bounds of its particles plus twice the **Interaction Radius**), a tile changes under
-or next to the fluid (when the emitter has a Collision module), a moving body's collider comes
-near the fluid, or an awake interacting fluid comes near it. Sleep is disabled automatically
-while a force module is present (Wind, Vortex, Attractor, Curl Noise, Noise, Spring Force,
-Particle Collision, Conditional Module, Custom Script, Size/Color By Speed), because those
-would keep changing the state.
+With **Allow Sleep** on (the default), a fluid sleeps area by area. The space it occupies is cut
+into squares four **Interaction Radius** wide, and each square stops simulating once, for about
+half a second, none of its particles has moved farther than **Sleep Speed** would carry it in that
+time. Slow creep and particles trembling in place — against debris, in a corner — count as
+settled, so a few restless particles no longer keep a whole pool awake. A sleeping square stands
+still and costs almost nothing; awake particles next to it lean on it as on resting water.
 
-Colliders and tile edits are checked locally: debris, fragments, projectiles and creatures
-created or destroyed elsewhere in the scene, and digging or blowing up a tilemap away from the
-fluid, leave it asleep — only the fluids next to them wake. A fluid that bodies keep disturbing
-wakes again and again; set `SetFXEmitterFlag("FluidAllowSleep", false)` if you would rather pay
-the simulation cost than have sleep toggle every frame.
+A sleeping square wakes by itself when something changes next to it:
+
+- a collider appears, disappears, moves, changes shape or switches between solid and sensor, or a
+  moving body's collider is near it — within twice the **Interaction Radius**, or the particles'
+  collision radius plus one **Interaction Radius** when that is larger; a body teleported or moved
+  with no velocity counts too;
+- a tile changes under or next to it, or a tileset of the tilemap changes (when the emitter has a
+  Collision module);
+- particles of the same fluid that really flow — move farther than the sleep threshold — come
+  within one **Interaction Radius** of it, or new particles spawn there;
+- a flowing particle of another interacting fluid comes near it;
+- one of its particles dies, or `RemoveFXParticlesInCircle` takes particles near it.
+
+When a square may have lost its support — a collider disappeared or became a sensor, a tile
+changed, particles were removed or died — or when its particles start falling, every square above
+it (against the fluid's gravity) wakes as well, so water never hangs over a hole dug under it. The
+whole fluid wakes at once when the emitter moves, its parameters are rebuilt or written from Lua,
+`SetFXParticleState` or `ClearFXParticles` runs, `WakeFXFluid` is called, or the effect resumes
+after a pause (`PauseFX`, a disabled entity).
+
+Sleep is disabled automatically while a force module is present (Wind, Vortex, Attractor, Curl
+Noise, Noise, Spring Force, Particle Collision, Conditional Module, Custom Script, Size/Color By
+Speed), because those would keep changing the state. Debris, fragments, projectiles and creatures
+away from the fluid, and digging a tilemap away from it, leave it asleep; a body that keeps moving
+in the water keeps awake only the squares around it, and the squares above while it pushes water
+down. Set `SetFXEmitterFlag("FluidAllowSleep", false)` if you would rather simulate the whole fluid
+every frame.
+
+```lua
+local awake = GetFXFluidAwakeCount()   -- fluid particles awake right now
+local total = GetFXParticleCount()
+print(("water: %d of %d particles awake"):format(awake, total))
+```
+
+`GetFXFluidAwakeCount([index])` returns how many particles of the instance's fluid emitters are
+awake right now — simulated every update; the rest sleep. With sleep off it equals the number of
+alive particles, and an instance without a Fluid module returns `0`. Use it in probes and performance
+checks; **Show Sleeping Bodies** in the Statistics panel outlines the sleeping squares in the level
+viewport.
+
+`WakeFXFluid([index])` wakes every square of the fluid at once. The rules above already cover
+colliders, tiles, tilesets and particles; call it when something they do not watch changes what
+holds the water — for example a plugin that edits collision data in place — or to make the whole
+fluid settle again. Omit the index to wake every instance on the entity.
+
+```lua
+WakeFXFluid()          -- on the entity that owns the water FX
+```
 
 ### Fluid-to-fluid interaction
 
@@ -9155,16 +10389,6 @@ top of the heavier one. Emitters without the flag are invisible to each other.
 ```lua
 SetFXEmitterFlag("FluidInteract", true)
 SetFXEmitterParam("FluidInteractStrength", 60.0)
-```
-
-`WakeFXFluid([index])` forces a sleeping fluid awake. You need it only in one case: a body
-moved with no velocity from one place to another inside the area of a settled fluid, which none
-of the automatic conditions can see — a body teleported into or out of that area wakes the
-fluid by itself. Omit the index to wake every instance on the entity.
-
-```lua
-SetPosition(poolX, poolY, GetPositionZ())
-WakeFXFluid()          -- on the entity that owns the water FX
 ```
 
 ### Fluid contacts — `OnFXFluidContact`
@@ -9194,8 +10418,9 @@ local taken = RemoveFXParticlesInCircle(x, y, radius, 1, 0)    -- instance 1, em
 
 Removes the particles of this entity's effect that lie inside the circle and returns how many it
 removed — water that boiled away, lava that set into rock, a sponge soaking up a puddle. The
-particles vanish without `OnFXDeath` or death events of the Event Handler module, and a sleeping
-fluid wakes so the rest can flow into the gap. `ClearFXParticles` still removes everything at once.
+particles vanish without `OnFXDeath` or death events of the Event Handler module, and the sleeping
+areas around the circle wake, with everything above them, so the rest can flow into the gap.
+`ClearFXParticles` still removes everything at once.
 
 ### Saving particles — `GetFXParticleState` / `SetFXParticleState`
 
@@ -9212,8 +10437,9 @@ position, velocity, age and lifetime. Keep it in your save and hand it to `SetFX
 loading: the emitter's particles are replaced by the saved ones, while size, colour and rotation are
 drawn from the emitter's settings as for a newly spawned particle. A restore also counts as the
 emitter's **Pre-fill**, so a pre-filled pool does not add its starting particles on top; the emitter
-keeps spawning by its own settings afterwards. Particles are never saved automatically —
-`SaveSceneState` does not include FX.
+keeps spawning by its own settings afterwards. `SaveSceneState` keeps the particles of every effect whole, together
+with the time of its emitter ([Scene state snapshot](#scene-state-snapshot-save-states-checkpoints-rollback)); these two
+functions are for a save format of your own.
 
 ### Particle textures from code — `SetFXTexture` / `GetFXTexture`
 
@@ -9269,7 +10495,6 @@ local val = GetFXEmitterParam("paramName", 1)  -- Second instance
 | `"ShapeSize.Y"` | float | Spawn shape size on Y |
 | `"SpawnPerUnitDistance"` | float | Distance for Spawn Per Unit |
 | `"SpawnPerUnitCount"` | int→float | Count for Spawn Per Unit |
-| `"SpawnTextureThreshold"` | float | Brightness threshold for Spawn From Texture |
 
 **Init:**
 | Parameter | Type | Description |
@@ -9282,23 +10507,23 @@ local val = GetFXEmitterParam("paramName", 1)  -- Second instance
 | `"VelocityMax.X"` | float | Maximum velocity X |
 | `"VelocityMax.Y"` | float | Maximum velocity Y |
 | `"VelocityMax.Z"` | float | Maximum velocity Z |
-| `"InheritEmitterVelocityScale"` | float | Emitter velocity inheritance multiplier |
+| `"InheritEmitterVelocityScale"` | float | Share of the emitter's velocity (px/s, world space) added to new particles |
 | `"SizeMin"` | float | Minimum size (uniform) |
 | `"SizeMax"` | float | Maximum size (uniform) |
 | `"SizeMinXY.X"` | float | Minimum size X (non-uniform) |
 | `"SizeMinXY.Y"` | float | Minimum size Y (non-uniform) |
 | `"SizeMaxXY.X"` | float | Maximum size X (non-uniform) |
 | `"SizeMaxXY.Y"` | float | Maximum size Y (non-uniform) |
-| `"ColorMin.R"` | float | Minimum color — red (0..1) |
-| `"ColorMin.G"` | float | Minimum color — green |
-| `"ColorMin.B"` | float | Minimum color — blue |
-| `"ColorMin.A"` | float | Minimum color — alpha |
-| `"ColorMax.R"` | float | Maximum color — red |
-| `"ColorMax.G"` | float | Maximum color — green |
-| `"ColorMax.B"` | float | Maximum color — blue |
-| `"ColorMax.A"` | float | Maximum color — alpha |
-| `"RotationMin"` | float | Minimum initial angle (degrees) |
-| `"RotationMax"` | float | Maximum initial angle |
+| `"ColorMin.R"` | float | Start color (one end of the blend in `ColorMode` 1) — red (0..1) |
+| `"ColorMin.G"` | float | Start color — green |
+| `"ColorMin.B"` | float | Start color — blue |
+| `"ColorMin.A"` | float | Start color — alpha |
+| `"ColorMax.R"` | float | Other end of the blend in `ColorMode` 1 — red |
+| `"ColorMax.G"` | float | Other end of the blend — green |
+| `"ColorMax.B"` | float | Other end of the blend — blue |
+| `"ColorMax.A"` | float | Other end of the blend — alpha |
+| `"RotationMin"` | float | Minimum initial angle (degrees; `0` without the Initial Rotation module) |
+| `"RotationMax"` | float | Maximum initial angle (`0` without the Initial Rotation module) |
 | `"RotationSpeedMin"` | float | Minimum rotation speed |
 | `"RotationSpeedMax"` | float | Maximum rotation speed |
 
@@ -9439,9 +10664,10 @@ local val = GetFXEmitterParam("paramName", 1)  -- Second instance
 | `"FluidSubSteps"` | int→float | Number of substeps |
 | `"FluidMetaballThreshold"` | float | Metaball threshold |
 | `"FluidMetaballScale"` | float | Metaball scale |
+| `"FluidSurfaceResolution"` | float | Resolution of the metaball surface's density buffer relative to the screen, `0.25`–`1.0` (`1` = Full, `0.5` = Half, `0.25` = Quarter) |
 | `"FluidBodyPushScale"` | float | Momentum transferred to rigid bodies |
 | `"FluidBodyDrag"` | float | Viscous drag on submerged bodies (1/sec) |
-| `"FluidSleepSpeed"` | float | Speed below which the fluid may sleep |
+| `"FluidSleepSpeed"` | float | Sleep threshold: an area of the fluid sleeps once, for about half a second, its particles moved less than this speed would carry them |
 | `"FluidInteractStrength"` | float | Separation force against other fluids |
 | `"FluidInteractViscosity"` | float | Drag between different fluids |
 
@@ -9452,7 +10678,7 @@ local val = GetFXEmitterParam("paramName", 1)  -- Second instance
 | `"CondModuleValueTrue"` | float | Value when true |
 | `"CondModuleValueFalse"` | float | Value when false |
 | `"EventSpawnCount"` | int→float | Spawn count on event |
-| `"EventInheritVelocityScale"` | float | Velocity inheritance multiplier |
+| `"EventInheritVelocityScale"` | float | Share of the source particle's velocity added to every particle of the spawned effect |
 
 ### Modules, flags & modes — runtime structural control
 
@@ -9468,14 +10694,18 @@ SetFXModuleEnabled("Light", false, 1)          -- second instance
 local on = IsFXModuleEnabled("Fluid")
 
 -- Boolean parameters
-SetFXEmitterFlag("RandomColor", true)
 SetFXEmitterFlag("AlignToVelocity", true)
 local immortal = GetFXEmitterFlag("Immortal")
 
 -- Enum / int "mode" parameters (set by integer value)
 SetFXEmitterMode("Shape", 1)                   -- 0=Point,1=Circle,2=Box,3=Edge,4=Ring
 SetFXEmitterMode("BlendMode", 1)               -- 0=Alpha,1=Additive,2=Multiply
+SetFXEmitterMode("ColorMode", 1)               -- 0=Color,1=RandomBetweenColors,2=RandomFromGradient
 local blend = GetFXEmitterMode("BlendMode")
+
+-- Lighting, as for sprites
+SetFXShadingMode("Lit")                        -- "Lit" | "Unlit"
+local shading = GetFXShadingMode()             -- "Unlit" when the instance has no emitters
 ```
 
 **Toggleable modules (`SetFXModuleEnabled` / `IsFXModuleEnabled`):**
@@ -9486,7 +10716,7 @@ local blend = GetFXEmitterMode("BlendMode")
 `"EventHandler"`, `"RibbonRenderer"`, `"ConditionalModule"`, `"CustomScript"`.
 
 **Boolean flags (`SetFXEmitterFlag` / `GetFXEmitterFlag`):**
-`"Immortal"`, `"VelocityInLocalSpace"`, `"UniformSize"`, `"RandomColor"`, `"AlignToVelocity"`,
+`"Immortal"`, `"VelocityInWorldSpace"`, `"UniformSize"`, `"AlignToVelocity"`,
 `"SpawnOnEdge"`, `"RandomDirection"`, `"LightInheritParticleColor"`, `"LightCastShadows"`,
 `"CollisionKillOnSecondHit"`, `"CollisionIgnoreSensors"`, `"CollisionSensorEvents"`,
 `"FluidPreFill"`, `"FluidAffectBodies"`, `"FluidAllowSleep"`, `"FluidInteract"`, `"AnimateSprite"`,
@@ -9503,7 +10733,7 @@ local blend = GetFXEmitterMode("BlendMode")
 | `"KillCondType"` | 0=Box, 1=Sphere, 2=SpeedMin, 3=SpeedMax |
 | `"KillBoxMode"` | 0=Inside, 1=Outside, 2=Contain |
 | `"EventTrigger"` | 0=OnCollision, 1=OnDeath, 2=OnSpawn |
-| `"ShadingMode"` | shading mode index |
+| `"ColorMode"` | 0=Color (`ColorMin`), 1=RandomBetweenColors (one random point between `ColorMin` and `ColorMax`), 2=RandomFromGradient (a random point of the Initial Color gradient) |
 | `"SpriteSubImageH"` / `"SpriteSubImageV"` | Sub-UV grid columns / rows |
 | `"RibbonMaxSegments"` | Max ribbon segments |
 | `"RibbonTextureMode"` | Ribbon texture mode |
@@ -9563,6 +10793,11 @@ ToggleLight()                    -- Toggle
 
 -- Enable/disable all at once
 SetAllLightsEnabled(true)
+
+-- Render layers: the light shines only in the picture of cameras that draw one of them
+SetLightRenderLayers("Default")
+SetLightRenderLayers({ "Default", "Minimap" }, 1)   -- second light
+local lightLayers = GetLightRenderLayers()         -- → mask
 ```
 
 ### Color, intensity, radius
@@ -9596,7 +10831,7 @@ local ls = GetLightLocalScale()         -- → {x, y}
 SetLightLocalRotation(45)
 local lr = GetLightLocalRotation()
 
--- World transform (entity transform already applied — see the Sprite section).
+-- World transform (entity transform and its Flip X already applied).
 -- Note: the local position accessors are SetLightPosition/GetLightPosition
 -- and SetSpotLightPosition/GetSpotLightPosition, without "Local" in the name.
 SetLightWorldPosition(120, 64, 0)
@@ -9611,6 +10846,13 @@ SetSpotLightWorldRotation(30, 0)
 local swr = GetSpotLightWorldRotation(0)     -- → number
 local sws = GetSpotLightWorldScale(0)        -- → {x, y}, read-only
 ```
+
+> A light is attached to its entity: its local position, rotation and scale are in the entity's axes, so it moves and
+> turns with the entity. The entity's **Flip X** (the flip of its first sprite, flipbook or skeleton — the same rule the
+> colliders follow) puts the light on the mirrored side: its position, its rotation, a spot light's direction and the
+> cookie are mirrored, so a flashlight on a character's helmet always shines where the character faces. A negative scale
+> mirrors the position and the spot direction the way it mirrors the art. Flip Y does not move lights. The world
+> getters and setters above read and write that final placement.
 
 ### Shadows
 
@@ -9634,6 +10876,8 @@ SetSpotLightEnabled(true)
 local on = IsSpotLightEnabled()
 ToggleSpotLight()                    -- Toggle
 SetAllSpotLightsEnabled(true)        -- Enable/disable all at once
+SetSpotLightRenderLayers("Default")  -- render layers, as for point lights
+local spotLayers = GetSpotLightRenderLayers()
 
 -- Color and intensity
 SetSpotLightColor(1, 1, 0.9)
@@ -9645,9 +10889,14 @@ local i = GetSpotLightIntensity()
 SetSpotLightRadius(300)
 local r = GetSpotLightRadius()
 
--- Direction
+-- Direction: an x, y vector in the light's own axes. It turns with the entity and the
+-- light's local rotation and mirrors with the entity's Flip X (and a negative scale).
 SetSpotLightDirection(0, -1)
 local dir = GetSpotLightDirection()     -- → {x, y}
+
+-- The same direction in world space (entity rotation, light rotation and mirroring applied)
+SetSpotLightWorldDirection(1, 0)        -- aim the beam right in the world, whatever the entity's turn
+local wdir = GetSpotLightWorldDirection()  -- → {x, y}
 
 -- Cone angles (inner and outer, 1°–90°)
 SetSpotLightAngles(15, 30)
@@ -9671,7 +10920,7 @@ local lr = GetSpotLightLocalRotation()
 SetSpotLightCastShadows(true)
 local sh = GetSpotLightCastShadows()
 
--- Batch set (color r,g,b + intensity + radius + dirX,dirY + innerAngle + outerAngle)
+-- Batch set (color r,g,b + intensity + radius + dirX,dirY + innerAngle + outerAngle); the direction is local
 SetSpotLight(1, 0.9, 0.7, 2.0, 300, 0, -1, 15, 30)
 ```
 
@@ -9707,7 +10956,12 @@ specific lights when the entity has multiple PointLights or SpotLights.
 
 A cookie is projected **as authored**: a point light shows the image upright (its top
 row above the light), and a spot light shows it upright while the beam points down —
-the default direction — and turns the image together with the beam.
+the default direction — and turns the image together with the beam. A point light's cookie
+also turns with the entity and the light's rotation. When the entity's Flip X (or a negative
+scale) mirrors the light, the cookie image is mirrored too and its rotation goes the other
+way: the engine keeps a mirrored copy of the texture in the cookie atlas, which takes one more
+of its 32 layers. Everything Lit that the light reaches gets the same pattern: sprites, flipbooks,
+tiles, skeletons, own materials, GI, and Lit FX particles and fluid surfaces.
 
 ---
 
@@ -10025,7 +11279,9 @@ ApplyWorldOverride({
 ## 14. Collision — Collisions (AABB)
 
 > **Type:** Entity-bound. Requires **ColliderComponent**.
-> This is *not* Box2D physics collisions, but AABB intersection checks (rectangles).
+> This is *not* Box2D physics collisions, but AABB intersection checks (rectangles). An entity's rectangle covers all
+> of its colliders — boxes, circles, capsules, polygons and chains — measured on the same shapes the physics builds:
+> sizes in sprite units (1 = 64 px), the entity's scale, rotation and Flip X included, a rotated box by its corners.
 
 ```lua
 -- Overlapping tag?
@@ -10058,6 +11314,9 @@ local nearest = GetNearestByTag("Enemy")
 -- Distance to nearest by tag
 local dist = DistanceToTag("Checkpoint")
 ```
+
+These checks skip [disabled](#disabling-an-entity) entities: a disabled coin is not overlapped and a disabled enemy is
+not near.
 
 ### Collider properties
 
@@ -10158,8 +11417,10 @@ SetBoxColliderLocalPosition(5, 10, 1)  -- Second box collider
 
 #### World transform
 
-Same conversion rules as sprites — the entity transform is already applied.
-Available for all three collider kinds (`Box`, `Sphere`, `Capsule`):
+The entity transform is already applied, and so is its Flip X: a flipped entity mirrors its colliders, so these
+functions read and write the mirrored placement — the world point of the collider's position (a box's anchor corner, the
+center of a circle or capsule) and its world rotation. Available for all collider kinds (`Box`, `Sphere`, `Capsule`,
+`Polygon`, `Chain`):
 
 ```lua
 -- Box
@@ -10190,7 +11451,9 @@ local pws = GetCapsuleColliderWorldScale(0)         -- → {x, y}, read-only
 
 #### Runtime shape geometry (resize / rebuild)
 
-> These functions mutate the underlying Box2D shape **at runtime**: they update the component's serialized geometry fields and then destroy & recreate the `b2Shape` on the existing body with the same material, filter, sensor and one-way settings. Use this to shrink a player capsule on crouch, grow a hitbox on an attack frame, or pulse a sphere trigger radius.
+> These functions mutate the underlying Box2D shape **at runtime**: they update the component's serialized geometry fields and then reshape the `b2Shape` in place (or create it again) with the same material, filter, sensor and one-way settings, and compute the body's mass again; a crouch in progress (`Crouch`) is kept. Use this to shrink a player capsule on crouch, grow a hitbox on an attack frame, or pulse a sphere trigger radius.
+>
+> On a **Separate Body** collider the shape is rebuilt on its part in the part's own coordinates, the part is placed by the collider's local transform and its mass is computed again: a box keeps its anchor corner, so a new size grows it away from that corner, and `Rebuild*ColliderShape` after `Set*ColliderLocalPosition` / `LocalRotation` moves the part there. While the game runs, the local transform of a part follows the part's simulated pose.
 >
 > All setters and `Rebuild*` functions return `true` on success and accept an optional index argument (default `0`) to pick the collider inside the component when there is more than one. After a rebuild any cached `b2ShapeId` value is invalidated — query it again with the matching `Get*` API or your own state.
 > Sizes are in **sprite units** (1.0 = one full sprite tile, `DEFAULT_SPRITE_SIZE` pixels). Final world size also accounts for entity scale and the collider's local scale.
@@ -10227,7 +11490,7 @@ RebuildCapsuleColliderShape(0)
 
 #### Collision group and mode — per-collider
 
-> Unlike `SetCollisionGroupByName` / `SetCollisionEnabled` (which affect the **entire** body at once), these functions configure **each** collider of a component independently. The optional `index` (0 by default) picks the shape inside the component when there is more than one.
+> Unlike `SetCollisionGroupByName` / `SetCollisionEnabled` (which affect the **whole** entity at once), these functions configure **each** collider of a component independently. The optional `index` (0 by default) picks the shape inside the component when there is more than one.
 > All setters return `true` on success, `false` if the component / shape / group was not found. Changes apply to the Box2D runtime filter **and** are written back into the component's serialized fields (`CollisionGroupIndex` / `CollisionEnabled`).
 
 ```lua
@@ -10259,10 +11522,105 @@ local mode = GetCapsuleColliderCollisionEnabled()
 ```
 
 > `CollisionEnabled` modes:
-> - `0` — **NoCollision** (maskBits = 0; no contact / sensor / hit events)
-> - `1` — **QueryOnly** (forced sensor; only sensor events)
-> - `2` — **PhysicsOnly** (solid body; contact + hit events, no sensor events)
-> - `3` — **QueryAndPhysics** (solid body; all events enabled — default)
+> A switch to or from `0` removes or creates the shape — on a **Separate Body** collider the whole part, which comes back
+> with its joints. A switch between a solid mode and a sensor mode (`1`, or `3` on a collider marked **Is Sensor**) creates
+> the shape again, because Box2D cannot turn an existing shape into a sensor. Every switch leaves the shape exactly as it
+> would be built in that mode: the mask of its group and its sensor events change with the mode, while contact and hit
+> events follow the collider's own switches in every mode. A dynamic body keeps the mass it had when no shape with
+> density is left.
+>
+> - `0` — **NoCollision** (no shape; no contact / sensor / hit events)
+> - `1` — **QueryOnly** (forced sensor with sensor events on)
+> - `2` — **PhysicsOnly** (solid body; sensor events off, not seen by sensors)
+> - `3` — **QueryAndPhysics** (as authored: the collider's own **Is Sensor** and event switches — default)
+
+#### Polygon and chain colliders
+
+Besides boxes, circles and capsules, a Collider component holds **polygon** and **chain** colliders. Both are drawn
+with points in the class editor (or set from code) in **sprite units** around the collider's local position — 1.0 is
+one sprite tile, `DEFAULT_SPRITE_SIZE` pixels — and follow the collider's local scale and rotation, the entity's
+transform and its horizontal flip.
+
+- A **polygon collider** is a solid area of any simple outline, convex or concave. The engine splits it into convex
+  Box2D shapes of up to 8 points each; contacts and sensor events report the polygon's name for any of them. It has
+  density, can be a sensor or one-way platform and can be a **Separate Body** part like the other colliders.
+  The outline must not cross itself; one that encloses no area makes no shape.
+- A **chain collider** is a line of connected edges for terrain: hills, cave walls, the rim of a level. It has no
+  thickness, so objects can never get stuck between its edges. An open chain collides only from the **left of its
+  drawing direction** — from above when drawn left to right — and a **loop** (`Loop`) only from **outside**;
+  `ReverseSide` turns both around (from below, or from inside for an arena). A chain has no mass, cannot be a sensor
+  and cannot be a separate body: with the `0` or `1` collision mode it is not created at all. Put chains on static or
+  kinematic bodies; on a dynamic body they add no mass.
+
+```lua
+-- A rock that breaks into a smaller one: the outline comes from Geometry.
+local rock = Geometry.RegularPolygon(0, 0, 0.75, 7)          -- sprite units around the collider position
+SetPolygonColliderPoints(rock)
+
+-- A hill made of a chain: drawn left to right, so it is solid from above.
+SetChainColliderPoints({ {0, 0}, {2, 0.5}, {4, 1.6}, {6, 1.2}, {8, 0} })
+SetChainColliderLoop(false)
+```
+
+```lua
+-- Polygon collider (optional index, default 0, as for the other colliders)
+SetPolygonColliderPoints(points)                 -- at least 3 points; rebuilds the shapes → bool
+local pts = GetPolygonColliderPoints()           -- → { {x, y}, ... } in sprite units
+local world = GetPolygonColliderWorldPoints()    -- → { {x, y}, ... } in world units
+local parts = GetPolygonColliderShapeCount()     -- → int, Box2D shapes right now (0 when not created)
+RebuildPolygonColliderShape()                    -- re-create the shapes after changing the transform → bool
+
+SetPolygonColliderLocalPosition(x, y)   GetPolygonColliderLocalPosition()   -- → {x, y}
+SetPolygonColliderLocalScale(x, y)      GetPolygonColliderLocalScale()      -- → {x, y}
+SetPolygonColliderLocalRotation(deg)    GetPolygonColliderLocalRotation()   -- → float
+SetPolygonColliderWorldPosition(x, y)   GetPolygonColliderWorldPosition()   -- → {x, y, z}
+SetPolygonColliderWorldRotation(deg)    GetPolygonColliderWorldRotation()   -- → float
+GetPolygonColliderWorldScale()                                              -- → {x, y}, read-only
+
+SetPolygonColliderGroup(2)              SetPolygonColliderGroupByName("Terrain")
+GetPolygonColliderGroup()               GetPolygonColliderGroupName()
+SetPolygonColliderCollisionEnabled(3)   GetPolygonColliderCollisionEnabled()
+
+SetPolygonColliderCastShadow(true)      GetPolygonColliderCastShadow()
+SetPolygonColliderDontBlockShadows(false)   GetPolygonColliderDontBlockShadows()
+SetPolygonColliderShadowOrigin(1)       GetPolygonColliderShadowOrigin()    -- 0 Bottom, 1 Center, 2 Top
+SetPolygonColliderShadowEdgeFade(0.2)   GetPolygonColliderShadowEdgeFade()
+SetPolygonColliderShadowZOrder(1)       GetPolygonColliderShadowZOrder()
+
+-- Chain collider
+SetChainColliderPoints(points)                   -- at least 2 points; rebuilds the chain → bool
+local pts = GetChainColliderPoints()             -- → { {x, y}, ... } in sprite units
+local world = GetChainColliderWorldPoints()      -- → { {x, y}, ... } in world units
+SetChainColliderLoop(true)              GetChainColliderLoop()               -- rebuilds → bool
+SetChainColliderReverseSide(true)       GetChainColliderReverseSide()        -- rebuilds → bool
+local edges = GetChainColliderSegmentCount()     -- → int, edges in Box2D right now (0 when not created)
+RebuildChainColliderShape()                      -- → bool
+
+SetChainColliderLocalPosition(x, y)     GetChainColliderLocalPosition()     -- and LocalScale / LocalRotation,
+SetChainColliderWorldPosition(x, y)     GetChainColliderWorldPosition()     -- WorldRotation, GetChainColliderWorldScale
+SetChainColliderGroup(2)                SetChainColliderGroupByName("Terrain")
+GetChainColliderGroup()                 GetChainColliderGroupName()
+SetChainColliderCollisionEnabled(2)     GetChainColliderCollisionEnabled()   -- 0 and 1 remove the chain
+SetChainColliderCastShadow(true)        GetChainColliderCastShadow()
+SetChainColliderDontBlockShadows(false) GetChainColliderDontBlockShadows()
+SetChainColliderShadowEdgeFade(0.2)     GetChainColliderShadowEdgeFade()
+SetChainColliderShadowZOrder(1)         GetChainColliderShadowZOrder()
+```
+
+- Points take the same forms as in [`Geometry`](#80-geometry--polygons-clipping-offsets-and-contours): `{ x =, y = }`
+  tables, `{ x, y }` pairs, a flat list of numbers or `Vec2` values; up to 4096 points. A badly formed list raises a
+  Lua error; a missing collider returns `false`.
+- Setting points, `Loop` or `ReverseSide` rebuilds the physics at once. Like the other colliders, the transform
+  setters only change the offset — call `RebuildPolygonColliderShape` / `RebuildChainColliderShape` when the physics
+  should follow. A polygon on a **Separate Body** keeps its part body (and its joints), gets new shapes and is placed by
+  its local transform, like the other colliders.
+- `SetPolygonColliderCollisionEnabled` re-creates the shapes when the mode switches between solid and sensor, so the
+  polygon really becomes a sensor. A chain exists only in the modes `2` and `3`.
+- Polygons and chains take part in everything colliders do: contacts and sensor events with the collider's name,
+  traces, collision groups, [effectors](#72-effector--force-fields-and-moving-surfaces), particle collisions,
+  [navigation grids](#33-navigation--navigation-and-pathfinding), 2D shadows, the overlap checks at the top of this
+  section, network replication and the `ShowColliders` debug view. A closed chain that collides from outside counts as
+  a filled area for shadows, navigation and particles; other chains count as thin walls.
 
 ---
 
@@ -10272,7 +11630,7 @@ local mode = GetCapsuleColliderCollisionEnabled()
 
 ### LineTrace — raycast
 
-> **Filtering:** the caster's own body is always skipped, and with `ignoreSensors = true` (the default) sensor shapes are skipped too. Skipped shapes do **not** block the ray — it keeps going and returns the closest shape that survives the filter. A sensor in front of a wall therefore still reports the wall. The same rule applies to `LineTraceDirection`, `LineTraceAtCursor`, `LineTraceMulti` and every shape sweep (`CircleTrace`, `BoxTrace`, `CapsuleTrace`, …).
+> **Filtering:** in an entity's script the entity's own bodies are always skipped — its rigidbody, separate collider bodies and skeleton bone bodies, including ones made after the script started (a collider added with `AddComponent`, a ragdoll). Its tilemap is not skipped: tiles are level geometry. Scripts that don't belong to an entity — level, module and widget scripts — have no own body and see everything. With `ignoreSensors = true` (the default) sensor shapes are skipped too. Skipped shapes do **not** block the ray — it keeps going and returns the closest shape that survives the filter. A sensor in front of a wall therefore still reports the wall. The same rule applies to `LineTraceDirection`, `LineTraceAtCursor`, `LineTraceMulti`, every shape sweep (`CircleTrace`, `BoxTrace`, `CapsuleTrace`, …) and every overlap (`OverlapBox`, `OverlapCircle`, `OverlapAtCursor`, …).
 
 ```lua
 -- Cast a ray
@@ -10286,7 +11644,7 @@ local hit = LineTraceDirection(startX, startY, dirX, dirY, distance, true)
 
 -- Ray with tag filter (tag supports prefix matching)
 -- Line-of-sight semantics: the closest shape must carry the tag, otherwise no hit.
--- The caster's own body is skipped; anything else (walls, sensors) blocks the ray.
+-- The caster's own bodies are skipped; anything else (walls, sensors) blocks the ray.
 local hit = LineTraceTag(startX, startY, endX, endY, "Enemy", true, 0.5)
 
 -- Result:
@@ -10350,7 +11708,10 @@ end
 
 ### OverlapBox / OverlapCircle — overlaps by area
 
-Both take the same optional `debugDraw` / `debugDuration` tail as every other trace and overlap function. Outline color: green on hit, red when empty.
+> Return the ids of the entities whose shapes overlap an axis-aligned box (center and half sizes) or a circle, each
+> entity once. The test is **exact** — by the real outline of every shape, not by its bounding box — and a shape
+> that only touches the edge counts. Both take the same optional `debugDraw` / `debugDuration` tail as every other
+> trace and overlap function. Outline color: green on hit, red when empty.
 
 ```lua
 local entities = OverlapBox(cx, cy, halfW, halfH, true)
@@ -10360,15 +11721,6 @@ local entities = OverlapBox(cx, cy, halfW, halfH, true, true, 0)
 -- cx, cy, halfW, halfH, ignoreSensors?, debugDraw?, debugDuration?
 
 local entities = OverlapCircle(cx, cy, radius, true, true, 0)
--- cx, cy, radius, ignoreSensors?, debugDraw?, debugDuration?
-```
-
-### OverlapCircleDebug — exact circle overlap with debug draw
-
-> `OverlapCircleDebug` takes the same arguments as `OverlapCircle`, but performs an **exact** test via `b2World_OverlapShape`, whereas `OverlapCircle` uses an AABB broad-phase test plus a center-distance check. Outline color: green on hit, red when empty.
-
-```lua
-local entities = OverlapCircleDebug(cx, cy, radius, true, true, 2.0)
 -- cx, cy, radius, ignoreSensors?, debugDraw?, debugDuration?
 ```
 
@@ -10383,7 +11735,7 @@ local entities = OverlapCapsule(ax, ay, bx, by, radius, true, true, 2.0)
 
 ### OverlapBoxRotated — oriented box (OBB) overlap
 
-> Unlike `OverlapBox` (AABB), this takes an **oriented** rectangle (OBB) with a rotation angle `angleDeg` (degrees, clockwise positive — like every other rotation in the engine). Exact test via `b2World_OverlapShape`.
+> Unlike `OverlapBox` (an axis-aligned box), this takes an **oriented** rectangle (OBB) with a rotation angle `angleDeg` (degrees, clockwise positive — like every other rotation in the engine). Exact test via `b2World_OverlapShape`.
 
 ```lua
 local entities = OverlapBoxRotated(cx, cy, halfW, halfH, angleDeg, true, true, 2.0)
@@ -10438,13 +11790,15 @@ local hits = BoxTraceRotatedMulti(startX, startY, endX, endY,
 -- maxHits?, ignoreSensors?, debugDraw?, debugDuration?
 ```
 
-> **Important:** all trace and overlap functions honor the current `CollisionGroups.WithLayerMask(...)`, `selfBody` (colliders of the owning entity are automatically excluded), and `ignoreSensors`. The fields of the returned hit tables are identical to `LineTrace`.
+> **Important:** all trace and overlap functions honor the current `CollisionGroups.WithLayerMask(...)`, the own-body rule (in an entity's script its rigidbody, separate collider bodies and skeleton bone bodies are skipped) and `ignoreSensors`. The fields of the returned hit tables are identical to `LineTrace`.
 
 ### Cursor & Screen Traces
 
 Convenience functions that automatically convert screen/cursor position to world space.
 They use mouse, touch, or gamepad cursor — whichever is active. Screen coordinates are pixels with the
-origin at the bottom-left corner, Y up — the space `GetMousePosition` reports.
+origin at the bottom-left corner, Y up — the space `GetMousePosition` reports. The overlaps are exact: a circle of
+`radius` world pixels around the point, or the screen rectangle as it lies in the world (turned with a rotated
+camera), tested against the real outline of every shape.
 
 ```lua
 -- Overlap at cursor position (mouse or touch)
@@ -10467,6 +11821,70 @@ local hit = LineTraceAtCursor()                  -- radius=1, ignoreSensors=true
 local hit = LineTraceAtCursor(2.0, true, true, 1.0)  -- radius, ignoreSensors, debugDraw, debugDuration
 -- Result: same as LineTrace (hit.hit, hit.x, hit.y, hit.entityId, hit.tag, etc.)
 ```
+
+### Picking by pixels — sprites, flipbooks and skeletons under a point
+
+These functions find what is drawn at a point by the pixels of its image, without colliders: an entity is picked
+only where its sprite, flipbook frame or skeleton part is opaque, and the one drawn in front comes first. They work
+in class, level and widget scripts and in mods.
+
+```lua
+-- The entity in front at a world point, or nil
+local id = PickEntityAt(x, y)
+
+-- At the mouse, touch or gamepad cursor, or at a screen point (pixels from the bottom-left corner)
+local hovered = PickEntityAtCursor()
+local tapped = PickEntityAtScreenPoint(sx, sy)
+
+-- Every entity under the point, front first, each once
+local stack = PickEntitiesAt(x, y)
+
+-- Every layer under the point with details, front first
+for _, hit in ipairs(PickAt(x, y, { components = { "Skeleton" } })) do
+    Print(hit.entityId, hit.component, hit.name, hit.pixelX, hit.pixelY)
+end
+
+-- Options
+local enemy = PickEntityAtCursor({ tag = "Enemy", alphaThreshold = 0.1, ignore = GetEntityId() })
+```
+
+| Function | Returns |
+| --- | --- |
+| `PickEntityAt(x, y, options?)` | The id of the entity in front at the world point, or `nil`. |
+| `PickEntityAtScreenPoint(screenX, screenY, options?)` | The same at a point of the game viewport in pixels (origin at the bottom-left corner), seen through the primary camera. |
+| `PickEntityAtCursor(options?)` | The same at the cursor — the mouse, the first touch while a finger is down, or the gamepad cursor, as in `OverlapAtCursor`. |
+| `PickEntitiesAt(x, y, options?)` | Array of the entity ids under the point, front first; an entity appears once even when several of its layers are hit. |
+| `PickAt(x, y, options?)` | Array of hits, front first, one per layer: `entityId`; `component` — `"Sprite"`, `"Flipbook"` or `"Skeleton"`; `index` — the instance index from 0, for a skeleton the slot index from 0; `name` — the instance name or the slot name; `z`; `pixelX`, `pixelY` — the pixel of the image (the whole sheet) that was hit, counted from its top-left corner. The pixel fields are absent for a texture the engine keeps no copy of. |
+
+Options (every field is optional):
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `alphaThreshold` | `0.5` | A pixel counts when its visible alpha — the alpha of the image times the color alpha of the sprite — is at least this value, from 0 to 1. `0` counts the whole rectangle of the image. |
+| `tag` | — | Only entities with this tag. |
+| `ignore` | — | An entity id or a list of ids to skip, for example the entity itself. |
+| `components` | all three | `"Sprite"`, `"Flipbook"`, `"Skeleton"` or a list of them. |
+| `renderLayers` | the primary camera's layers | Only objects on one of these render layers: a layer name, a list of names and indices or a mask. |
+
+- The test uses the picture the player sees: position, rotation, scale (also negative), pivot, flips, the frame of a
+  sheet, atlases, `SetSpriteUVScale` and UV scrolling with the wrap mode of the texture, parallax, sway and wind,
+  the sliced and tiled [draw modes](#draw-mode-9-slice-and-tiled), skeleton meshes with their vertex colors, ragdolls
+  and the fragments of broken sprites.
+- "In front" follows the draw order: the greater Z wins; on the same Z sprites are in front of skeletons and
+  skeletons in front of flipbooks. Give overlapping objects different Z to be sure which one is in front.
+- An entity that is disabled, invisible or hidden in game is not picked, nor is a hidden instance. Stencil masks
+  count: a masked entity is picked only where it shows through its mask, and the entity that writes the mask is never
+  picked. Only the masks written by sprites, flipbooks and skeletons count; a mask written by a tilemap or by
+  particles is not seen.
+- Only what the primary camera draws is picked: an object on render layers that the primary camera does not draw is
+  skipped. Pass `renderLayers` to pick among the objects of another camera, for example the camera of a minimap.
+- With the Masked blend mode a pixel counts only from the sprite's Alpha Clip Threshold up, as it is drawn; with
+  Opaque the whole rectangle counts. A sprite with a custom material is tested by its texture and color, not by what
+  the material's shader outputs.
+- The first pick on an image reads its file once and keeps its alpha in memory (shared with destruction, up to 256 MB,
+  released when Play stops). Textures the engine keeps no copy of — render targets and video — count as opaque.
+- An instance whose image has not been drawn yet — spawned in the same frame — is picked from the next frame on.
+  Tilemaps, decals, particles and widgets are not picked; use the tilemap and widget functions for them.
 
 ### DrawFilledRect / DrawSelectionRect
 
@@ -10506,7 +11924,7 @@ end
 ### Delta time
 
 ```lua
--- Time since last frame (accounts for TimeScale)
+-- Time since last frame (accounts for TimeScale; 0 while the game is paused)
 local dt = GetDeltaTime()
 
 -- Total game time
@@ -10519,12 +11937,23 @@ local rt = GetRealTime()
 local udt = GetUnscaledDeltaTime()
 ```
 
+> **While the game is paused** (`PauseGame()` or the editor's Pause), `GetDeltaTime()` and `GetEntityDeltaTime()`
+> return `0`, exactly as at a time scale of 0, and `GetTime()` stands still. `GetRealTime()`,
+> `GetUnscaledDeltaTime()`, `GetFrameTime()` and `GetFPS()` keep counting. A pause menu animates with the `dt` of its
+> widget's `OnUpdate` or with `GetUnscaledDeltaTime()`.
+
 > **The first frame of a level.** `GetTime()` and `GetRealTime()` count from the start of the current
 > level. On a level's first frame — after a level change, when the game starts and when Play starts in
 > the editor — `GetDeltaTime()` and `GetUnscaledDeltaTime()` are computed from the same frame length as on
 > the frame before (zero at game start), so the time spent loading the level is not included; from the
 > next frame on they follow the real frame length again. See
 > [Engine → Time, pause & suspend](Engine-EN-DOC.md#26-time-pause--suspend).
+
+> **Long frames.** No frame gives the game more time than the project's **Max Delta Time** (Edit → Preferences →
+> Engine, 0.1 s by default). After a freeze, a level load or on a slow device, `GetDeltaTime()`,
+> `GetUnscaledDeltaTime()`, `GetRealTime()`, physics, animations, FX, tweens, timers and coroutines — those on real
+> time too — and widgets advance by at most that much, so the game slows down for that moment instead of jumping
+> ahead. `GetFrameTime()` and `GetFPS()` report the real length of the frame.
 
 ### Time scale (Slow-Mo, Pause)
 
@@ -10544,8 +11973,9 @@ local paused = IsPaused()
 ```
 
 `SetTimeScale` affects the scene delta from the next engine frame: physics, update callbacks, animations,
-FX, tweens, coroutines, clocks and timers all use the same scaled time. The scale is applied once, together
-with accessibility speed and hit stop. Fixed callbacks keep their fixed simulation step; fewer steps run
+FX, tweens, coroutines, clocks and timers all use the same scaled time — except timers, tweens and coroutines
+started with `unscaledTime = true`, which count real time ([Real time](#real-time--unscaledtime-and-pauseswithgame)).
+The scale is applied once, together with accessibility speed and hit stop. Fixed callbacks keep their fixed simulation step; fewer steps run
 per real second during slow motion. `GetTimeScale()` returns the requested scale immediately;
 `GetFrameTimeScale()` stays constant throughout the current frame, including all its fixed steps, and
 excludes accessibility speed and hit stop. Use this snapshot when compensating an actor for global slow motion.
@@ -10556,39 +11986,54 @@ animating, its buttons and gamepad navigation keep working, and the HUD keeps it
 **Pauses With Game** on (the checkbox in the Widget Editor, or `SetPauseWithGame(true)`) stops during a pause instead:
 its animations, flipbooks and throbbers hold and `OnUpdate` gets `dt = 0`, so a HUD freezes with the game while the
 pause menu keeps running. A widget that should slow down with the game multiplies `dt` by `GetFrameTimeScale()`.
-`Delay`, `SetInterval`, tweens and coroutines follow the scene time even when a widget script starts them, so a delay
-in a pause menu counts `dt` down in `OnUpdate`:
+`Delay`, `SetInterval`, tweens and coroutines follow the scene time even when a widget script starts them, so in a
+pause menu give them `unscaledTime = true` — on real time they keep running while the game is paused:
 
 ```lua
-local pendingAction = nil
-local pendingTime = 0
-
 function OnMainMenuClicked()
-    pendingAction = function()
+    Delay(0.15, function()
         ResumeGame()
         LoadLevel("Content/Levels/MainMenu.icemap")
-    end
-    pendingTime = 0.15
-end
-
-function OnUpdate(dt)
-    if not pendingAction then return end
-    pendingTime = pendingTime - dt
-    if pendingTime <= 0 then
-        local action = pendingAction
-        pendingAction = nil
-        action()
-    end
+    end, { unscaledTime = true })
 end
 ```
+
+`GetRealTime()`, `GetUnscaledDeltaTime()`, `GetFrameTime()` and `GetFPS()` follow real time too and keep counting while
+the game is paused, while `GetDeltaTime()` and `GetEntityDeltaTime()` follow game time and return `0` during a pause.
 
 ### Per-entity time scale
 
 ```lua
-SetEntityTimeScale(entityId, 0.5)
-local ets = GetEntityTimeScale(entityId)
-local edt = GetEntityDeltaTime(entityId)  -- dt * entityTimeScale
+SetEntityTimeScale(entityId, 0.5)          -- this entity and its children run at half speed
+local ets = GetEntityTimeScale(entityId)   -- its own scale
+local edt = GetEntityDeltaTime(entityId)   -- dt in its time: dt * its scale * the scales of all its parents
 ```
+
+`SetEntityTimeScale` gives one entity a time of its own on top of the game time — a slowed enemy, a frozen object, a
+hasted hero. The scale is a number of 0 or more, 1 by default. Children run at their own scale times the scales of all
+their parents. Everything of the entity follows its time:
+
+- **Scripts.** `OnUpdate(dt)`, `OnLateUpdate(dt)`, `OnFixedUpdate(dt)` and the Lua functions of its behavior tree get
+  `dt` in its time, so code that moves by `speed * dt` slows down by itself. `GetDeltaTime()` stays the time of the
+  game, and `OnUpdateBatch` gets the game's `dt`.
+- **Physics.** Its bodies move in its time: at 0.5 they fly, fall, spin and lose speed to damping at half the pace,
+  and the forces of `AddForce`, `AddTorque`, effectors and liquids push them as a body in slow motion. A push they get
+  plays out at their pace. Their velocity is kept in its time: `GetVelocity` and `SetVelocity` of an entity at 0.5
+  that covers 50 pixels per second of game time read and write 100, so its own code works the same at any scale. The
+  platformer controller and AI movement and avoidance follow its time too. At 0 its bodies stand like walls: other
+  bodies bounce off them, pushes do not move them, and when the scale grows again they go on with the velocity they
+  had.
+- **Animation and FX.** Its flipbooks, skeletons — layers, blending, events and dynamics included — and animators
+  play in its time, and its FX run at their Speed Multiplier times its scale.
+- **Sound.** The sounds of its Audio component that follow the time scale (**Follows Time Scale**, see
+  [Game pause and time scale](#game-pause-and-time-scale)) change their pitch with its scale too and pause at 0.
+- **Timers.** The timers, tweens and coroutines its script started count its time
+  ([Timers, tweens and coroutines of an entity](#timers-tweens-and-coroutines-of-an-entity)).
+
+The scale is set only from code: Lua, Visual Script and the editor's Python (`editor.set_time_scale`). It belongs to
+the entity: `CloneEntity` copies it, it goes over the network with the entity's full state, and `SaveSceneState` and
+rollback keep it. It is not saved with the level or the class, so every level starts at 1. `GetEntityDeltaTime`
+returns 0 while the game is paused and while the entity is [disabled](#disabling-an-entity).
 
 ### FPS
 
@@ -10596,6 +12041,9 @@ local edt = GetEntityDeltaTime(entityId)  -- dt * entityTimeScale
 local fps = GetFPS()
 local frameTime = GetFrameTime()  -- In milliseconds
 ```
+
+Both measure the real frames: a freeze shows as long as it was, even though Max Delta Time cut the time the game got
+from it. Only the frame that loads a level is left out, as for every clock.
 
 ### Precise clock
 
@@ -10698,12 +12146,19 @@ local intervalId = SetInterval(1.0, function()
     Print("Every second")
 end)
 
+-- On real time: slow motion, hit stops and a pause do not hold it (see Real time below)
+local blinkId = SetInterval(0.5, ToggleBlink, { unscaledTime = true })
+
 -- Timer control
 CancelTimer(timerId)
 CancelAllTimers()
 local active = IsTimerActive(timerId)
 local count = GetActiveTimerCount()
 ```
+
+`Delay(seconds, callback[, options])` and `SetInterval(seconds, callback[, options])` take an optional options table
+with `unscaledTime` and `pausesWithGame` — see [Real time](#real-time--unscaledtime-and-pauseswithgame) — and
+`entity` — see [Timers, tweens and coroutines of an entity](#timers-tweens-and-coroutines-of-an-entity).
 
 ### RetriggerableDelay — retriggerable delay
 
@@ -10729,7 +12184,79 @@ function OnUpdate(dt)
         end)
     end
 end
+
+-- The same options table as Delay, after the callback
+RetriggerableDelay("menu_search", 0.3, RunSearch, { unscaledTime = true })
 ```
+
+Every call with a key that is still waiting restarts its countdown and takes the new callback and the new options.
+
+### Real time — `unscaledTime` and `pausesWithGame`
+
+Timers, tweens and coroutines follow game time by default: they slow down with `SetTimeScale`, stop during a hit stop
+and stand still while the game is paused. Two options put one of them on real time instead:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `unscaledTime` | `false` | Count real time — the clock of `GetUnscaledDeltaTime()` and `GetRealTime()`. The time scale, `HitStop` and the accessibility game speed do not change its pace, and it keeps running while the game is paused (`PauseGame()`, a time scale of 0 or the editor's Pause), so a pause menu can use it. Like game time, it advances by at most the project's Max Delta Time in one frame. |
+| `pausesWithGame` | `false` | With `unscaledTime`: hold while the game is paused and go on from the same moment when it resumes — real time that ignores slow motion and hit stops but not a pause. Game time stands still during a pause anyway, so without `unscaledTime` the option changes nothing. |
+
+They are taken by `Delay`, `SetInterval` and `RetriggerableDelay` (an options table after the callback), `Tween`
+(after the easing), `TweenEx` (fields of its table), `TweenSequence` (after the steps), `Timeline` (fields of its
+table, together with `autoUpdate = true`) and `StartCoroutine` (fields of its options table). A coroutine on real time keeps running while the game is paused, and its `WaitSeconds` counts
+real seconds — see [Coroutine](#18-coroutine--coroutines).
+
+```lua
+-- A pause menu: a blinking prompt and a short delay before leaving — both keep running after PauseGame()
+local blinkId = SetInterval(0.5, ToggleBlink, { unscaledTime = true })
+Delay(0.15, function()
+    ResumeGame()
+    LoadLevel("Content/Levels/MainMenu.icemap")
+end, { unscaledTime = true })
+
+-- Bullet time: slow motion that ends after three real seconds; the countdown waits while the game is paused
+SetTimeScale(0.3)
+Delay(3.0, ResetTimeScale, { unscaledTime = true, pausesWithGame = true })
+
+-- A time stop: a time scale of 0 freezes the world, the timer still counts real seconds
+SetTimeScale(0)
+Delay(2.0, ResetTimeScale, { unscaledTime = true })
+```
+
+> Real time is not deterministic: like hit stops, timers, tweens and coroutines on real time are not reproduced by
+> replays and [rollback](#325-rollback--deterministic-rollback-netcode-rollback). Keep them for menus, the HUD and
+> effects; gameplay that must replay identically stays on game time.
+
+### Timers, tweens and coroutines of an entity
+
+A timer, tween or coroutine started by the script of an entity — in its callbacks such as `OnCreate`, `OnUpdate` and
+`OnCollisionEnter`, in its coroutines and in the callbacks of its timers and tweens — belongs to that entity: it waits
+while the entity is [disabled](#disabling-an-entity) and counts the entity's own
+[time](#per-entity-time-scale), so at a scale of 0.5 a `Delay(2, ...)` fires after 4 seconds of game time. On real
+time (`unscaledTime = true`) it ignores the entity's scale but still waits while the entity is disabled. Started by a
+level, widget or mod script it belongs to no entity and follows only the game time. A function of an entity's script
+that another script calls — directly or with `CallInterface` — runs for the caller, so what it starts belongs to the
+caller's entity, or to none. When the entity it belongs to is destroyed, it goes on in the game time.
+
+The `entity` option picks the owner by hand. It is taken by the same functions as `unscaledTime`:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `entity` | the entity whose script runs | An entity id: belong to that entity instead. `false`: belong to no entity — game time only, also while the entity that started it is disabled. |
+
+```lua
+-- The respawn countdown of an enemy must run while the enemy itself is disabled
+SetEnabled(false)
+Delay(5.0, function() SetEnabled(true) end, { entity = false })
+
+-- A level script gives a trap a timer that slows down and stops together with the trap
+SetInterval(1.0, FireTrap, { entity = trapId })
+SetEntityTimeScale(trapId, 0.25)
+```
+
+A value that is neither an entity id nor `false` makes `StartCoroutine` raise an error; the other functions write a
+warning and keep the usual owner. An entity id that does not exist writes a warning, and the timer belongs to no
+entity.
 
 ### HitStop — freeze frames on impact
 
@@ -10737,7 +12264,7 @@ end
 fighting, action and platformer games. Physics, animations, particles, decals, widget animations, the `dt` of
 `OnUpdate`, timers, tweens and coroutines stop (or crawl, with a time scale above 0), while sounds keep playing,
 `OnPause` is **not** sent and pause menus stay closed. When the freeze is over, the game continues exactly where it
-stopped.
+stopped. Timers, tweens and coroutines started with `unscaledTime = true` run straight through it.
 
 ```lua
 function OnHitEnemy(damage)
@@ -10764,7 +12291,8 @@ CancelHitStop()
 > together with the accessibility game speed ([Engine → Time, pause & suspend](Engine-EN-DOC.md#26-time-pause--suspend)).
 > While the game is paused (`PauseGame()`, a time scale of 0 or the editor's Pause button), widgets are not held by
 > a hit stop, so a pause menu opened during the freeze works at once.
-> `GetUnscaledDeltaTime()` and `GetRealTime()` keep running, so an effect driven by them animates through the freeze. Hit stops are cleared when a
+> `GetUnscaledDeltaTime()` and `GetRealTime()` keep running, so an effect driven by them animates through the freeze,
+> and so do timers, tweens and coroutines started with `unscaledTime = true`. Hit stops are cleared when a
 > level starts. They count real time, so they are not recorded by replays and rollback.
 
 ---
@@ -10784,6 +12312,9 @@ local id = Tween(0, 100, 1.0, function(value, t)
     -- t = eased progress (0..1)
     SetSpriteAlpha(value / 100)
 end, "outQuad")  -- Easing type (optional)
+
+-- Options after the easing (nil keeps "linear"): on real time, so it also plays in a pause menu
+local fadeId = Tween(0, 1, 0.25, function(value) SetWidgetElementOpacity("Panel", value) end, nil, { unscaledTime = true })
 ```
 
 ### Extended TweenEx
@@ -10797,6 +12328,9 @@ local id = TweenEx({
     easing = "outElastic",     -- Easing type
     loops = 3,                 -- Loop count (0 = infinite)
     yoyo = true,               -- Ping-pong
+    unscaledTime = false,      -- Real time instead of game time
+    pausesWithGame = false,    -- With unscaledTime: hold while the game is paused
+    entity = nil,              -- The entity it belongs to (false: none; nil: whose script runs)
     onUpdate = function(value, t)
         SetSpriteAlpha(value / 255)
     end,
@@ -10805,6 +12339,12 @@ local id = TweenEx({
     end
 })
 ```
+
+`Tween(from, to, duration, onUpdate[, easing[, options]])`, `TweenEx`, `TweenSequence(steps[, options])` and a
+`Timeline` with `autoUpdate = true` take `unscaledTime` and `pausesWithGame` — see
+[Real time](#real-time--unscaledtime-and-pauseswithgame) — and `entity` — see
+[Timers, tweens and coroutines of an entity](#timers-tweens-and-coroutines-of-an-entity). `PauseTween` holds a tween
+on any clock.
 
 ### Control
 
@@ -10832,6 +12372,9 @@ local id = TweenSequence({
     { from = 1, to = 0, duration = 0.5, easing = "outQuad",
       onUpdate = function(v) SetSpriteAlpha(v) end }
 })
+
+-- The whole sequence on real time
+local blinkId = TweenSequence(steps, { unscaledTime = true })
 ```
 
 > The steps play one after another. The returned `id` controls the whole sequence: `StopTween(id)`,
@@ -10866,6 +12409,10 @@ local tl = Timeline({
     yoyo = true,             -- Play back and forth
     playRate = 1.0,          -- Playback speed
     autoPlay = true,         -- Start immediately
+    autoUpdate = false,      -- true: the engine calls Update every frame while the timeline plays
+    unscaledTime = false,    -- With autoUpdate: real time instead of game time
+    pausesWithGame = false,  -- With autoUpdate and unscaledTime: hold while the game is paused
+    entity = nil,            -- With autoUpdate: the entity it belongs to (false: none; nil: whose script runs)
 
     tracks = {
         {
@@ -10903,10 +12450,17 @@ local tl = Timeline({
     end
 })
 
--- Call Update in OnUpdate:
+-- Without autoUpdate, call Update in OnUpdate:
 function OnUpdate(dt)
     tl.Update(dt)
 end
+
+-- Or let the engine move it: on real time it also plays in a pause menu
+local menuTl = Timeline({
+    duration = 0.4, autoPlay = true, autoUpdate = true, unscaledTime = true,
+    tracks = { { name = "fade", keyframes = { { time = 0, value = 0 }, { time = 0.4, value = 1 } },
+                 onUpdate = function(value) SetWidgetElementOpacity("Panel", value) end } }
+})
 
 -- Control:
 tl.Play()
@@ -10924,6 +12478,20 @@ local d = tl.GetDuration()
 local playing = tl.IsPlaying()
 local done = tl.IsFinished()
 ```
+
+- `Update(dt)` moves the timeline by `dt` times the play rate. A frame in which no time passes (`dt = 0` — the first
+  frame of a game, a time scale of 0, a hit stop, a pause) never counts as reaching the start or the end, so a timeline
+  standing at its start stays there instead of finishing at once.
+- With `autoUpdate = true` the engine calls `Update` every frame while the timeline plays — on game time, or on real
+  time with `unscaledTime` and `pausesWithGame` ([Real time](#real-time--unscaledtime-and-pauseswithgame)), in the time
+  of its entity ([Timers, tweens and coroutines of an entity](#timers-tweens-and-coroutines-of-an-entity)). Do not call
+  `Update` on it yourself, or it moves twice a frame. `Pause`, `Stop` and the end of playback release it from the
+  engine, and `Play` picks it up again. Without `autoUpdate` the clock options do nothing: the timeline moves by the
+  `dt` you pass.
+- Keyframes are sorted by `time`; a keyframe whose `time` or `value` is not a finite number is skipped.
+- A looping timeline that plays backward starts every new loop from the end.
+- An error in a track's `onUpdate`, in `onLoop` or in `onComplete` is written to the log and stops the timeline, as an
+  error stops a tween.
 
 ---
 
@@ -10985,6 +12553,20 @@ end, { name = "buildItems", budgetMs = 1.5, priority = 10 })
 | `budgetMs` | Positive finite per-coroutine budget in milliseconds for one scheduler update. Omit it to retain one step per update. |
 | `priority` | Integer, default `0`. Larger values run first among budgeted coroutines. |
 | `name` | Optional string used in error messages. |
+| `unscaledTime` | Boolean, default `false`. Run the coroutine on real time: its `WaitSeconds` counts real seconds and it keeps running while the game is paused ([Real time](#real-time--unscaledtime-and-pauseswithgame)). |
+| `pausesWithGame` | Boolean, default `false`. With `unscaledTime`: the coroutine holds while the game is paused — no steps, waits or condition checks — and goes on when it resumes. |
+| `entity` | An entity id or `false`. The entity the coroutine belongs to — by default the one whose script starts it. While that entity is disabled the coroutine holds — no steps, waits or condition checks — and its `WaitSeconds` counts the entity's time ([Timers, tweens and coroutines of an entity](#timers-tweens-and-coroutines-of-an-entity)). `false`: it belongs to no entity. |
+
+```lua
+-- A pause menu sequence on real time: it plays and reacts to input while the game is paused
+StartCoroutine(function()
+    ShowTitle()
+    coroutine.yield(WaitSeconds(0.2))
+    ShowButtons()
+    coroutine.yield(WaitUntil(function() return IsActionJustPressed("Back") end))
+    ResumeGame()
+end, { name = "pauseMenu", unscaledTime = true })
+```
 
 `SetCoroutineBudgetMs(ms)` sets the shared budget for **all budgeted coroutines**, including tasks from both Lua
 machines. The default is `4.0` ms; a runtime reset restores it. The value must be positive and finite.
@@ -11002,10 +12584,13 @@ that this much frame time will be available.
 
 `coroutine.yield(WaitSeconds(seconds))`, `coroutine.yield(WaitFrames(frames))` and
 `coroutine.yield(WaitUntil(condition))` suspend the coroutine until a later scheduler update, including in budgeted
-mode. `WaitSeconds` uses the scaled scene delta supplied by the runtime to the scheduler, including `SetTimeScale`.
-`WaitFrames` counts active runtime updates, independently of their duration and `TimeScale`; values below `1` wait one update. `WaitUntil` is checked at most once per update when the scheduler
-reaches the task. An explicitly paused runtime does not advance its scheduler. Errors in the coroutine or its condition
-are logged and stop that coroutine.
+mode. `WaitSeconds` counts the coroutine's clock: the scaled scene delta supplied by the runtime to the scheduler,
+including `SetTimeScale` and the [time scale](#per-entity-time-scale) of the entity it belongs to, or real time for a
+coroutine started with `unscaledTime = true`.
+`WaitFrames` counts the scheduler updates in which the coroutine runs, independently of their duration and `TimeScale`; values below `1` wait one update. `WaitUntil` is checked at most once per update when the scheduler
+reaches the task. An explicitly paused runtime (`PauseGame()` or the editor's Pause) does not advance coroutines on game
+time; coroutines started with `unscaledTime = true` keep running through the pause unless they also have
+`pausesWithGame = true`. Errors in the coroutine or its condition are logged and stop that coroutine.
 
 ### Example: dialogue
 
@@ -11029,35 +12614,65 @@ end)
 
 ### Worker — background Lua machines
 
-`Worker` runs a module in its own Lua machine. Native builds use a separate thread for each running worker;
-Web builds without pthreads run the same API in short steps on the main thread. Use workers for independent
-generation and calculations, then apply their results through the normal game APIs on the main thread.
-Workers never share Lua tables, globals, random state or engine objects with the caller.
+`Worker` runs a module in its own Lua machine. Native builds and Web builds with pthreads run every active worker on
+a thread of its own, at the same speed as the game's machine: worker code runs without instruction hooks. Web builds
+without pthreads run the same API in short steps on the main thread. Use workers for independent generation and
+calculations, then apply their results through the normal game APIs on the main thread. Workers never share Lua
+tables, globals, random state or engine objects with the caller.
 
 | Main-thread API | Result | Meaning |
 |---|---|---|
-| `Worker.Start(module[, data])` | `id, nil` or `nil, error` | Start a module with a snapshot of the input. |
-| `Worker.Send(id, value)` | `true, nil` or `false, error` | Queue one message for the worker. |
+| `Worker.Start(module[, data[, options]])` | `id, nil` or `nil, error, code` | Start a module with a snapshot of the input, or put it into the launch queue. |
+| `Worker.Send(id, value)` | `true, nil` or `false, error, code` | Queue one message for the worker. |
 | `Worker.Receive(id)` | `value, hasValue` | Remove one output message; returns `nil, false` when empty or the handle is invalid. |
 | `Worker.GetStatus(id)` | `status, error` | Read the current status and failure message; an invalid handle returns `nil, error`. |
 | `Worker.GetStats(id)` | `table` or `nil` | Read a snapshot of worker statistics; invalid handles return `nil`. |
-| `Worker.Cancel(id)` | `bool` | Request cancellation. |
+| `Worker.Cancel(id)` | `bool` | Request cancellation; `true` when the worker had not finished. A queued worker is cancelled at once. |
 | `Worker.Release(id)` | `bool` | Cancel if needed, wait for cleanup and discard the handle and queued messages. |
+
+The only option of `Start` is `priority`, the priority of the worker's thread: `"low"`, `"normal"` (default) or
+`"high"`. Use `"low"` for work that may take as long as it needs and `"high"` only for short work the player waits
+for: a high-priority worker competes with the game's own threads. Web builds without pthreads ignore the option; when
+the system refuses a priority (Linux gives `"high"` only to processes allowed to raise their priority), the worker
+keeps the default one and the log says so. Any other value fails with the code `"invalid"`.
+
+A failed `Start` or `Send` returns a readable message second and a stable code third, so the game decides what to do
+without parsing the message:
+
+| Code | Meaning |
+|---|---|
+| `"full"` | The queue has no room for the message; receive messages or yield, then try again. |
+| `"cancelled"` | The worker was cancelled or has finished, or its owner is closing; sending again is pointless. |
+| `"limit"` | A resource limit was reached: 64 retained handles, or the system could not start a thread or allocate memory. Release finished workers. |
+| `"invalid"` | The handle, module name, options or message is invalid; the message says which. |
 
 Handles belong to the calling Game or Widget Lua machine. A handle from another machine is invalid.
 Within an engine script callback, the worker belongs to that callback's environment even when a helper module
 starts it. Nested callbacks use the innermost script environment. Removing the owner releases its workers;
-starting from an environment already removed during its callback returns `nil, error`.
+starting from an environment already removed during its callback returns `nil, error, "cancelled"`.
 Release finished workers after draining their output: completion does not discard the handle automatically.
-Statuses are `starting`, `running`, `waiting`, `completed`, `cancelled` and `failed`.
+
+Both caller machines share a limit of 64 retained handles, queued workers included. The number of workers running at
+once is 8 on Web without pthreads; native builds use at most 8, capped at one fewer than the hardware thread count,
+with a minimum of 1. A `Start` beyond that number does not fail: the worker gets its handle with the status `queued`
+and starts when a running worker completes, in the order of the `Start` calls of both machines. Messages sent to a
+queued worker wait in its input queue; `Cancel` and `Release` remove it without starting it.
+
+Statuses are `queued`, `starting`, `running`, `waiting`, `completed`, `cancelled` and `failed`.
 Errors are also delivered to the engine log from the main thread.
-`waiting` indicates a pending module-source request; polling an empty input queue does not block the worker.
+`waiting` indicates a pending module-source or [`Content`](#content-in-workers) request, or a worker waiting for room
+in its output queue (`Worker.Post` and the final result); polling an empty input queue does not block the worker.
 
 The module name has the same relative form as `require`, for example `Content.Scripts.Workers.Sum` for
 `Content/Scripts/Workers/Sum.lua`. Project content is searched first, followed by the caller's `package.path`
-as captured by `Start`. A worker has a separate module cache; each source file is read through the engine's
-virtual filesystem on the main thread when requested. The module must return a function accepting `data`.
-The first non-`nil` result of that function is automatically queued as its final output message.
+as captured by `Start`. A worker has a separate module cache. A module of project content is read by the worker
+itself, on its own thread, from the game's mounted paks or the project folder, so a module that requires hundreds
+of others starts as fast as they compile; other paths (`package.path` entries, renamed assets) are read by the main
+thread on request, and so is every module on Web builds with pthreads, whose file system belongs to the main
+thread. Every module source that was read is kept in a cache shared by all workers until the project's module
+cache is reset (Play and Stop in the editor, script reload). The module must return a function accepting `data`.
+The first non-`nil` result of that function is automatically queued as its final output message; when the output
+queue is full, the worker waits in the status `waiting` until the owner receives messages, so the result is never lost.
 Module names are limited to 512 bytes, `package.path` to 64 KiB and each module source to 8 MiB.
 
 `Content/Scripts/Workers/Sum.lua`:
@@ -11068,7 +12683,7 @@ return function(data)
     for i = 1, data.count do
         sum = sum + i
         if i % 10000 == 0 then
-            assert(Worker.Send({ progress = i / data.count }))
+            assert(Worker.Post({ progress = i / data.count }))
         end
     end
     return { total = sum }
@@ -11102,56 +12717,91 @@ function OnLevelUpdate(dt)
 end
 ```
 
-Inside a worker, `Worker.Send(value)` sends to its owner and `Worker.Receive()` returns the next incoming
-`value, hasValue` without blocking. Check the boolean: `nil` is a valid message. `Worker.IsCancelled()` reports
-the cancellation request; `Worker.Yield()` voluntarily returns control to the scheduler. To await input,
-call `Receive` in a loop and yield whenever it returns `false`.
+Inside a worker, `Worker.Send(value)` sends to its owner and returns `true, nil` or `false, error, code`
+(`"full"`, `"cancelled"`, `"invalid"` or `"limit"`). `Worker.Post(value)` sends the same way but waits for room instead
+of failing with `"full"`: in native builds and Web builds with pthreads the worker's thread sleeps until the owner
+receives a message or cancels the worker; on Web without pthreads the worker ends its step and tries again in the next
+one, so there `Post` must run in the worker function itself — inside your coroutines or a native callback (a sort
+comparator, a `gsub` function) a full queue raises an error. `Worker.Receive()` returns the next incoming
+`value, hasValue` without blocking. Check the boolean: `nil` is a valid message. `Worker.IsCancelled()` reports the
+cancellation request; `Worker.Yield()` voluntarily returns control to the scheduler, and a worker with its own thread
+then waits up to 1 ms for a message. To await input, call `Receive` in a loop and yield whenever it returns `false`.
+`GetPreciseTime()` returns the seconds since the game started on the same clock as in the game's machine, so a worker
+can measure its own work, report progress by time or yield after a time slice.
 
 Messages support `nil`, booleans, integers, finite numbers, binary strings and trees of plain tables with
 integer or string keys. Functions, userdata, threads, metatables, cycles, shared table references, NaN and
 infinities are rejected. Tables are copied; later changes to the original do not affect a queued message.
-Large immutable string payloads use shared native storage, without sharing Lua objects between machines.
 Each message is limited to 16 MiB of accounted native storage, 1,048,576 values/keys and 64 nested tables.
-Each queue is bounded to 256 messages and 64 MiB. A full queue makes `Send` fail; drain it or retry after yielding.
-Both caller machines share a limit of 64 retained handles. The active-worker limit is 8 on Web without pthreads;
-native builds use at most 8, capped at one fewer than the hardware thread count, with a minimum of 1.
+Strings of 64 KiB and more are counted separately, up to 1 GiB per message, so a large binary payload such as a
+world encoded with `Data.Encode` travels in one message. Each queue is bounded to 256 messages, 64 MiB and 1 GiB of
+such strings. A full queue makes `Send` fail with the code `"full"`; drain it or retry after yielding, or use
+`Worker.Post` inside a worker.
+
+**Cost of copies.** `Start` and `Send` copy a message into native storage in the thread that sends it, and receiving
+builds Lua values from that storage in the receiving machine. Large strings skip both copies. A received string of
+4 KiB or more refers to the shared native buffer instead of being copied into the receiving machine, and when such a
+string is sent again, it is passed on by reference. The same holds for the results of `Data.Encode`,
+`Data.BeginEncode`, `Compression.Compress` and `Compression.Decompress` of 4 KiB or more and for strings of more than
+256 KiB inside a value decoded by `Data`. So a world encoded with `Data` travels from a worker to the game and on to
+another worker, and `Data.BeginDecode` decodes it, without a single copy of its bytes in any thread. A string built by
+Lua code (concatenation, `string.rep`, `table.concat`) is copied once, in the thread that sends it.
 
 Worker statistics contain `module`, `status`, `threaded`, `elapsedMs`, `memoryKB`, `allocatedBytes`,
-`allocations`, `instructions`, `pendingInput`, `pendingOutput`, `sentMessages`, `receivedMessages` and `error`.
+`allocations`, `pendingInput`, `pendingOutput`, `sentMessages`, `receivedMessages` and `error`.
 They are snapshots, so a running worker may advance immediately after they are read. `elapsedMs` measures
-cumulative time spent executing steps, excluding waits for messages and source loading. `instructions` is
-an estimate sampled by instruction hooks. Allocation fields count cumulative Lua allocation activity, not retained
-memory. `memoryKB` covers the sampled Lua heap, excludes native buffers and retains its last sample after completion.
+cumulative time spent executing steps, excluding waits for messages, queue room and source loading. Allocation fields
+count cumulative Lua allocation activity, not retained memory. `memoryKB` covers the sampled Lua heap, excludes native
+buffers and retains its last sample after completion.
 
 Workers use their own allocator and a snapshot of the current Lua GC and deterministic-state settings taken
 at startup. Main-thread GC commands do not inspect or collect worker machines. Standard `math.random` and
 `math.randomseed` affect only that worker; seed it explicitly when repeated results are required.
-Available helpers are `Json`, `Compression`, `Data` without `Save`/`Load`, `NumericArray`, `SoundBuffer`, worker-local noise
-functions and `NoiseBuffer`, plus `Procgen.Triangulate`. Noise state is local to the worker; it never reseeds the game's noise.
+Available helpers are `Json`, `Compression`, `Data` without `Save`/`Load`, `NumericArray`, `PriorityQueue`, `Deque`,
+`SoundBuffer`, worker-local noise functions and `NoiseBuffer`, `Procgen.Triangulate`, `EscapeRichText`, `UtilityCurve`,
+`GetPreciseTime`, [`Geometry`](#80-geometry--polygons-clipping-offsets-and-contours), plus `Content` without
+`ReadAsync` for reading the game's files ([`Content` in workers](#content-in-workers)). Noise state is local to the
+worker; it never reseeds the game's noise.
 Use the standard `math` library for calculations. The main machine's global math helpers and `RNG` are not installed.
 To transfer a numeric buffer, send its type, length and `ToString()` bytes, then reconstruct it in the receiving machine;
-the userdata itself is not a supported message value.
-Rendering, entities, scenes, input, audio, plugins, native Lua modules and arbitrary file access are unavailable.
+to transfer a queue, send `queue:Entries()` or `deque:ToArray()` and push the values again. The userdata itself is not a
+supported message value.
+Rendering, entities, scenes, input, audio, plugins, native Lua modules, network requests (`Http`), the page bridge
+(`Web`) and file access other than reading the game's files with `Content` are unavailable.
 The editor's Lua debugger and function profiler do not attach to worker machines; use `GetStatus`, `GetStats`
 and messages to inspect their work.
 
-Worker libraries deliberately use a restricted contract so Lua callbacks remain schedulable:
+Worker libraries:
 
-- `coroutine` is unavailable; use `Worker.Yield()`.
-- `load` accepts source strings and text mode only; `require` loads source modules through the engine.
-- `string.gsub` accepts string/numeric replacements; `string.format` accepts scalar arguments.
-- Installing a table metatable copies its current fields. Later changes to the template do not change the installed
-  metatable; `__gc` and `__close` are forbidden. Native metatables are opaque.
-- Table operations and callback-driven helpers execute yieldable Lua implementations. Worker `table.sort` is stable.
-  `table.unpack` accepts at most 1,000,000 results.
+- `coroutine` is available, and `require` works everywhere, inside coroutines too. `Worker.Yield()` works only outside
+  your coroutines and raises an error inside one. On Web without pthreads the scheduler preempts only the worker's own
+  code: a coroutine you create runs until it yields or returns, so yield long loops inside coroutines often.
+- `load` accepts source strings and text mode only; `require` loads source modules through the engine. In a game
+  built with **Protect Content** it also loads the compiled modules of the game's own encrypted pak, and
+  `string.dump` is absent.
+- Installing a table metatable takes a snapshot of its fields whose names start with `__` (metamethods, `__index`,
+  `__name`, `__metatable` and the like). Later changes to the template do not change installed metatables, and
+  installing an unchanged template again reuses its snapshot. `__gc` and `__close` are forbidden. `getmetatable`
+  returns the template you installed or its `__metatable` field; native metatables are opaque.
+- `table.sort` is the same stable merge sort as in the game and widget machines: equal elements keep their order, the
+  same way on every platform.
+- On every build where a worker runs on its own thread (native builds and Web builds with pthreads),
+  `string.gsub` takes string, table or function replacements, `string.format` takes any arguments, `math.min`,
+  `math.max`, `ipairs`, `xpcall` and the `table` functions are the standard ones, and `table.sort` is native.
+  Their callbacks (a `gsub` function, a sort comparator, metamethods) cannot yield.
+- Web builds without pthreads run workers on the main thread, so these functions keep yieldable Lua
+  implementations there: `string.gsub` accepts string/numeric replacements, `string.format` accepts scalar
+  arguments and `table.unpack` accepts at most 1,000,000 results.
 
-Cancellation is checked by the worker scheduler between execution slices. Lua instruction hooks provide
-regular scheduling points, including in long Lua loops. Native operations must finish before cancellation
-or a time budget can take effect. Keep individual native calls finite and reasonably small.
-`Release`, Play/Stop, project module-cache reset and destruction of the owning script environment stop
-and clean up affected workers; cleanup may wait for a currently running native operation.
-Workers continue during an ordinary runtime pause. On Web without pthreads they share a 2 ms update budget;
-the budget is checked between steps and does not cap an indivisible native operation.
+In native builds and Web builds with pthreads, `Cancel`, `Release`, Play/Stop, a project module-cache reset and
+destruction of the owning script environment stop the worker's running Lua code with the error `worker cancelled`
+wherever it runs — in a long loop, inside your coroutines and in Lua callbacks of native functions; a `pcall` around
+the code cannot hold it, the next instruction stops it again. `Data.Encode` and `Data.Decode` in a worker stop with the
+same error between their steps; another running native operation (for example `Compression.Compress` or
+`NoiseBuffer:Fill` of a large buffer) finishes first, and `Release` waits for it. Keep individual native calls finite
+and reasonably small. On Web without pthreads workers run on the main thread: an instruction hook ends a worker's step
+after 2 ms of work, cancellation is checked between steps and in long Lua loops, and all workers share a 2 ms update
+budget, which does not cap an indivisible native operation. Workers continue during an ordinary runtime pause.
 
 ---
 
@@ -11353,24 +13003,111 @@ ClearGameState()
 
 ### Scene state snapshot (save-states, checkpoints, rollback)
 
-Game state above stores values you write by hand. A **scene state snapshot** is different: it
-captures the live simulation of every entity in one binary blob, natively in C++ — transform,
-the Box2D body (position, rotation, linear and angular velocity, awake and enabled flags), the
-animator (state, frame, transition and every parameter including the trigger journal), the
-skeleton (animation, time, blending, ragdoll flag **and the physics body of every ragdoll bone**),
-and flipbook playback.
+Game state above stores values you write by hand. A **scene state snapshot** is different: it captures the live scene
+natively in C++ in one binary blob, and loading it brings the scene back to that moment — in the same session (a
+checkpoint, a rollback frame) or after the game restarts and loads the level again (a save).
 
 ```lua
-local state = SaveSceneState()      -- Binary blob as a Lua string; empty string on failure
--- ... play on ...
-LoadSceneState(state)               -- Restores everything; returns true on success
+local state = SaveSceneState()                     -- full snapshot; empty string on failure
+WriteFile("run.sav", state)
+
+-- ... later, even after a restart, with the same level loaded:
+local ok = LoadSceneState(ReadFile("run.sav"))     -- true on success
+
+local quick = SaveSceneState({ components = false, particles = false, tilemaps = false })  -- fast, like rollback
+local small = SaveSceneState({ compress = true })  -- zstd; LoadSceneState unpacks it by itself
 ```
 
-Entities are keyed by UUID, so a snapshot restores correctly regardless of creation order, and
-entities missing on load are skipped instead of corrupting the rest.
+| Option | Default | Meaning |
+|---|---|---|
+| `components` | `true` | Keep the data of every component of every entity, as a level file does: everything scripts changed in them (sprites and colours, lights, AI fields, components added or removed, joints made during play) comes back, and entities destroyed after the save can be made again. Without it the snapshot is the fast kind that rollback takes every frame. |
+| `particles` | `true` | Keep the particles of every FX effect. |
+| `tilemaps` | `true` | Keep the edits of every tilemap. |
+| `compress` | `false` | Compress the snapshot with zstd. |
 
-This is what makes deterministic rollback netcode practical: `Rollback` takes this snapshot on
-**every** saved frame, so you never serialize physics from Lua by hand.
+**What a snapshot holds.** For every entity: the transform with the **Enabled** flag and the
+[time scale](#per-entity-time-scale); the Box2D body — position, rotation, linear and angular velocity, awake and
+enabled flags, body type, gravity scale, damping, fixed rotation, bullet and sleep flags — with its
+[crouch](#jump-and-crouch) and crouch height, ragdoll state, ground probe (`SetGroundProbe`) and the collision mode and
+group of the whole entity ([`SetCollisionEnabled`, `SetCollisionGroupByName`](#named-collision-groups-entity-bound));
+for every collider its collision mode and group (`Set…ColliderCollisionEnabled`, `Set…ColliderGroup`), the settings of
+its shapes changed with `SetShape…` (filter, friction, restitution, density, events, one-way direction) and the body of
+every [Separate Body part](#physics-parts--multi-body-classes-separate-body); the animator (state, frame, transition and
+every parameter with the trigger journal); the skeleton (animation, time, blending, ragdoll and the physics body of
+every ragdoll bone); flipbook playback; the [draw mode](#draw-mode-9-slice-and-tiled), draw size and tile mode of every
+sprite and flipbook; the path, path point and patrol point of every
+[AI Brain](#entity-bound-navigation-requires-aicomponent) with its [avoidance](#avoidance-rvo--orca) velocity; the parent,
+the place among its children and the local transform; which joints are broken; the settings and state of its
+[platformer controller](#74-platformercontroller--platformer-character-controller) (jumps, dash, crouch, hanging,
+climbing up and climbing, with a rope grip taken again at the same distance); and its
+[Entity Data](#entity-data-custom-data). For the whole scene:
+the set of entities, the pairs that [ignore collisions with each other](#ignoring-collisions-between-two-entities) and,
+with the options above, the components of every entity, the particles and the tilemap edits.
+
+- **Particles** — every effect, both on entities and started with `SpawnFXAtPosition`: each particle whole (position,
+  velocity, age, lifetime, size, colour, rotation, sprite frame, collisions) and the time of its emitter (elapsed time,
+  spawn accumulators, bursts, playing or stopped), so an effect goes on from where it was. Ribbons grow back from the
+  particles, and the particles of Sub-FX are not kept.
+- **Tilemaps** — the cells that differ from the map asset (or from the map made with `Tilemap.Create`), as runs, with
+  multi-cell tiles and the [tile collider](#tile-colliders) edits (`DestroyTileCollider`, `CreateTileCollider`,
+  `SetTileCollider…`). When a script changed the layout of a map (size, layers, tile size, tilesets, animated tiles) or
+  the map was made from code, the whole map is kept. Tileset settings changed from code (`SetTileDestructible…`,
+  `Tileset.SetTile`) are not kept — set them again after a load; navigation grids are not rebuilt either — call
+  `Nav.RebuildGrid` as after your own terrain edits.
+
+**Loading** goes in this order:
+
+1. Entities that are not in the snapshot are removed — the ones created after the save and, in a new session, level
+   entities destroyed before it. They get no `OnDestroy`.
+2. Entities of the snapshot that no longer exist come back from their saved components, with the same UUID and, when it
+   is free, the same entity id, so ids kept in Lua variables stay valid in the same session. Their script starts as
+   with `SpawnEntity`: their Entity Data and [spawn variables](#creation-and-deletion) are already back, then
+   `OnConstruct` and `OnCreate` run. Entities that their `OnCreate` creates and that are not in the snapshot are removed.
+3. Every entity of the snapshot gets its saved state back: its components, Entity Data, runtime state, platformer
+   controller and parent — a controller the entity did not have at the save is removed, one it no longer has is made
+   again without its `onEvent` callback; then the tilemaps and the particles.
+4. `OnLoadSceneState` comes to every entity of the snapshot.
+
+Loading turns entities [on and off](#disabling-an-entity) quietly: it sends no `OnEnable`, `OnDisable`,
+`OnCollisionExit` or `OnSensorExit`. A snapshot remembers its level, and `LoadSceneState` returns `false` with a warning
+for a snapshot of another level — load the level first. Called in `OnLevelStart`, a load happens before the level's
+entities start their scripts: they then get `OnCreate` as usual, with their Entity Data already loaded, instead of
+`OnLoadSceneState`. `SaveSceneState` and `LoadSceneState` cannot be called inside `OnSaveSceneState`,
+`OnLoadSceneState` or FX callbacks: there they warn and return `""` and `false`.
+
+**Script state.** The engine does not see the variables of scripts. Keep what must survive in the
+[Entity Data](#entity-data-custom-data) — it is part of the snapshot — or put it there in `OnSaveSceneState`, which comes
+right before an entity is written, and read it back in `OnLoadSceneState`:
+
+```lua
+function OnSaveSceneState()
+    SetData("ammo", ammo)
+    SetData("target", GetEntityUUID(target))
+end
+
+function OnLoadSceneState()
+    ammo = GetData("ammo") or ammo
+    target = FindEntityByUUID(GetData("target") or "")
+end
+```
+
+Values follow the [Data](#data--native-binary-serialization) rules: nil, booleans, integers, numbers, strings and tables
+of them; a value that Data cannot encode (a function, userdata, a table with a metatable or a cycle) is left out with
+one warning. Ids of entities stay valid in the same session, but after a restart an entity can come back with another
+id — keep its `GetEntityUUID` and find it again with `FindEntityByUUID`. Timers, tweens and coroutines, sounds that
+play, the camera rig, ropes (`Rope.New`), climb lines of `PlatformerController.AddClimbLine`, decals of `Decal.Spawn`,
+bullets, the PixelWorld, fog of war and the game state above are not part of the snapshot.
+
+Debris of `Fracture` is left out of a snapshot with components: its shape was cut at the break, so a load cannot make
+it again. On a network client the entities that the server replicates are neither saved nor touched by a load. A
+snapshot made by an earlier engine version still loads: it restores the entities that exist and leaves the set of
+entities as it is.
+
+**Rollback** takes the fast snapshot (`components`, `particles` and `tilemaps` off) on **every** saved frame, so you
+never serialize physics from Lua by hand. Loading a frame removes the entities created after it — projectiles of
+mispredicted frames — and brings back the ones destroyed after it from the state the engine remembers at the moment of
+their destruction during the session (debris of `Fracture` excepted). `OnSaveSceneState` and `OnLoadSceneState` run on
+every saved and loaded frame too, so keep them cheap.
 
 `Rollback.OnSaveState` / `Rollback.OnLoadState` are **additive**, not a replacement — use them only
 for state the engine cannot see, such as your own Lua tables. Whatever string you return is appended
@@ -11456,9 +13193,20 @@ local exists = SaveFileExists("notes.txt")
 -- Delete
 DeleteSaveFile("notes.txt")
 
+-- Move or rename a file or a folder
+local ok, err = MoveSaveFile("slot1.json", "backup/slot1.json")
+local ok, err = MoveSaveFile("worlds", "profiles/1a2b3c4d/worlds")
+
+-- Delete a folder with everything inside it
+local ok, err = DeleteSaveFolder("profiles/1a2b3c4d")
+
 -- File list
 local files = GetSaveFiles()           -- → table of names, sorted by name
 local files = GetSaveFiles("saves/")   -- In subfolder
+
+-- Folder list
+local folders = GetSaveFolders()              -- → table of folder names, sorted by name
+local folders = GetSaveFolders("profiles/")   -- In subfolder
 
 -- File metadata (size + modification time, useful for save-slot UI)
 local info = GetSaveFileInfo("slot1.json")
@@ -11477,6 +13225,18 @@ end
 > order is the same on every platform and every run. For a newest-first list of save slots, sort the result by
 > `mtime` yourself. Internal atomic-write scratch files ending in `.icebox-write-<timestamp>-<sequence>.tmp`
 > are omitted from both lists; other temporary files remain visible.
+>
+> `MoveSaveFile(from, to)` moves or renames a file, or a folder with everything inside it, and returns `true`,
+> or `false` and a message. Both paths stay in the save folder, so the move is a single rename on the same
+> disk: it is atomic and instant even for a save of many megabytes, and the entry is either at the old path or
+> at the new one. Missing folders on the way to `to` are created. It refuses to overwrite a file or folder that
+> already exists and to move a folder into itself. A name that differs only in letter case renames the entry
+> on Windows and macOS, where such names mean the same file. `DeleteSaveFolder(path)` deletes a folder and
+> everything inside it and returns `true`, or `false` and a message; it refuses a file (delete it with
+> `DeleteSaveFile`) and the save folder itself. `GetSaveFolders(subfolder?)` lists the folders of the save
+> folder or of a subfolder, sorted by name like `GetSaveFiles`; symbolic links are not listed, and a missing
+> or refused subfolder gives an empty table. Do not move or delete a file while a `WriteFileAsync` to
+> it is still pending.
 >
 > These functions only reach the save folder. Paths that contain `..` or a drive letter (`C:`) and
 > paths that start with `/` are refused, so a script — or a mod — cannot write anywhere else on the
@@ -11527,6 +13287,157 @@ not undo or interrupt disk operations already queued. Changing levels, stopping 
 reloading their owning script environments also releases their callbacks; queued writes can still finish.
 Successful writes request web storage synchronization even if their callbacks were cancelled. On web builds
 without pthreads the pool performs the work on the calling thread; completion callbacks still wait for an update.
+
+### Content — reading the game's own files
+
+`Content` reads the files the game ships with — JSON tables, texts, CSV, dialogue, level data, binary blobs — wherever
+they are: loose files in the editor and in a build, the game's `Content.icepak` and DLC paks (also in a game built with
+**Protect Content**), the APK assets on Android, the app bundle on iOS and the page's file system on the Web. It only
+reads; the player's saves stay with `WriteFile` and `ReadFile` above.
+
+```lua
+local items, err = Content.ReadJson("Content/Data/Items.json")
+if not items then Print("Items: " .. err) end
+
+local credits = Content.ReadText("Content/Data/Credits.txt")
+local world = Content.ReadBytes("Content/Data/World.bin")
+
+if Content.Exists("Content/Data/Bonus.json") then
+    LoadBonus()
+end
+
+-- every level file of one folder, sorted by name
+for _, path in ipairs(Content.List("Content/Data/Levels", { extension = "json" })) do
+    local level = Content.ReadJson(path)
+end
+
+-- every .json and .csv below Content/Data, subfolders included
+local tables = Content.List("Content/Data", { extension = { "json", "csv" }, recursive = true })
+
+-- the worlds of a level pack, one folder each
+local worlds = Content.ListFolders("Content/Data/Worlds")
+```
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Content.ReadText(path)` | `string` or `nil, error` | The file as text: a UTF-8 byte order mark at the start is dropped and every line break (`\r\n`, `\r`) becomes `\n`, the same on every platform. |
+| `Content.ReadBytes(path)` | `string` or `nil, error` | The bytes exactly as stored, for binary data (`string.unpack`, `Data.Decode`, `Compression.Decompress`). |
+| `Content.ReadJson(path)` | value or `nil, error` | Parses the file with the [JSON rules](#json) of `Json.Decode`. A file that holds only `null` returns `nil` without an error. The game's levels, classes, widgets and effects come without their code — see *Data, not code* below. |
+| `Content.Exists(path)` | `bool` | A file is at the path; a folder or a refused path gives `false`. |
+| `Content.List(folder, options?)` | paths or `nil, error` | The files of the folder. `extension` (`"json"`, `".json"` or a list of them, any letter case) keeps only those endings, `recursive = true` adds the files of every subfolder. |
+| `Content.ListFolders(folder, options?)` | paths or `nil, error` | The folders of the folder; `recursive = true` adds the nested ones. |
+| `Content.ReadAsync(path, callback, options?)` | `requestId, nil` or `nil, error` | Reads in the background — see below. |
+
+`List` and `ListFolders` return full paths that go straight back into the read functions
+(`"Content/Data/Levels/01.json"`), sorted by name (byte order of the UTF-8 names) and without duplicates, so the order
+is the same on every platform and in every build. The files of a folder on disk and in the paks are listed together;
+symbolic links to folders are not followed. A folder that does not exist gives an empty table; an empty or refused
+path gives `nil` and a message.
+
+**Paths.** Paths follow the rules of `loadfile` ([Modules and require](#modules-and-require)): a relative path starts at
+the project root (`Content/…`), an absolute one must lie inside the project folder, the game's data folder or the
+folder of a discovered mod, and `..`, addresses such as `content://…` and device names are refused. No script reads the
+project's content key `Config/ContentKey.json`. Write paths with the exact letter case of the files: packed builds,
+Android, iOS, Linux and the Web tell `Data` from `data`. The path of a file moved in the Content Browser keeps working
+through its redirector, as with `require`.
+
+**Data, not code.** `Content` does not hand out the game's code, in the editor and in every build alike. `.lua` and
+`.luac` files are refused with an error; load them with `require`. Classes (`.ice_class`), widgets (`.ice_widget`),
+levels (`.icemap`) and effects (`.ice_fx`) keep code next to their data, so `ReadJson` — and `ReadAsync` with
+`format = "json"` — returns their data with the code taken out: every member named `LuaScript`, `LevelScript`,
+`VisualGraph`, `LevelVisualGraph`, `LuaScriptOverride`, `VisualGraphOverride` or `CustomScriptCode` is removed, at any
+depth. `ReadText` and `ReadBytes` refuse these files, because they would return them whole. Load them the usual way
+(`SpawnEntity`, `AddWidgetInstance`, `LoadLevel`, `SpawnFXAtPosition`). In a game built with **Protect Content** this
+keeps the code of its encrypted pak out of reach of every script, mods included
+([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)). `Exists`, `List` and
+`ListFolders` see all these files, so a game can list its levels, read their data and hand the paths to `LoadLevel`:
+
+```lua
+for _, path in ipairs(Content.List("Content/Levels", { extension = "icemap" })) do
+    local level = Content.ReadJson(path)
+    local settings = level.WorldSettings or {}
+    Print(path .. ": " .. #level.Entities .. " entities, gravity " .. tostring(settings.GravityY))
+end
+```
+
+Two exceptions:
+
+- **Mod folders.** Inside the folder of a discovered mod `Content` reads every file whole, its code included: a mod
+  lies open in its folder and is never encrypted. A game can show a mod's code in its mod menu or look into it before
+  it runs the mod.
+- **Open games.** **Edit → Preferences → Engine → Scripting → Content Reads Game Scripts**
+  (`Engine.ContentReadsGameScripts` in `Config/Engine.json`, off by default) lets `Content` read the game's own code as
+  well — `.lua` files, and classes, widgets, levels and effects whole — for a game that shows its code, teaches
+  programming or gives modders templates. Every script can then read it, players' mods included, and scripts cannot
+  change the setting. A pak encrypted by **Protect Content** never gives out its code, even with the setting on: such
+  a build refuses its `.lua` files, and `ReadJson` returns the data of its classes, widgets, levels and effects
+  without the code.
+
+**Mods.** A mod reads the files it ships through `MOD_DIR`:
+
+```lua
+local recipes = Content.ReadJson(MOD_DIR .. "/Data/Recipes.json")
+```
+
+With **Mods Are Started by the Game** ([41.3](#mods-started-by-the-game)) the game decides whether mods get `Content`
+at all. To let a mod read only its own folder, put a small reader into the environment the game builds for it — `..` is
+refused in every path, so it cannot leave the mod folder:
+
+```lua
+api.ReadModJson = function(relative) return Content.ReadJson(info.folderPath .. "/" .. relative) end
+```
+
+**Cooked builds.** With **Cook Assets** ([Profiling & Building → 9](Profiling-And-Building-EN-DOC.md#9-asset-cooking))
+files of your own formats (`.txt`, `.csv`, `.bin`, …) ship byte for byte. **JSON Mode = Minify** stores `.json` files
+minified with their keys sorted: `ReadJson` gives the same data, while `ReadText` and `ReadBytes` see the compact text.
+Textures, sounds, videos and fonts are re-encoded for the target, so load them with the engine's loaders instead of
+reading their bytes. With **Auto-subset** fonts the characters of `.json`, `.txt` and `.csv` files stay in the fonts;
+text kept in other formats needs **Keep Ranges in Auto-subset** on the font that shows it
+([Profiling & Building → Font cooking](Profiling-And-Building-EN-DOC.md#9-asset-cooking)).
+
+#### Reading in the background
+
+`Content.ReadAsync(path, callback[, options])` reads on the engine's worker pool and returns `requestId, nil`, or
+`nil, error` when the path is refused or the request cannot be queued. The callback runs once on the main thread during
+a later update of the calling Lua VM, as `callback(value, error, requestId)`: `value` is the data in the chosen
+`format`, or `nil` with a message in `error`. The request shares the queue of `ReadFileAsync` and `WriteFileAsync`
+([Background file operations](#background-file-operations)): at most 128 pending requests, `CancelFileRequest(requestId)`
+suppresses the callback, and changing levels, stopping Play and clearing widgets release the callbacks of their scripts.
+
+```lua
+local requestId, err = Content.ReadAsync("Content/Data/World.json", function(world, error)
+    if not world then Print(error) return end
+    BuildWorld(world)
+end, { format = "json" })
+if not requestId then Print(err) end
+```
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `format` | `"bytes"` | `"bytes"` as `ReadBytes`, `"text"` as `ReadText`, `"json"` as `ReadJson` — the JSON is parsed in the background and the callback gets the finished value. |
+| `maxSize` | `268435456` | Maximum bytes, a nonnegative integer. A larger file is refused before it is read; the limit also applies to decompressed data. |
+| `decompress` | `false` | Require zstd data (as written by `Compression.Compress`) and decompress it before `format` applies. |
+
+#### `Content` in workers
+
+[Workers](#worker--background-lua-machines) have `Content` as well, without `ReadAsync` — a worker already runs in the
+background:
+
+```lua
+-- Content/Scripts/Workers/LoadLevels.lua
+return function()
+    local levels = {}
+    for _, path in ipairs(Content.List("Content/Data/Levels", { extension = "json" })) do
+        levels[#levels + 1] = Content.ReadJson(path)
+    end
+    return levels
+end
+```
+
+A worker reads relative paths itself, on its own thread. An absolute path (such as one built from `MOD_DIR`) and a file
+that holds scripts are read by the main thread on request, because the list of mods belongs to the main thread, and so
+is every path on Web builds with pthreads, whose file system belongs to the main thread; while such a request waits,
+`Worker.GetStatus` reports `waiting`.
 
 ### Compressing data
 
@@ -11662,8 +13573,11 @@ local salt = Crypto.RandomBytes(16)
 -- FX: every enabled emitter of the effect starts at the point and plays once
 SpawnFXAtPosition("Content/FX/Explosion.ice_fx", 100, 200)
 SpawnFXAtPosition("Content/FX/Explosion.ice_fx", 100, 200, 10)
-SetFXTimeScale(0.5)
+SpawnFXAtPosition("Content/FX/Explosion.ice_fx", 100, 200, nil, "Minimap")   -- optional render layers (Default when left out)
+SetFXTimeScale(0.5)                  -- every FX in the scene, 0..10 (see FX → Global FX system settings)
 local fxScale = GetFXTimeScale()
+SetFXQualityScale(0.5)               -- particle count multiplier, 0..2
+local fxQuality = GetFXQualityScale()
 
 -- Fluids at a point (see FX → Fluid queries)
 local density = GetFluidDensityAt(x, y)                              -- any fluid
@@ -11738,9 +13652,11 @@ local withSensors = OverlapBox(cx, cy, halfW, halfH, false)   -- include sensor 
 ```
 
 > **Note:** `OverlapBox` and `OverlapCircle` are the same functions everywhere — entity scripts, the
-> level script, modules loaded with `require`, mods and widget scripts: they return a list of entity IDs
-> and take the optional `ignoreSensors` (default `true`), `debugDraw` and `debugDuration` arguments
-> described in [Section 15](#overlapbox--overlapcircle--overlaps-by-area).
+> level script, modules loaded with `require`, mods and widget scripts: they return a list of entity IDs,
+> test the real outline of every shape exactly and take the optional `ignoreSensors` (default `true`),
+> `debugDraw` and `debugDuration` arguments described in [Section 15](#overlapbox--overlapcircle--overlaps-by-area).
+> The only difference is the own-body rule: in an entity's script they skip that entity's own bodies, everywhere
+> else they see every body.
 
 ### Async Level Loading
 
@@ -11855,6 +13771,11 @@ SetWidgetRenderInGame(true)
 SetWidgetRenderInGame(false, 1)    -- Second widget
 local render = GetWidgetRenderInGame()  -- → bool (default true)
 
+-- Render layers of a widget placed in the world; a widget on the screen ignores them.
+-- A widget in the world takes the pointer only in the views that draw it.
+SetWidgetRenderLayers({ "Default", "Minimap" })
+local widgetLayers = GetWidgetRenderLayers()      -- → mask
+
 -- Widget count
 local count = GetWidgetCount()
 ```
@@ -11881,6 +13802,8 @@ local key = GetWidgetLocalizationKey("Title")
 -- Element image
 SetWidgetElementImage("Icon", "Content/Textures/sword.png")
 local img = GetWidgetElementImage("Icon")
+SetWidgetElementTexture("Map", "Minimap")         -- Image elements: show a texture by name (a camera's render
+local tex = GetWidgetElementTexture("Map")        -- target, a script texture or a file path); "" shows the image
 
 -- Lit/Unlit (per-element lighting & shadow participation; default Unlit)
 SetWidgetElementLit("Background", true)
@@ -12185,7 +14108,13 @@ local mode = GetWidgetStretchMode()
 SetWidgetMaxLength("NameInput", 16)
 local maxLen = GetWidgetMaxLength("NameInput")
 
--- Spacing and padding (HorizontalBox/VerticalBox)
+-- What an InputField accepts: "Text" (default), "Number", "Email" or "Password"
+-- (see Input Type in Assets → Input Field; it also picks the on-screen keyboard)
+SetWidgetInputType("PinInput", "Number")
+local inputType = GetWidgetInputType("PinInput")
+
+-- Spacing and padding (HorizontalBox, VerticalBox, GridBox, WrapBox). In a GridBox or WrapBox
+-- Spacing is the gap between neighbours in a row (in a column when vertical)
 SetWidgetSpacing("Row", 8)
 local spacing = GetWidgetSpacing("Row")
 
@@ -12202,6 +14131,165 @@ SetWidgetDragScroll("Inventory", true)
 -- Scroll offset (ScrollView)
 SetWidgetScrollOffset("Inventory", 0, 100)           -- x, y
 local offset = GetWidgetScrollOffset("Inventory")    -- → {x, y}
+```
+
+### Grid and wrap boxes
+
+A `GridBox` puts its children into equal cells, a `WrapBox` puts them one after another and
+continues on a new row when a row is full; how both lay out, size and navigate is described in
+[Assets → 4.13.2](Assets-EN-DOC.md#4132-element-type-reference). These functions act on a box of
+the named type only — any other element is left alone and reads back `0`, `false`, `""` or
+`{x = 0, y = 0}`. Like every function of this section, they take the widget instance index as an
+optional last argument.
+
+```lua
+-- GridBox and WrapBox
+SetWidgetLineSpacing("Inventory", 6)              -- gap between rows (between columns when vertical)
+local lineSpacing = GetWidgetLineSpacing("Inventory")
+
+SetWidgetOrientation("Inventory", "Vertical")     -- "Horizontal" (rows going down, default) | "Vertical" (columns going right)
+local orientation = GetWidgetOrientation("Inventory")
+
+-- Where the content sits: "TopLeft" (default), "TopCenter", "TopRight", "MiddleLeft",
+-- "MiddleCenter", "MiddleRight", "BottomLeft", "BottomCenter", "BottomRight"
+SetWidgetContentAlignment("Inventory", "MiddleCenter")
+local alignment = GetWidgetContentAlignment("Inventory")
+
+-- Gamepad and arrow keys at the edge of the box: "Leave" (default), "Loop", "NextLine"
+SetWidgetEdgeNavigation("Inventory", "Loop")
+local edge = GetWidgetEdgeNavigation("Inventory")
+
+-- GridBox only
+SetWidgetCellsPerLine("Inventory", 6)             -- columns (rows when vertical), at least 1
+local perLine = GetWidgetCellsPerLine("Inventory")
+SetWidgetCellSize("Inventory", 64, 64)            -- px; 0 on an axis = automatic
+local cellSize = GetWidgetCellSize("Inventory")   -- → {x, y}
+SetWidgetFillCells("Inventory", false)            -- children keep their own size (default true)
+local fill = GetWidgetFillCells("Inventory")
+
+-- WrapBox only
+SetWidgetWrapSize("Tags", 480)                    -- px; 0 = the inner size of the box
+local wrapSize = GetWidgetWrapSize("Tags")
+
+-- Where the layout put a child of a GridBox or WrapBox: row 0 is the top one and column 0 the
+-- left one, in a vertical box too; {row = -1, column = -1} for any other element
+local cell = GetWidgetElementGridCell("Slot7")    -- → {row, column}
+
+-- How many rows and columns the children of a box occupy ({rows = 0, columns = 0} when empty)
+local size = GetWidgetGridSize("Inventory")       -- → {rows, columns}
+
+-- The child in a cell, or "" for an empty cell
+local name = GetWidgetGridElement("Inventory", 1, 2)   -- box, row, column
+```
+
+Rows and columns are the ones of the layout: a box that is flipped or rotated turns them with
+its picture, and a hidden child takes no cell.
+
+### Rich text, spacing, shadow, fitting and typewriter
+
+A **Text** element reads [text markup](#83-richtext--text-markup) — `<b>`, `<color=#FF8800>`, `<size=32>`, icons,
+button glyphs, links, wave and shake — in its text and its tooltip; a **Dropdown** reads it in its options (the
+selected one and the open list) and its tooltip; every other element reads it in its tooltip. An **InputField** never
+reads markup in the text the player types. The **Rich Text** switch is on by default, also in widgets saved before it
+existed. The other properties below belong to the **Text** group of the widget editor
+([Assets → 4.13.2](Assets-EN-DOC.md#4132-element-type-reference)); a function for a property the element type does not
+have leaves the element alone and reads back the default. Like every function of this section, they take the widget
+instance index as an optional last argument.
+
+```lua
+-- Markup: every element type (its text and tooltip); true by default
+SetWidgetElementRichText("Chat", false)               -- show "<b>" and the rest exactly as written
+local rich = GetWidgetElementRichText("Chat")
+
+-- Text and Dropdown
+SetWidgetElementLetterSpacing("Title", 2)             -- extra px after every character; negative moves them closer
+local spacing = GetWidgetElementLetterSpacing("Title")
+SetWidgetElementTextShadowOffset("Title", 2, -2)      -- px, x to the right, y up; 0, 0 = no shadow (default)
+local offset = GetWidgetElementTextShadowOffset("Title")    -- → {x, y}
+SetWidgetElementTextShadowColor("Title", 0, 0, 0, 0.6)      -- alpha optional (keeps the current one)
+local shadow = GetWidgetElementTextShadowColor("Title")     -- → {r, g, b, a}, default {0, 0, 0, 0.5}
+SetWidgetElementTextOverflow("Title", "Ellipsis")     -- "Overflow" (default) | "Ellipsis" | "Truncate" | "Clip"
+local overflow = GetWidgetElementTextOverflow("Title")
+
+-- Text only
+SetWidgetLineSpacing("Dialog", 4)                     -- extra px between lines; negative moves them closer
+SetWidgetElementTextAutoSize("Dialog", true)          -- shrink the font until the text fits the element
+SetWidgetElementMinFontSize("Dialog", 12)             -- ...but not below this size (default 8)
+local auto = GetWidgetElementTextAutoSize("Dialog")
+local minSize = GetWidgetElementMinFontSize("Dialog")
+
+-- Typewriter (Text only)
+SetWidgetElementTypewriterSpeed("Dialog", 30)         -- characters per second; 0 = the whole text at once (default)
+SetWidgetElementTypewriterSound("Dialog", "Content/Audio/blip.wav")   -- "" = silent
+local speed = GetWidgetElementTypewriterSpeed("Dialog")
+local sound = GetWidgetElementTypewriterSound("Dialog")
+PlayWidgetTypewriter("Dialog")                        -- type the current text again from the first character
+SkipWidgetTypewriter("Dialog")                        -- show the whole text now
+local finished = IsWidgetTypewriterFinished("Dialog")
+SetWidgetElementVisibleCharacters("Dialog", 12)       -- show the first 12 characters yourself; -1 = all
+local shown = GetWidgetElementVisibleCharacters("Dialog")
+local total = GetWidgetElementCharacterCount("Dialog")      -- characters of the shown text (any element type)
+```
+
+- **Letter Spacing** is added after every character (an icon is one), **Line Spacing** between the lines of a Text
+  element — it is the same `SetWidgetLineSpacing` that sets the gap between the lines of a grid or wrap box. Both are
+  in canvas pixels and scale with the element.
+- **Shadow** draws the text once more under itself, moved by **Shadow Offset** and filled with **Shadow Color**: the
+  glyphs, the outline, the icons (as silhouettes), underlines and strike-throughs.
+- **Overflow** decides what happens to text that does not fit the element: `"Overflow"` draws it past the edges,
+  `"Ellipsis"` cuts it and ends the last line that fits with "…" ("..." when the font has no such character),
+  `"Truncate"` cuts it the same way without a mark, and `"Clip"` draws everything but hides what lies outside the
+  element. With **Text Wrap** on, the lines below the bottom edge are cut; without it, the part of a line past the
+  right edge.
+- **Auto Size** tries whole font sizes from **Font Size** down to **Min Font Size** and uses the largest one at which
+  the text fits the element — its width, and its height when the text wraps. When even **Min Font Size** does not fit,
+  the text stays at that size and **Overflow** handles the rest. The sizes of `<size>` tags scale with it.
+- **Desired Size** measures the text with its markup and spacing.
+- **Typewriter.** With **Typewriter Speed** above 0 a Text element types its text in the game (the editor canvas shows
+  the whole text). Typing starts the first time the element is drawn and starts again from the first character
+  whenever the shown text changes — a new text, another localization key or game language. It advances only while
+  the element is drawn, so a hidden dialog waits, and a widget with **Pauses With Game** pauses it with the game.
+  `<pause=0.5>` waits half a second at that point and `<speed=3>` … `</speed>` types three times faster in between.
+  An icon is one character; spaces are typed like the rest but make no sound. **Typewriter Sound** plays at most once
+  a frame while characters appear. **OnTypewriterChar** is called for every typed character except spaces, with the
+  element name and the number of the character in the text, counting from 1; **OnTypewriterFinished** is called with
+  the element name when the whole text is shown, and when `SkipWidgetTypewriter` cuts the typing short.
+- **Visible Characters** shows only the first characters of the text, `-1` all of them — for typing effects of your
+  own, from code or with the **Visible Characters** track of a [widget animation](Assets-EN-DOC.md#4133-animations).
+  While **Typewriter Speed** is above 0 the typewriter writes the value itself; `SetWidgetElementVisibleCharacters`
+  takes the element over until `PlayWidgetTypewriter` or the next text. Line breaks are not characters, an icon is one.
+  `IsWidgetTypewriterFinished` is `true` while the whole text is shown.
+- **Links.** `<link=id>`…`</link>` turns a part of the text into a link. Hovering it underlines it and calls
+  **OnLinkHovered** with the element name and the link id; leaving it calls **OnLinkHovered** with `""`. Pressing and
+  releasing the pointer on the same link calls **OnLinkClicked** with the element name and the id. Links work without
+  **Interactable**, follow the rotation, flips and scrolling of the element, and a character the typewriter has not
+  shown yet is not a link yet.
+
+```lua
+-- Widget script of a dialog box: each line types itself; a click shows it whole, the next click goes on
+local lines = {
+    "Hello, <b>traveller</b>!",
+    "Press <action=Jump> to <wave>jump</wave>.",
+    "See the <link=map><color=#7FD4FF>map</color></link><pause=0.4>... or not.",
+}
+local current = 1
+
+function OnInit()
+    SetElementText("Line", lines[current])
+end
+
+function OnDialogClicked()                     -- OnClick of the dialog panel
+    if not IsTypewriterFinished("Line") then
+        SkipTypewriter("Line")
+    elseif current < #lines then
+        current = current + 1
+        SetElementText("Line", lines[current])  -- a new text types from its start by itself
+    end
+end
+
+function OnLineLink(element, id)               -- OnLinkClicked of "Line"
+    if id == "map" then ShowMap() end          -- your own function
+end
 ```
 
 ### Element callbacks
@@ -12226,6 +14314,14 @@ SetWidgetCallback("PlayButton", "OnReleased", "OnPlayReleased")
 SetWidgetCallback("NameInput", "OnValueChanged", "OnNameChanged")
 SetWidgetCallback("NameInput", "OnFocusGained", "OnNameFocus")
 SetWidgetCallback("NameInput", "OnFocusLost", "OnNameBlur")
+-- InputField only: Enter or Done of an on-screen keyboard, right before OnFocusLost
+SetWidgetCallback("NameInput", "OnSubmit", "OnNameSubmit")
+
+-- Text only: links and the typewriter (see "Rich text, spacing, shadow, fitting and typewriter")
+SetWidgetCallback("Dialog", "OnLinkClicked", "OnDialogLink")          -- (element, linkId)
+SetWidgetCallback("Dialog", "OnLinkHovered", "OnDialogLinkHover")     -- (element, linkId); "" when the pointer leaves it
+SetWidgetCallback("Dialog", "OnTypewriterChar", "OnDialogChar")       -- (element, characterNumber)
+SetWidgetCallback("Dialog", "OnTypewriterFinished", "OnDialogDone")   -- (element)
 ```
 
 > **Note.** By default elements do NOT auto-change color on hover/press. To use built-in hover/pressed colors, enable `UseCustomStateColors` via `SetWidgetStateColors(...)`. Otherwise drive color transitions yourself from `OnHover` / `OnUnhover` / `OnPressed` / `OnReleased` callbacks using `SetWidgetElementColor`.
@@ -12270,8 +14366,8 @@ RemoveWidgetInstance(idx)
 
 ```lua
 -- typeName: "Text", "Button", "Image", "ProgressBar", "Slider", "InputField",
--- "Checkbox", "Dropdown", "ScrollView", "HorizontalBox", "VerticalBox",
--- "SizeBox", "Overlay", "Throbber", "WidgetSwitcher", "Spacer", "Toggle",
+-- "Checkbox", "Dropdown", "ScrollView", "HorizontalBox", "VerticalBox", "GridBox",
+-- "WrapBox", "SizeBox", "Overlay", "Throbber", "WidgetSwitcher", "Spacer", "Toggle",
 -- or the type name of a widget element a plugin adds (see below)
 local elemId = AddWidgetElement("Text", "HintText", "Root")
 RemoveWidgetElement("HintText")
@@ -12549,6 +14645,8 @@ local progress = GetSubWidgetProgress("HealthBar", "Bar")
 
 -- Image
 SetSubWidgetElementImage("HealthBar", "Icon", "Content/Textures/heart.png")
+SetSubWidgetElementTexture("HealthBar", "Portrait", "PortraitCamera")   -- Image elements, as SetWidgetElementTexture
+local subTex = GetSubWidgetElementTexture("HealthBar", "Portrait")
 
 -- Opacity
 SetSubWidgetElementOpacity("HealthBar", "Label", 0.5)
@@ -12577,7 +14675,9 @@ SetSubWidgetElementInteractable("Menu", "Button", false)
 
 -- Callback
 SetSubWidgetCallback("Menu", "PlayButton", "OnClick", "OnPlayClicked")
--- callbackType: "OnClick", "OnHover", "OnValueChanged", "OnFocusGained", "OnFocusLost"
+-- callbackType: "OnClick", "OnHover", "OnUnhover", "OnPressed", "OnReleased", "OnValueChanged",
+-- "OnFocusGained", "OnFocusLost", "OnSubmit", "OnLinkClicked", "OnLinkHovered", "OnTypewriterChar",
+-- "OnTypewriterFinished"
 ```
 
 #### SubWidget — extended API
@@ -12603,6 +14703,22 @@ SetSubWidgetElementTextOutlineWidth("HealthBar", "Label", 2)
 local ow  = GetSubWidgetElementTextOutlineWidth("HealthBar", "Label") -- → number
 SetSubWidgetElementTextOutlineColor("HealthBar", "Label", 0, 0, 0, 1)
 local oc  = GetSubWidgetElementTextOutlineColor("HealthBar", "Label") -- → {r, g, b, a}
+
+-- ── Rich text, spacing, shadow, fitting, typewriter ───────
+-- (the values of "Rich text, spacing, shadow, fitting and typewriter"; SetSubWidgetElementLineSpacing works on Text too)
+SetSubWidgetElementRichText("Dialog", "Line", false);        GetSubWidgetElementRichText("Dialog", "Line")
+SetSubWidgetElementLetterSpacing("Dialog", "Line", 1);       GetSubWidgetElementLetterSpacing("Dialog", "Line")
+SetSubWidgetElementTextShadowOffset("Dialog", "Line", 1, -1); GetSubWidgetElementTextShadowOffset("Dialog", "Line")   -- → {x, y}
+SetSubWidgetElementTextShadowColor("Dialog", "Line", 0, 0, 0, 0.5); GetSubWidgetElementTextShadowColor("Dialog", "Line") -- → {r, g, b, a}
+SetSubWidgetElementTextOverflow("Dialog", "Line", "Ellipsis"); GetSubWidgetElementTextOverflow("Dialog", "Line")
+SetSubWidgetElementTextAutoSize("Dialog", "Line", true);     GetSubWidgetElementTextAutoSize("Dialog", "Line")
+SetSubWidgetElementMinFontSize("Dialog", "Line", 10);        GetSubWidgetElementMinFontSize("Dialog", "Line")
+SetSubWidgetElementTypewriterSpeed("Dialog", "Line", 30);    GetSubWidgetElementTypewriterSpeed("Dialog", "Line")
+SetSubWidgetElementTypewriterSound("Dialog", "Line", "Content/Audio/blip.wav"); GetSubWidgetElementTypewriterSound("Dialog", "Line")
+SetSubWidgetElementVisibleCharacters("Dialog", "Line", 5);   GetSubWidgetElementVisibleCharacters("Dialog", "Line")
+GetSubWidgetElementCharacterCount("Dialog", "Line")          -- → number
+PlaySubWidgetTypewriter("Dialog", "Line");  SkipSubWidgetTypewriter("Dialog", "Line")
+IsSubWidgetTypewriterFinished("Dialog", "Line")              -- → bool
 
 -- ── Image / Flipbook ──────────────────────────────────────
 SetSubWidgetElementFlipbook("HealthBar", "Fx", "Content/FX/spin.ice_flipbook")
@@ -12681,6 +14797,7 @@ SetSubWidgetElementFont("HealthBar", "Label", "Content/Fonts/F.ice_font"); GetSu
 SetSubWidgetElementTextWrap("HealthBar", "Label", true);     IsSubWidgetElementTextWrap("HealthBar", "Label")
 SetSubWidgetElementLocalizationKey("HealthBar", "Label", "hp_text"); GetSubWidgetElementLocalizationKey("HealthBar", "Label")
 SetSubWidgetElementMaxLength("Form", "Name", 16);            GetSubWidgetElementMaxLength("Form", "Name")
+SetSubWidgetElementInputType("Form", "Pin", "Number");       GetSubWidgetElementInputType("Form", "Pin")
 
 -- Values, range, fill, content
 SetSubWidgetElementValue("HealthBar", "Bar", 42);            GetSubWidgetElementValue("HealthBar", "Bar")
@@ -12703,6 +14820,19 @@ GetSubWidgetCallback("Menu", "Btn", "OnClick")
 -- Layout: spacing / padding / nine-slice / clip / anchors
 SetSubWidgetElementSpacing("Menu", "Row", 8);                GetSubWidgetElementSpacing("Menu", "Row")
 SetSubWidgetElementPadding("Menu", "Row", 4, 4, 4, 4);       GetSubWidgetElementPadding("Menu", "Row")
+
+-- GridBox / WrapBox (same values as the SetWidget* functions of "Grid and wrap boxes")
+SetSubWidgetElementLineSpacing("Menu", "Grid", 6);           GetSubWidgetElementLineSpacing("Menu", "Grid")
+SetSubWidgetElementOrientation("Menu", "Grid", "Vertical");  GetSubWidgetElementOrientation("Menu", "Grid")
+SetSubWidgetElementContentAlignment("Menu", "Grid", "MiddleCenter"); GetSubWidgetElementContentAlignment("Menu", "Grid")
+SetSubWidgetElementEdgeNavigation("Menu", "Grid", "Loop");   GetSubWidgetElementEdgeNavigation("Menu", "Grid")
+SetSubWidgetElementCellsPerLine("Menu", "Grid", 4);          GetSubWidgetElementCellsPerLine("Menu", "Grid")
+SetSubWidgetElementCellSize("Menu", "Grid", 64, 64);         GetSubWidgetElementCellSize("Menu", "Grid")   -- → {x, y}
+SetSubWidgetElementFillCells("Menu", "Grid", false);         GetSubWidgetElementFillCells("Menu", "Grid")
+SetSubWidgetElementWrapSize("Menu", "Tags", 480);            GetSubWidgetElementWrapSize("Menu", "Tags")
+GetSubWidgetElementGridCell("Menu", "Slot3")                 -- → {row, column}
+GetSubWidgetGridSize("Menu", "Grid")                         -- → {rows, columns}
+GetSubWidgetGridElement("Menu", "Grid", 1, 2)                -- → child name or ""
 SetSubWidgetElementNineSlice("Menu", "Panel", true, 12, 12, 12, 12)
 SetSubWidgetElementClipChildren("Menu", "Panel", true);      GetSubWidgetElementClipChildren("Menu", "Panel")
 SetSubWidgetElementCustomAnchors("Menu", "Panel", 0, 0, 1, 1); ClearSubWidgetElementCustomAnchors("Menu", "Panel")
@@ -12756,7 +14886,8 @@ SetSubWidgetFlipbookFrame("HUD", "Anim", 3);                GetSubWidgetFlipbook
 -- SubWidget analog of AddWidgetElement / RemoveWidgetElement / MoveWidgetElement.
 -- typeName is any widget type ("Panel","Text","Button","Image","ProgressBar",
 -- "Slider","InputField","Checkbox","Dropdown","ScrollView","HorizontalBox",
--- "VerticalBox","SizeBox","Overlay","Throbber","WidgetSwitcher","Spacer","Toggle","SubWidget").
+-- "VerticalBox","GridBox","WrapBox","SizeBox","Overlay","Throbber","WidgetSwitcher",
+-- "Spacer","Toggle","SubWidget").
 local id = AddSubWidgetElement("HealthBar", "Text", "NewLabel")            -- → new element ID
 AddSubWidgetElement("HealthBar", "Image", "Icon", "Root")                  -- with inner parent
 RemoveSubWidgetElement("HealthBar", "NewLabel")
@@ -12857,6 +14988,9 @@ open dropdown / focus input field, a Cancel button to drop focus. Sliders also
 react to left/right on DPad and stick. All settings below are **global** —
 they apply to navigation across every widget on the scene.
 
+Without registered [local players](#55-localplayer--local-multiplayer-and-split-screen), every connected
+gamepad moves the focus, whatever its slot; with local players, each player navigates with their own device.
+
 ```lua
 -- Enable / disable gamepad navigation entirely
 SetGamepadEnabled(true)
@@ -12929,6 +15063,17 @@ SetUINavScrolling(false)                    -- leave scroll mode, keep the focus
 > from a widget script via `SetNavigation(...)`. If they are not set, the runtime
 > falls back to spatial search (closest interactable element in the requested
 > direction).
+
+> **Grid and wrap boxes.** Inside a `GridBox` or `WrapBox` the directions move cell
+> by cell instead — left and right to the neighbour in the row, up and down to the
+> nearest child of the next row (the other way round in a vertical box), skipping
+> cells with nothing to focus — and the box's edge navigation
+> (`SetWidgetEdgeNavigation` / `SetEdgeNavigation`) decides what happens at its edge:
+> `"Leave"` (the default) continues with the spatial search among the elements outside
+> the box, `"Loop"` jumps to the other end of the same row or column, and `"NextLine"`
+> continues a move along a row on the previous or next row in reading order. Explicit
+> links still win. Boxes inside boxes and boxes in sub-widgets work the same way, from
+> the innermost box outward ([Assets → 4.13.2](Assets-EN-DOC.md#4132-element-type-reference)).
 
 > **SubWidget navigation.** Keyboard/gamepad navigation walks into `SubWidget`
 > elements: interactable elements inside a sub-widget (and inside nested
@@ -13003,6 +15148,35 @@ function OnLanguageChanged(newLang, oldLang)
     -- After SetGameLanguage or UseSystemLanguage changed the game language.
 end
 
+function OnInputDeviceChanged(device, style)
+    -- The player switched devices; refresh button prompts here.
+end
+
+function OnGamepadConnected(index, name, player)
+    -- A gamepad was plugged in. Like OnInputDeviceChanged, it comes in Play
+    -- also while the game is paused.
+end
+
+function OnGamepadDisconnected(index, name, player)
+    -- A gamepad was unplugged.
+end
+
+function OnWindowFocusChanged(focused)
+    -- The game window got or lost the keyboard focus.
+end
+
+function OnWindowStateChanged(state)
+    -- The game window was minimized, maximized, restored or switched to or from fullscreen.
+end
+
+function OnWindowMoved(x, y, display)
+    -- The game window moved.
+end
+
+function OnScreenResized(width, height)
+    -- The game area changed size: lay out again what depends on it.
+end
+
 function OnDestroy()
     -- Before the widget unloads: when Play starts or stops, when the level changes,
     -- when assets are refreshed in the editor, and when the widget, its parent widget
@@ -13021,10 +15195,12 @@ end
 > **Subscriptions end with the widget.** After `OnDestroy` the engine removes everything the widget subscribed
 > with functions defined in its own script (or in its parent widget's script): `On` listeners, `Delay`,
 > `SetInterval` and `RetriggerableDelay` timers, tweens (`Tween`, `TweenEx`, `TweenSequence`), coroutines from
-> `StartCoroutine`, `GameplayTags` and `Interfaces` listeners and `Settings.OnSettingChanged` listeners. A reloaded
-> widget therefore doesn't react twice. Functions from a module loaded with `require` stay subscribed. A function of
-> an unloaded widget that is still kept somewhere (for example in a module table) is safe to call, but it changes
-> the unloaded copy of the widget, not the one on screen.
+> `StartCoroutine`, `GameplayTags` and `Interfaces` listeners, `Settings.OnSettingChanged` listeners,
+> `System.ShowMessageBox` callbacks, the callbacks of pending `Http` requests (the requests still run to their end)
+> and `Web` listeners, callback handles and page calls. A reloaded widget therefore doesn't react twice. Functions
+> from a module loaded with `require` stay subscribed. A function of an unloaded widget that is still kept somewhere
+> (for example in a module table) is safe to call, but it changes the unloaded copy of the widget, not the one on
+> screen.
 
 **Child widgets.** A child widget (**Create Child Widget**) inherits its parent widget's script: the functions the
 child doesn't define come from the parent. Call the parent's version through `Parent`, as with
@@ -13179,6 +15355,8 @@ local optCount = GetDropdownOptionCount("Language")
 -- Sprite / Flipbook
 SetElementImage("Icon", "Content/Textures/sword.png")
 local img = GetElementImage("Icon")
+SetElementTexture("Map", "Minimap")       -- Image elements: a texture by name instead of the image ("" = the image)
+local tex = GetElementTexture("Map")
 SetElementFlipbook("Anim", "Content/Flipbooks/fire.ice_flipbook")
 local fb = GetElementFlipbook("Anim")
 
@@ -13189,6 +15367,20 @@ SetElementTextOutlineWidth("Title", 2)           -- canvas pixels, 0–16; 0 = n
 local ow = GetElementTextOutlineWidth("Title")
 SetElementTextOutlineColor("Title", 0, 0, 0, 1)
 local oc = GetElementTextOutlineColor("Title")   -- → {r, g, b, a}, default {0, 0, 0, 1}
+
+-- Rich text, spacing, shadow, fitting and typewriter (values as in "Rich text, spacing, shadow, fitting and typewriter")
+SetElementRichText("Chat", false);                local rich = GetElementRichText("Chat")
+SetElementLetterSpacing("Title", 2);              local ls = GetElementLetterSpacing("Title")        -- Text, Dropdown
+SetElementTextShadowOffset("Title", 2, -2);       local so = GetElementTextShadowOffset("Title")     -- → {x, y}
+SetElementTextShadowColor("Title", 0, 0, 0, 0.6); local sc = GetElementTextShadowColor("Title")      -- → {r, g, b, a}
+SetElementTextOverflow("Title", "Ellipsis");      local of = GetElementTextOverflow("Title")
+SetElementTextAutoSize("Line", true);             local auto = GetElementTextAutoSize("Line")        -- Text
+SetElementMinFontSize("Line", 12);                local minSize = GetElementMinFontSize("Line")      -- Text
+SetElementTypewriterSpeed("Line", 30);            local speed = GetElementTypewriterSpeed("Line")    -- Text
+SetElementTypewriterSound("Line", "Content/Audio/blip.wav"); local snd = GetElementTypewriterSound("Line")
+PlayTypewriter("Line");  SkipTypewriter("Line");  local done = IsTypewriterFinished("Line")
+SetElementVisibleCharacters("Line", 5);           local shown = GetElementVisibleCharacters("Line")
+local total = GetElementCharacterCount("Line")
 
 -- Z-order and global Z
 SetElementZOrder("Panel", 5)
@@ -13274,6 +15466,11 @@ SetSubWidgetPath("HealthBar", "Content/UI/NewHealthBar.ice_widget")
 local p = GetSubWidgetPath("HealthBar")
 ```
 
+A widget script serves every copy of its widget at once — one per entity that shows it. `PlayTypewriter`,
+`SkipTypewriter` and `SetElementVisibleCharacters` act on all copies, `IsTypewriterFinished` is `true` once the
+copies on screen show their whole text, and `GetElementVisibleCharacters` reads the copy on screen. To drive the copy
+of one entity, use the `…Widget…` functions in that entity's script.
+
 #### Hierarchy and introspection (short names)
 
 ```lua
@@ -13298,7 +15495,10 @@ MoveElement("Button", "")                        -- to root
 ```lua
 -- Set a callback by type. callbackType is one of:
 -- "OnClick", "OnHover", "OnUnhover", "OnPressed", "OnReleased",
--- "OnValueChanged", "OnFocusGained", "OnFocusLost"
+-- "OnValueChanged", "OnFocusGained", "OnFocusLost",
+-- "OnSubmit" (InputField: Enter or Done of an on-screen keyboard, right before OnFocusLost)
+-- "OnLinkClicked", "OnLinkHovered", "OnTypewriterChar", "OnTypewriterFinished"
+--   (Text: links and the typewriter, see "Rich text, spacing, shadow, fitting and typewriter")
 SetCallback("PlayButton", "OnClick",    "OnPlayClicked")
 SetCallback("PlayButton", "OnHover",    "OnPlayHover")
 SetCallback("PlayButton", "OnUnhover",  "OnPlayUnhover")
@@ -13374,6 +15574,8 @@ SetSubElementValue("HealthBar", "Bar", 0.75)
 local v = GetSubElementValue("HealthBar", "Bar")
 
 SetSubElementImage("HealthBar", "Icon", "Content/UI/heart.png")
+SetSubElementTexture("HealthBar", "Portrait", "PortraitCamera")
+local subTex = GetSubElementTexture("HealthBar", "Portrait")
 SetSubElementSize("HealthBar", "Icon", 32, 32)
 SetSubElementPosition("HealthBar", "Icon", 10, 5)
 SetSubElementUseDesiredSize("HealthBar", "Icon", true)
@@ -13390,6 +15592,21 @@ SetSubElementCallback("Menu", "PlayButton", "OnClick", "OnPlayClicked")
 ```lua
 SetPadding("Panel", 10, 10, 10, 10)             -- left, top, right, bottom
 SetSpacing("List", 5)
+
+-- GridBox / WrapBox (see "Grid and wrap boxes" in the entity-bound part above)
+SetLineSpacing("Inventory", 6);                 local ls = GetLineSpacing("Inventory")
+-- (on a Text element SetLineSpacing / GetLineSpacing are the extra gap between its lines)
+SetOrientation("Inventory", "Vertical");        local o = GetOrientation("Inventory")
+SetContentAlignment("Inventory", "MiddleCenter"); local ca = GetContentAlignment("Inventory")
+SetEdgeNavigation("Inventory", "NextLine");     local en = GetEdgeNavigation("Inventory")
+SetCellsPerLine("Inventory", 6);                local n = GetCellsPerLine("Inventory")      -- GridBox
+SetCellSize("Inventory", 64, 64);               local cs = GetCellSize("Inventory")         -- GridBox, → {x, y}
+SetFillCells("Inventory", false);               local fc = GetFillCells("Inventory")        -- GridBox
+SetWrapSize("Tags", 480);                       local ws = GetWrapSize("Tags")              -- WrapBox
+local cell = GetElementGridCell("Slot7")        -- → {row, column}, {-1, -1} outside a box
+local grid = GetGridSize("Inventory")           -- → {rows, columns}
+local name = GetGridElement("Inventory", 1, 2)  -- → child name or ""
+
 SetTextWrap("Description", true)
 local wrap = IsTextWrap("Description")
 SetCustomAnchors("Element", 0, 0, 1, 1)         -- minX, minY, maxX, maxY
@@ -13399,6 +15616,8 @@ SetScrollOffset("ScrollPanel", 0, 100)
 local off = GetScrollOffset("ScrollPanel")       -- → {x, y}
 SetMaxLength("NameInput", 20)
 local ml = GetMaxLength("NameInput")
+SetInputType("PinInput", "Number")              -- "Text" (default), "Number", "Email", "Password"
+local it = GetInputType("PinInput")
 SetLocalizationKey("Title", "ui.main.title")
 local key = GetLocalizationKey("Title")
 ```
@@ -13542,6 +15761,18 @@ SetSubElementFontSize("HealthBar", "Label", 18); GetSubElementFontSize("HealthBa
 SetSubElementTextColor("HealthBar", "Label", 1,1,1,1); GetSubElementTextColor("HealthBar", "Label")
 SetSubElementTextOutlineWidth("HealthBar", "Label", 2); GetSubElementTextOutlineWidth("HealthBar", "Label")
 SetSubElementTextOutlineColor("HealthBar", "Label", 0,0,0,1); GetSubElementTextOutlineColor("HealthBar", "Label")
+SetSubElementRichText("Dialog", "Line", false);  GetSubElementRichText("Dialog", "Line")
+SetSubElementLetterSpacing("Dialog", "Line", 1); GetSubElementLetterSpacing("Dialog", "Line")
+SetSubElementTextShadowOffset("Dialog", "Line", 1, -1); GetSubElementTextShadowOffset("Dialog", "Line")      -- → {x, y}
+SetSubElementTextShadowColor("Dialog", "Line", 0,0,0,0.5); GetSubElementTextShadowColor("Dialog", "Line")   -- → {r, g, b, a}
+SetSubElementTextOverflow("Dialog", "Line", "Ellipsis"); GetSubElementTextOverflow("Dialog", "Line")
+SetSubElementTextAutoSize("Dialog", "Line", true); GetSubElementTextAutoSize("Dialog", "Line")
+SetSubElementMinFontSize("Dialog", "Line", 10);  GetSubElementMinFontSize("Dialog", "Line")
+SetSubElementTypewriterSpeed("Dialog", "Line", 30); GetSubElementTypewriterSpeed("Dialog", "Line")
+SetSubElementTypewriterSound("Dialog", "Line", "Content/Audio/blip.wav"); GetSubElementTypewriterSound("Dialog", "Line")
+SetSubElementVisibleCharacters("Dialog", "Line", 5); GetSubElementVisibleCharacters("Dialog", "Line")
+GetSubElementCharacterCount("Dialog", "Line")
+PlaySubTypewriter("Dialog", "Line"); SkipSubTypewriter("Dialog", "Line"); IsSubTypewriterFinished("Dialog", "Line")
 SetSubElementFlipbook("HealthBar", "Fx", "Content/FX/spin.ice_flipbook"); GetSubElementFlipbook("HealthBar", "Fx")
 GetSubElementImage("HealthBar", "Icon")
 SetSubElementZOrder("HealthBar", "Icon", 5);     GetSubElementZOrder("HealthBar", "Icon")
@@ -13599,7 +15830,19 @@ SetSubSwitcherActiveChild("Tabs", "Pages", 1);   GetSubSwitcherActiveChild("Tabs
 
 -- Layout / scroll / sizebox / slider thumb / toggle
 SetSubElementMaxLength("Form", "Name", 16)
+SetSubElementInputType("Form", "Pin", "Number"); GetSubElementInputType("Form", "Pin")
 SetSubElementSpacing("Menu", "Row", 8);          SetSubElementPadding("Menu", "Row", 4,4,4,4)
+SetSubElementLineSpacing("Menu", "Grid", 6);     GetSubElementLineSpacing("Menu", "Grid")
+SetSubElementOrientation("Menu", "Grid", "Vertical"); GetSubElementOrientation("Menu", "Grid")
+SetSubElementContentAlignment("Menu", "Grid", "MiddleCenter"); GetSubElementContentAlignment("Menu", "Grid")
+SetSubElementEdgeNavigation("Menu", "Grid", "Loop"); GetSubElementEdgeNavigation("Menu", "Grid")
+SetSubElementCellsPerLine("Menu", "Grid", 4);    GetSubElementCellsPerLine("Menu", "Grid")
+SetSubElementCellSize("Menu", "Grid", 64, 64);   GetSubElementCellSize("Menu", "Grid")    -- → {x, y}
+SetSubElementFillCells("Menu", "Grid", false);   GetSubElementFillCells("Menu", "Grid")
+SetSubElementWrapSize("Menu", "Tags", 480);      GetSubElementWrapSize("Menu", "Tags")
+GetSubElementGridCell("Menu", "Slot3")           -- → {row, column}
+GetSubGridSize("Menu", "Grid")                   -- → {rows, columns}
+GetSubGridElement("Menu", "Grid", 1, 2)          -- → child name or ""
 SetSubElementCheckedSprite("Menu", "Sound", "Content/UI/checked.png")
 SetSubElementNineSlice("Menu", "Panel", true, 12,12,12,12); SetSubElementClipChildren("Menu", "Panel", true)
 SetSubElementScrollOffset("Menu", "Scroll", 0, 100); GetSubElementScrollOffset("Menu", "Scroll")
@@ -13645,9 +15888,12 @@ ResumeSubAnimation("HealthBar", "Pulse");        IsSubAnimationPlaying("HealthBa
 | `SetElementLit` | `SetWidgetElementLit` |
 | `SetElementShadowReceiver` | `SetWidgetElementShadowReceiver` |
 | `SetElementImage` | `SetWidgetElementImage` |
+| `SetElementTexture` | `SetWidgetElementTexture` |
 | `SetElementFlipbook` | `SetWidgetElementFlipbook` |
 | `SetElementTextColor` | `SetWidgetElementTextColor` |
 | `SetElementTextOutlineColor` / `SetElementTextOutlineWidth` | `SetWidgetElementTextOutlineColor` / `SetWidgetElementTextOutlineWidth` |
+| `SetElementRichText`, `SetElementLetterSpacing`, `SetElementTextShadowOffset`, `SetElementTextShadowColor`, `SetElementTextOverflow`, `SetElementTextAutoSize`, `SetElementMinFontSize`, `SetElementTypewriterSpeed`, `SetElementTypewriterSound`, `SetElementVisibleCharacters` (and the `Get` forms), `GetElementCharacterCount` | `SetWidgetElement<Property>` (and the `Get` forms), `GetWidgetElementCharacterCount` |
+| `PlayTypewriter` / `SkipTypewriter` / `IsTypewriterFinished` | `PlayWidgetTypewriter` / `SkipWidgetTypewriter` / `IsWidgetTypewriterFinished` |
 | `SetElementZOrder` | `SetWidgetElementZOrder` |
 | `SetElementGlobalZ` | `SetWidgetElementGlobalZ` |
 | `SetElementIsPostProcessed` | `SetWidgetElementIsPostProcessed` |
@@ -13687,9 +15933,15 @@ ResumeSubAnimation("HealthBar", "Pulse");        IsSubAnimationPlaying("HealthBa
 | `CreateElement` | `AddWidgetElement` |
 | `FocusElement` | `FocusWidgetElement` |
 | `SetGamepadEnabled` *(and all `SetGamepad*` helpers)* | same name on entity side |
+| `SetLineSpacing`, `SetOrientation`, `SetContentAlignment`, `SetEdgeNavigation`, `SetCellsPerLine`, `SetCellSize`, `SetFillCells`, `SetWrapSize` (and the `Get` forms) | `SetWidgetLineSpacing`, `SetWidgetOrientation`, `SetWidgetContentAlignment`, `SetWidgetEdgeNavigation`, `SetWidgetCellsPerLine`, `SetWidgetCellSize`, `SetWidgetFillCells`, `SetWidgetWrapSize` (and the `Get` forms) |
+| `GetElementGridCell` / `GetGridSize` / `GetGridElement` | `GetWidgetElementGridCell` / `GetWidgetGridSize` / `GetWidgetGridElement` |
 | `SetSubElementText` | `SetSubWidgetText` |
 | `SetSubElementColor` | `SetSubWidgetElementColor` |
 | `SetSubElementTooltip<Property>` (same properties) | `SetSubWidgetElementTooltip<Property>` |
+| `SetSubElement<Property>` for `LineSpacing`, `Orientation`, `ContentAlignment`, `EdgeNavigation`, `CellsPerLine`, `CellSize`, `FillCells`, `WrapSize` (and the `Get` forms) | `SetSubWidgetElement<Property>` (and the `Get` forms) |
+| `GetSubElementGridCell` / `GetSubGridSize` / `GetSubGridElement` | `GetSubWidgetElementGridCell` / `GetSubWidgetGridSize` / `GetSubWidgetGridElement` |
+| `SetSubElement<Property>` for `RichText`, `LetterSpacing`, `TextShadowOffset`, `TextShadowColor`, `TextOverflow`, `TextAutoSize`, `MinFontSize`, `TypewriterSpeed`, `TypewriterSound`, `VisibleCharacters` (and the `Get` forms), `GetSubElementCharacterCount` | `SetSubWidgetElement<Property>` (and the `Get` forms), `GetSubWidgetElementCharacterCount` |
+| `PlaySubTypewriter` / `SkipSubTypewriter` / `IsSubTypewriterFinished` | `PlaySubWidgetTypewriter` / `SkipSubWidgetTypewriter` / `IsSubWidgetTypewriterFinished` |
 
 ---
 
@@ -13745,6 +15997,12 @@ local tint = PP.GetColorTint()
 local tint2 = PP_GetColorTint()
 ```
 
+The pass applies saturation, then contrast `(c − 0.5) × contrast + 0.5`, then gamma `c^(1/gamma)`, then the tint.
+Saturation and contrast below `0` are set to `0`, gamma below `0.05` to `0.05` — by these functions and by the pass
+itself for values from view assets and volumes. Saturation or contrast above `1` push dark pixels below black; they are
+clipped to black before the gamma step, so strong grading never produces broken (NaN) pixels. Contrast below `1` lifts
+pure black towards grey — that is what the formula does.
+
 ### Vignette
 
 ```lua
@@ -13769,7 +16027,13 @@ PP_SetFilmGrainEnabled(true)
 local filmGrainOn = PP_IsFilmGrainEnabled()
 PP_SetFilmGrainIntensity(0.1)
 local filmGrainIntensity = PP_GetFilmGrainIntensity()
+PP.SetFilmGrainResponse(1.0)          -- or PP_SetFilmGrainResponse(1.0)
+local filmGrainResponse = PP.GetFilmGrainResponse()
 ```
+
+Each pixel gets the same noise on all channels, up to ±0.125 × intensity. **Response** (`0..1`, default `1`) weakens it
+by the pixel's brightness: at `1` the grain is full in the midtones and fades out towards shadows and highlights, so pure
+black and pure white stay clean; at `0` every pixel gets the same grain, which also turns pure black grey.
 
 ### Chromatic aberration
 
@@ -14558,6 +16822,11 @@ local maxNits = Settings.GetHDR10MaxLuminanceNits()
 local screen = Settings.GetScreenSize()  -- → {width, height}
 ```
 
+`SetFPSLimit` caps the frame rate whether VSync is on or off; with VSync on, only a limit below the display's refresh
+rate makes a difference. On the Web the browser paces frames, so the limit does not apply there. In the editor, a
+limit set during Play caps the editor's frame rate, and Play start and Stop bring back **Target FPS** from
+[Preferences → Engine](Editor-EN-DOC.md#101-engine).
+
 ### Quality
 
 ```lua
@@ -14682,7 +16951,7 @@ Settings.SetRenderer("OpenGL 4.6")          -- explicit OpenGL on desktop
 
 > Global render-tuning knobs that mirror the editor's **Optimization** tab. Every setter clamps its value to a safe range and is persisted to `GameSettings.json`; values authored in `Config/Engine.json` → `Optimization` are applied at startup **before** the renderer initializes.
 >
-> - **Applied immediately:** `CullPadding`, `CullingMode`, `IsSuspended`.
+> - **Applied immediately:** `CullPadding`, `CullingMode`, `IsSuspended`, `MaxTargetCamerasPerFrame`.
 > - **Requires restart** (GPU buffers/shaders, texture atlases, and the cached device texture limit are built once at startup from these values): `MaxPointLights`, `MaxTextureSlotsGL`, `MaxTextureSlotsGLES`, `MaxQuadsPerBatch`, `MaxParticlesPerBatch`, `MaxInstancesPerBatch`, `DebugVertexBufferSize`, `AtlasSize`, `MaxSpriteSize`, `MaxTextureSize`.
 > - `AtlasSize` and `MaxSpriteSize` also take effect on `Atlas.Rebuild()`, which repacks the texture atlas without a restart.
 
@@ -14716,6 +16985,10 @@ local slES = Settings.GetMaxTextureSlotsGLES()
 -- Active point-light limit (requires restart; hard cap 128 = UBO array size)
 Settings.SetMaxPointLights(32)            -- range: 1 .. 128
 local mpl = Settings.GetMaxPointLights()
+
+-- Cameras that render into textures: how many may draw in one frame (applies at once)
+Settings.SetMaxTargetCamerasPerFrame(4)   -- range: 0 .. 64, 0 = no limit
+local mtc = Settings.GetMaxTargetCamerasPerFrame()
 
 -- Texture atlas / textures (require restart; Atlas.Rebuild() applies the two atlas sizes right away)
 Settings.SetAtlasSize(4096)               -- atlas page size in px (range: 256 .. 16384, capped to the GPU texture limit)
@@ -14801,6 +17074,18 @@ local s = Settings.GetLuaGCStats()
 | `pause` | incremental, major collections | 250 % | A new cycle starts when memory reaches this percentage of the memory in use after the previous collection. |
 | `stepmul` | incremental, major collections | 200 % | How much work each step does relative to the memory allocated. |
 | `stepsize` | incremental, major collections | 0 (≈ 9.4 KB) | Bytes allocated between two collector steps. |
+
+**Pauses no setting removes.** Every incremental cycle and every major collection ends with one *atomic*
+step that Lua cannot split: in one piece it scans again every coroutine stack, every weak table and every
+table that received a value the collector had not reached yet — usually a newly created table or string —
+after the table itself had been scanned. A minor collection of the generational mode is one piece as a
+whole. Their length follows how much the scripts change during the cycle, not these parameters: `stepmul`
+and `stepsize` only spread the rest of the cycle, a larger `pause` makes cycles rarer, and idle-frame GC
+runs an atomic step whole when it comes up. With a heap of hundreds of megabytes one such step can take
+tens of milliseconds. To keep them short, write numbers and booleans rather than new tables or strings
+into big long-lived tables (numbers and booleans never send a table back), build large temporary data
+apart from long-lived tables and drop it when done, and run `Settings.CollectLuaGarbage()` behind a
+loading screen, where a full collection is not seen.
 
 Constants: `Settings.LUA_GC_PRESET_DEFAULT`, `LUA_GC_PRESET_LOW_MEMORY`, `LUA_GC_PRESET_THROUGHPUT`,
 `LUA_GC_PRESET_CUSTOM`, `LUA_GC_GENERATIONAL`, `LUA_GC_INCREMENTAL`, `LUA_GC_PARAM_MINOR_MULTIPLIER`,
@@ -15086,11 +17371,36 @@ Settings.SetColorblindStrength(1.0)  -- 0.0 .. 1.0
 local mode = Settings.GetColorblindMode()
 local strength = Settings.GetColorblindStrength()
 
+-- Which colour filters also reach the interface drawn after post-processing
+Settings.UI_FILTERS_NONE             -- "none"
+Settings.UI_FILTERS_COLORBLIND       -- "colorblind"
+Settings.UI_FILTERS_ALL              -- "all" (default)
+Settings.SetUIFilters(Settings.UI_FILTERS_COLORBLIND)
+local uiFilters = Settings.GetUIFilters()
+
 Settings.SetDyslexiaFriendlyFont(true)
 local dyslexic = Settings.IsDyslexiaFriendlyFont()
 Settings.SetDyslexiaFontPath("Content/Fonts/OpenDyslexic-Regular.ttf")
 local fp = Settings.GetDyslexiaFontPath()
 ```
+
+**Colour filters and the interface.** The colour pass applies the tone first — saturation,
+contrast, brightness, gamma — and then the colorblind correction of the resulting colours.
+The scene, widgets marked *Post Processed* and full-screen videos that are not
+post-processed always get every active filter. `SetUIFilters` decides which filters also
+reach the interface drawn after post-processing — `Draw` geometry on the `overlay` layer,
+widgets that are not *Post Processed*, the on-screen keyboard and the cinema overlay:
+`"none"`, `"colorblind"` (colorblind correction only; gamma, contrast, brightness and
+saturation stay on the world — a brightness slider that leaves the HUD as designed) or
+`"all"` (the default). The filters the world shares with the interface run once over the
+finished frame, after the interface is composited, so translucent panels, fades and
+anti-aliased text are corrected exactly like the world. The Field of View lens never bends
+the interface, and cameras that render into a texture get no accessibility filters. Any
+other value selects `"all"`. The choice is stored with the other accessibility settings:
+`Config/Engine.json` → `Accessibility.UIFilters` is the game's default
+([Preferences → Accessibility → Filters on UI](Editor-EN-DOC.md#108-accessibility)) that
+`Settings.ResetDefaults()` returns to, `Settings.Save()` writes the player's choice to
+`GameSettings.json`, and a change fires `OnSettingChanged("UIFilters")`.
 
 `DyslexiaFontPath` accepts a path relative to the project `Content/` folder
 (e.g. `"Fonts/OpenDyslexic-Regular.ttf"` or `"Content/Fonts/OpenDyslexic-Regular.ttf"`)
@@ -15147,8 +17457,8 @@ When `Accessibility.TTSEnabled` is on, every `Settings.SpeakHint(text)` call is
 routed to a native speech engine — Windows SAPI 5, Web Speech API on
 emscripten, **AVSpeechSynthesizer** on macOS/iOS, **espeak-ng** on Linux when
 available, **android.speech.tts.TextToSpeech** on Android, stub elsewhere.
-Voices configured in the OS (Narrator, Vocalizer, NVDA voices, etc.) are reused
-automatically.
+Voices configured in the OS — the system ones and any installed on top of them — are
+reused automatically.
 
 TTS also works fully automatically, without any Lua code: when accessibility and
 TTS are enabled (in `Config/Engine.json`, via the editor Preferences, or through
@@ -15187,7 +17497,7 @@ Settings.StopSpeech()                 -- interrupt the current utterance
 local speaking = Settings.IsSpeaking()
 local backend = Settings.GetTTSBackend()       -- "SAPI 5" | "Web Speech API" | "AVSpeechSynthesizer" | "espeak-ng" | "Android TextToSpeech (<engine>)" | "stub"
 local available = Settings.IsTTSAvailable()
-local sr_active = Settings.IsScreenReaderActive() -- true if Narrator/JAWS/NVDA running
+local sr_active = Settings.IsScreenReaderActive() -- true if a screen reader is running
 ```
 
 ### Game speed (accessibility slow-mo)
@@ -15230,9 +17540,10 @@ Settings.ResetDefaults()    -- Reset all settings to defaults and Apply()
                             --   60 FPS, RenderScale=1.0, Audio=High, AA=Off,
                             --   AdaptiveQuality off (target 60),
                             --   volumes and mute from Preferences > Audio,
-                            --   system default audio output device. Lighting, shadows and
-                            --   every other render setting go back to the
-                            --   Config/Engine.json project defaults.
+                            --   system default audio output device. Lighting, shadows,
+                            --   every other render setting and the accessibility
+                            --   UI filters go back to the Config/Engine.json
+                            --   project defaults.
 
 local path = Settings.GetSettingsPath()  -- Absolute path to GameSettings.json
 ```
@@ -15247,6 +17558,15 @@ shipped game. Anything the game never touched keeps following `Config/Engine.jso
 `Rendering` and the level's [World Settings](Editor-EN-DOC.md#8-world-settings), which
 means adding a new option to `Engine.json` later reaches players who already have a saved
 `GameSettings.json`.
+
+**Window position.** In windowed mode `Settings.Save()` also remembers where the game window is — the monitor, the
+position of the game area on it and whether the window is maximized — in a `WindowPlacement` block. The next start
+opens the window there, and so do `Settings.Load()` followed by `Settings.Apply()`; a game that starts in fullscreen
+uses it when the player switches to windowed. A monitor that is no longer connected is skipped, and a window that
+would end up partly off screen is moved inside the monitor's work area. Nothing is saved on exit by itself: call
+`Settings.Save()` when the player leaves the options menu or quits. `Settings.ResetDefaults()` forgets the placement.
+Under Wayland, where only the compositor places windows, just the maximized state is kept; on the Web, phones and
+Xbox nothing is stored.
 
 ### Auto-detect hardware
 
@@ -16460,6 +18780,13 @@ end
 ## 27. Gameplay — Gameplay Systems
 
 > **Type:** Global functions
+>
+> **Callback errors.** An error in an event callback of a gameplay system — the callbacks of `Health`, `Dialog`,
+> `QuestLog`, `ScoreSystem`, `StatusEffects`, `TurnManager`, `WaveSystem` and `AchievementSystem` and the functions of an
+> `ObjectPool` — is written to the log with the system and callback name (`[Lua] Health.onDamage callback error: …`), and
+> the system carries on. A function you pass to a call — `pool.ForEachActive`, `grid.ForEach`,
+> `achievements.DefineBatch` — stops the call at its first error, and the error reaches the calling code; so does an
+> error of `AddItem` or `RemoveItem` in `inv.TransferTo`.
 
 ### Object Pool
 
@@ -16926,6 +19253,9 @@ end
 | `z` | `0` | Depth, as in `Draw.SetZ`. |
 | `space` | `"world"` | `"world"`, or `"screen"` for pixels from the bottom-left corner of the game view. |
 | `layer` | `"scene"` | `"scene"`, `"background"` or `"overlay"`, as in `Draw.SetLayer`. |
+| `rich` | `true` | Read [text markup](#83-richtext--text-markup): `<color>`, `<b>`, `<icon>`, `<size>`… `<wave>` and `<shake>` start when the text appears. |
+| `shadow` | none | `{ x, y, r, g, b, a }`, as in `Draw.Text`: offset `1, -1` and color `0, 0, 0, 0.5` by default. Fades and pops with the text. |
+| `letterSpacing` | `0` | Extra space after every character, as in `Draw.Text`. |
 
 | Function | Returns | Notes |
 | --- | --- | --- |
@@ -17277,8 +19607,8 @@ WriteFile("run.json", Json.Encode(deck.GetState()))
 > **Type:** Global functions
 
 ```lua
--- Load localization file
-LoadLocalization("Content/Localization/strings.json")
+-- The engine loads every .ice_localization of Content by itself; add one more table on top, a mod's for example
+local loaded = LoadLocalization(MOD_DIR .. "/Localization/LC_Mod.ice_localization")   -- true / false
 
 -- Set language
 SetGameLanguage("ru")
@@ -17301,26 +19631,54 @@ local has = HasLocalizationKey("menu_play")
 local sys = GetSystemLanguage()        -- → "ru"
 local locales = GetSystemLocales()     -- → {"ru-RU", "en-US"}
 
--- Start in the player's own language when the table has it
+-- Start in the player's own language when the tables have it
 local picked = UseSystemLanguage()     -- → "ru", or nil (the language stays as it was)
 ```
 
-> `LocalizeFmt` writes numbers the way `ToString` does: an integer without a decimal point (`50`), a fractional
-> number with its fraction (`2.5`).
+> **The tables the game has.** The engine loads every `.ice_localization` of `Content` by itself when the game
+> starts — on every platform, from loose files, the game's paks (also with Protect Content), the APK on Android and
+> the web build — and the same way at every Play in the editor, so a game needs no `LoadLocalization` for its own
+> tables, and Play starts exactly like the built game. The tables are read in the order of their paths: their
+> languages add up, and when two of them have the same key, the first one keeps it. The tables of a DLC that
+> `DLC.Refresh()` installs during the game are added at once, and those of a DLC it removes go away. In the editor,
+> saving a table — in the Localization Creator or in another program — reloads the tables, during Play too, and the
+> game keeps its language and the tables it loaded itself; Stop brings back the editor's own tables and language.
+>
+> `LoadLocalization(path)` adds one more table on top of the loaded ones — the tables of a mod, or any other table
+> outside `Content` — and returns `true`, or `false` with a warning in the log when the file is missing or is not a
+> table, or the path is outside the game's folders. Its keys win over the same keys of the tables loaded before it,
+> its new languages are added to the end of `GetAvailableLanguages()`, and the game language stays as it is. Loading
+> a table again is harmless: it only wins again over the tables loaded after it.
+
+> `{0}` writes a number the way `ToString` does: an integer without a decimal point (`50`), a fractional number
+> with its fraction (`2.5`) — the form for years, dates and identifiers. `{0:n}` writes it the way `FormatNumber`
+> does, with the digit grouping and decimal separator of the current game language, and `{0:n2}` with exactly that
+> many decimals (`0`–`15`). A string or a boolean goes into `{0:n}` as it is.
+>
+> ```json
+> "population": { "en": "{0:n} people in {1}", "ru": "{0:n} человек в {1}" }
+> "share":      { "en": "{0:n1}% of the vote", "ru": "{0:n1}% голосов" }
+> ```
+>
+> ```lua
+> LocalizeFmt("population", 1234567, "Terra")   -- en "1,234,567 people in Terra"   ru "1 234 567 человек в Terra"
+> LocalizeFmt("share", 41.27)                     -- en "41.3% of the vote"           ru "41,3% голосов"
+> ```
 
 > When the language changes, `OnLanguageChanged(newLang, oldLang)` is called in all entity scripts.
 > Widget text and tooltips bound to a localization key (`SetWidgetLocalizationKey`,
 > `SetWidgetElementTooltipLocalizationKey`) switch to the new language automatically.
 
-> The engine never picks a language on its own: after `LoadLocalization` the game is in the first language of the
-> table's `Languages`, as before. `UseSystemLanguage` is the opt-in — call it after `LoadLocalization`, usually once,
-> while the player has no saved choice yet. It walks the system's languages in the player's order and, for each
-> one, tries the exact locale (`pt-BR`), then the bare language (`pt`), then another region of the same language in
-> the order of `Languages` (`pt-PT`) before it moves on to the next — so a player on `en-GB` and `fr-FR` gets
-> `en-US` rather than French. Chinese keeps its script: `zh-TW`, `zh-HK`, `zh-MO` and `zh-Hant` are Traditional,
-> every other `zh` is Simplified, and one stands in for the other only when none of the player's languages is in
-> the table otherwise. It changes the language exactly like `SetGameLanguage`, so `OnLanguageChanged` fires, and
-> returns the code it chose — or `nil`, leaving the language as it was, when no system language is in the table.
+> The engine never picks a language on its own: the game starts in the first language of its tables — the first one
+> of `GetAvailableLanguages()`, from the `Languages` of the first table by path. `UseSystemLanguage` is the opt-in —
+> call it once when the game starts, usually while the player has no saved choice yet. It walks the system's
+> languages in the player's order and, for each one, tries the exact locale (`pt-BR`), then the bare language
+> (`pt`), then another region of the same language in the order of `GetAvailableLanguages()` (`pt-PT`) before it
+> moves on to the next — so a player on `en-GB` and `fr-FR` gets `en-US` rather than French. Chinese keeps its
+> script: `zh-TW`, `zh-HK`, `zh-MO` and `zh-Hant` are Traditional, every other `zh` is Simplified, and one stands in
+> for the other only when none of the player's languages is in the tables otherwise. It changes the language
+> exactly like `SetGameLanguage`, so `OnLanguageChanged` fires, and returns the code it chose — or `nil`, leaving
+> the language as it was, when no system language is in the tables.
 
 > `GetSystemLanguage` returns the language of the player's first system locale in lowercase (`"ru"`, `"en"`), and
 > `GetSystemLocales` every preferred locale in order, as `language-COUNTRY` (`"en-US"`) or just the language when
@@ -17356,9 +19714,10 @@ local german = GetPluralCategory(2, "de")   -- for a given language
   `one` and `other`; Russian, Ukrainian and Polish `one`, `few`, `many` and `other`; Arabic all six; Japanese,
   Chinese and Korean only `other`. When the form a number needs is missing for the current language, `key#other` is
   used, then the plain `key`.
-- `{0}` becomes the count written as `FormatNumber` writes it — with the digit grouping and decimal separator of the
-  language — and the form is chosen for the number as it is written: `1.0` is written `1` and counts as one. The other
-  placeholders work as in `LocalizeFmt`.
+- `{0}` and `{0:n}` become the count written as `FormatNumber` writes it — with the digit grouping and decimal
+  separator of the language — and the form is chosen for the number as it is written: `1.0` is written `1` and counts
+  as one. `{0:n2}` writes the count with exactly that many decimals; the form still follows the count as `{0}` writes
+  it. The other placeholders work as in `LocalizeFmt`, `{1:n}` and the rest included.
 - The language codes of your table are read as they are — `en`, `pt-BR`, `zh-Hant`. Portuguese of Portugal and of the
   other regions except Brazil follows the rules of Portugal; the codes `ua` and `kr` that the editor's own languages use
   are read as Ukrainian and Korean. A language without rules counts like English.
@@ -17696,14 +20055,15 @@ ToggleDebugProfiler()
 | `SetDebugFlag(name, value)` | `(string, bool) → bool` | Generic setter for any viewport debug flag. Returns `true` if the name is valid. |
 | `ToggleDebugFlag(name)` | `(string) → bool` | Generic toggle for any viewport debug flag. Returns the new value. |
 | `ClearDebugFlags` | `()` | Reset every viewport debug flag to `false`. |
-| `GetDebugFlagNames` | `() → table` | Returns the array of all 21 supported flag names. |
+| `GetDebugFlagNames` | `() → table` | Returns the array of all 24 supported flag names. |
 
 Supported flag names for `GetDebugFlag` / `SetDebugFlag` / `ToggleDebugFlag`:
 `ShowColliders`, `ShowNavGrid`, `ShowEntityMarkers`, `ShowLightRadius`, `ShowAudioRange`,
 `ShowCameraFrustum`, `ShowJoints`, `ShowPhysicsContacts`, `ShowSleepingBodies`,
 `ShowVelocityVectors`, `ShowTilemapGrid`, `ShowFXBounds`, `ShowWidgetBounds`,
 `ShowZDepthColor`, `WireframeMode`, `FreezeCulling`, `ShowShadowMaps`, `ShowShadowEdges`,
-`ShowLightHeatmap`, `ShowNavGridHeatmap`, `ShowAIStateOverlay`.
+`ShowLightHeatmap`, `ShowNavGridHeatmap`, `ShowAIStateOverlay`, `ShowAIPerception`, `ShowAIPaths`,
+`ShowAIAvoidance`.
 
 > **Build-time gating:** every debug overlay (collider wireframes, entity markers, nav grid,
 > velocity/contact vectors, light/audio/FX/widget overlays, wireframe & freeze-culling, shadow
@@ -17823,7 +20183,7 @@ end)
 |----------|-----------|-------------|
 | `ProfileBegin` | `ProfileBegin(name)` | Opens a CPU profile scope with the given name. Must be paired with a matching `ProfileEnd(name)` later in the same frame. Scopes can be nested. |
 | `ProfileEnd` | `ProfileEnd(name)` | Closes the most recent scope opened with `ProfileBegin(name)`. The `name` must match the corresponding `ProfileBegin`. |
-| `ProfileScope` | `ProfileScope(name, fn)` → `any` | RAII-style helper. Calls `ProfileBegin(name)`, invokes `fn()`, then guarantees `ProfileEnd(name)` is called. Returns whatever `fn` returns. |
+| `ProfileScope` | `ProfileScope(name, fn)` → `any` | RAII-style helper. Calls `ProfileBegin(name)`, invokes `fn()`, then guarantees `ProfileEnd(name)` is called. Returns whatever `fn` returns; an error in `fn` reaches the calling code after the scope is closed. |
 
 > **Tip.** Use a hierarchical naming convention (`"AI.Update"`, `"AI.Pathfinding"`, `"Render.HUD"`) — the editor profiler and Chrome Trace viewers will group them visually.
 
@@ -17993,10 +20353,22 @@ SetTilemapFlipY(false)
 local fx = GetTilemapFlipX()
 local fy = GetTilemapFlipY()
 
+-- Seamless collision (on by default): the solid tiles collide through one smooth outline,
+-- joined with every touching tilemap instance that has it on too, so a body slides over
+-- tile joints without snagging. Off: every tile gets its own shape. Changing it rebuilds
+-- the colliders of the instance (see "Tile colliders" below).
+SetTilemapSeamlessCollision(true)
+SetTilemapSeamlessCollision(false, 1)  -- Second tilemap
+local seamless = GetTilemapSeamlessCollision()
+
 -- Render in game
 SetTilemapRenderInGame(true)
 local render = GetTilemapRenderInGame()
 SetTilemapRenderInGame(true, 0)  -- optional trailing tilemap instance index (default 0)
+
+-- Render layers (the same optional trailing instance index)
+SetTilemapRenderLayers({ "Default", "Minimap" })
+local tilemapLayers = GetTilemapRenderLayers()    -- → mask
 
 -- Per-tile shadows. Each tile type owns its own shadow settings. Pass a tile
 -- value (as returned by GetTileAt); the optional trailing argument is the
@@ -18062,10 +20434,12 @@ SetTilemapWorldRotation(30, 0)
 local twr = GetTilemapWorldRotation(0)      -- → number
 local tws = GetTilemapWorldScale(0)         -- → {x, y}, read-only
 
--- Swap the tilemap asset. Call RebuildTilemapPhysics afterwards so the
--- collision chains match the new grid.
+-- In Play the colliders follow position, rotation, scale and flip at once when they are
+-- changed with these functions or with SetPosition / SetRotation / SetScale of the entity;
+-- a transform changed any other way is picked up by the end of the frame.
+
+-- Swap the tilemap asset; its colliders are rebuilt right away.
 local ok = SetTilemapAsset("Content/Levels/Cave.ice_tm", 0)
-RebuildTilemapPhysics(0)
 local tmPath = GetTilemapFilePath(0)        -- → current .ice_tm path
 
 -- The name of a tilemap made in code works too, and every call gives a fresh copy of it
@@ -18079,7 +20453,7 @@ SetTilemapOrder(3, 1)                       -- Set render order for specific ins
 local order = GetTilemapOrder()             -- Get render order
 local order = GetTilemapOrder(1)            -- Get render order for specific instance
 
--- Tile size
+-- Tile size (the colliders follow by the end of the frame, or at once with RebuildTilemapPhysics)
 SetTilemapTileSize(32)
 ```
 
@@ -18286,6 +20660,10 @@ local meta = GetTileMeta(tilesetIdx, tileId)
 --   collisionGroupIndex,
 --   collisionEnabled,       -- 0 disabled, 1 sensor, 2 collide-no-events, 3 full
 --   dataName,
+--   terrainSet,             -- index of the terrain set of the tile, -1 when it has none
+--   terrain,                -- its terrain: the center in Blob and Edges sets, the terrain of most corners in Corners sets
+--   terrainWeight,          -- variant weight
+--   terrainBits,            -- the marked sides and corners, e.g. { topSide = 0, topRightCorner = 1 }
 -- }
 
 -- All take an optional trailing instance index
@@ -18357,7 +20735,8 @@ RebuildTilemapPhysics()
 Tiles are numbered from 0 at the top-left of the texture, left to right and then row by row down, as in a tileset
 asset; `GetTilesetColumns`, `GetTilesetRows` and `GetTilesetTileCount` report the grid. A cell whose number is past the
 last tile draws nothing, as with a tileset asset. `Create` returns `false` and writes a warning to the log when the name
-is empty, the tile size is below 1 or larger than the texture, the texture does not exist, or the tile data is invalid.
+is empty, the tile size is below 1 or larger than the texture, the texture does not exist, or the terrain sets or the
+tile data are invalid.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -18365,7 +20744,30 @@ is empty, the tile size is below 1 or larger than the texture, the texture does 
 | `shading` | `"Lit"` | `"Lit"` or `"Unlit"`. |
 | `blend` | `"Masked"` | `"Masked"`, `"Additive"`, `"Translucent"` or `"Opaque"`. |
 | `alphaClip` | 0.5 | With `"Masked"`, pixels with less alpha are not drawn, 0..1. |
+| `terrainSets` | none | The [terrain sets](#terrains-autotiling) of the tileset, 64 at most, each a table of the fields below. |
 | `tiles` | none | Tile data keyed by tile id, as for `Tileset.SetTile`. |
+
+| Terrain set field | Default | Meaning |
+| --- | --- | --- |
+| `name` | `"Terrain Set N"` | The name the terrain functions look the set up by. |
+| `mode` | `"blob"` | `"blob"` (center, sides and corners), `"corners"` or `"edges"` (center and sides). |
+| `shape` | `"square"` | The cell shape: `"square"`, `"isometric"`, `"hexagonalY"` (pointy-top) or `"hexagonalX"` (flat-top). |
+| `rotateTiles` | `false` | Automatic picking may also use rotated copies of the tiles. |
+| `terrains` | none | The terrains of the set, 64 at most, in order from index 0: a name, or `{ name = …, color = { r, g, b, a } }`; the color only shows the terrain in the editors. |
+
+```lua
+-- Two terrains over empty space, every tile marked in code
+Tileset.Create("cave", "cave_tiles", 16, {
+    terrainSets = { { name = "Ground", mode = "blob", terrains = { "Rock", { name = "Moss", color = { 0.3, 0.8, 0.3 } } } } },
+    tiles = {
+        [0] = { hasCollider = true, terrainSet = "Ground", terrain = "Rock",
+                terrainBits = { rightSide = "Rock", bottomSide = "Rock", bottomRightCorner = "Rock" } },
+        [1] = { hasCollider = true, terrainSet = "Ground", terrain = "Rock", terrainWeight = 0.25,
+                terrainBits = { rightSide = "Rock", bottomSide = "Rock", leftSide = "Rock", topSide = "Rock",
+                                bottomRightCorner = "Rock", bottomLeftCorner = "Rock", topLeftCorner = "Rock", topRightCorner = "Rock" } },
+    },
+})
+```
 
 **Tile data** holds what the tileset editor sets for a tile, under the names `GetTileMeta` returns. A field that is
 left out keeps its value; a tile that has none yet starts from the defaults.
@@ -18374,7 +20776,7 @@ left out keeps its value; a tile that has none yet starts from the defaults.
 | --- | --- | --- |
 | `hasCollider` | `false` | The tile has a collider. |
 | `points` | the whole tile | The collider outline: a flat list of at least three `x, y` points in the tile's own square, `(0, 0)` at its bottom-left and `(1, 1)` at its top-right, as in the tileset editor. |
-| `colliderMode` | 0 | 0 = polygon, 1 = chain (an open line). |
+| `colliderMode` | 0 | 0 = polygon, 1 = chain (a hollow outline of the tile alone, solid from outside). |
 | `isSensor` | `false` | Reports overlaps without pushing anything. |
 | `isOneWay`, `oneWayDirection` | `false`, 1 | A one-way platform, solid from one side: 1 = up, 2 = down, 3 = left, 4 = right. |
 | `density`, `friction`, `restitution` | 0, 0.6, 0 | The physics material. |
@@ -18384,6 +20786,10 @@ left out keeps its value; a tile that has none yet starts from the defaults.
 | `dataName` | `""` | A name for game logic, read back with `GetTileDataName` / `GetTileDataNameGrid`. |
 | `isDestructible`, `fragment` | `false`, defaults | The tile breaks into fragments; `fragment` takes the fields of `SetTileFragmentSettings`. |
 | `castShadow`, `castShadowMode`, `shadowOrigin`, `shadowEdgeFade`, `shadowZOrder`, `shadowLightDepth`, `dontBlockShadows` | `false`, 0, 0, 0, 0, 1, `true` | The tile's 2D shadow, as set by `SetTileCastShadow` and the functions next to it. |
+| `terrainSet` | -1 | The terrain set of the tile, by index or by name; -1 takes the tile out of its set. |
+| `terrain` | -1 | The terrain of the tile center in a Blob or Edges set, by index or by name. A tile of such a set needs it. A Corners set takes the terrain from the corners and only checks this value, and a tile without a set accepts only -1 here, as `GetTileMeta` reports them. |
+| `terrainBits` | none | The terrains of the sides and corners, keyed by `rightSide`, `rightCorner`, `bottomRightSide`, `bottomRightCorner`, `bottomSide`, `bottomCorner`, `bottomLeftSide`, `bottomLeftCorner`, `leftSide`, `leftCorner`, `topLeftSide`, `topLeftCorner`, `topSide`, `topCorner`, `topRightSide` or `topRightCorner`, a terrain by index or by name, -1 for none. Only the keys the mode and the cell shape of the set use are taken: on square cells the sides are `right`/`bottom`/`left`/`top` and the corners the four diagonal ones; on isometric cells the sides are the four diagonal ones and the corners `right`/`bottom`/`left`/`top`; pointy-top hexagons have the `right` and `left` sides and the `top` and `bottom` corners, flat-top hexagons the `top` and `bottom` sides and the `right` and `left` corners, besides the four diagonal sides and corners. A Corners tile needs at least one corner. |
+| `terrainWeight` | 1 | The variant weight: how often the tile is picked among tiles that fit equally well, 0 or more. |
 
 - Creating a tileset again under a name that exists replaces it, and every tilemap that uses the name switches to it
   the next time it is drawn. `Tileset.SetTile` changes one tile in place the same way. 2D shadows and particle
@@ -18395,9 +20801,8 @@ left out keeps its value; a tile that has none yet starts from the defaults.
   colliders at the next `RebuildTilemapPhysics`.
 - The name is matched like a content path (a backslash counts as a slash) and is used before any tileset asset of the
   same path, so give these tilesets plain names such as `"terrain"`.
-- A tileset made in code lives only in memory: the functions that store tile changes in the tileset asset
-  (`SetTileDestructible`, `SetTileFragmentSettings` and their `ById` forms) change it in memory only. It stays when
-  another level is loaded; in the editor it is destroyed when Play stops.
+- A tileset made in code lives only in memory. It stays when another level is loaded; in the editor it is destroyed
+  when Play stops.
 - A Contour shadow (`castShadowMode = 1`) follows the opaque pixels of each tile, in a script texture as in an image
   file. Only a render target cannot be read back, so there the shadow covers the whole tile.
 - The tilemap can be made in code as well: see [Tilemaps made in code](#tilemaps-made-in-code--tilemap).
@@ -18429,9 +20834,8 @@ for y = 0, H - 1 do
 end
 Tilemap.Create("level1", W, H, 16, { tileset = "terrain", layers = { { name = "Ground", tiles = tiles } } })
 
--- In the script of an entity with a Tilemap component:
+-- In the script of an entity with a Tilemap component (the colliders are built at once):
 SetTilemapAsset("level1")
-RebuildTilemapPhysics()
 
 -- Or, from any script, for an entity without a script of its own (Assign builds the colliders too):
 local world = CreateEmptyEntity("World", 0, 0)
@@ -18480,8 +20884,8 @@ numbers.
   takes a map again. Every such call gives a fresh copy — which is also how a level restarts from the map made in code
   — so call them once, not every frame. (With an `.ice_tm` path, `SetTilemapAsset` keeps the copy already loaded.)
   Instances of one Tilemap component that take the same map share one copy, as they share a loaded `.ice_tm`.
-- `Tilemap.Assign` builds the colliders of the instance; after `SetTilemapAsset` call `RebuildTilemapPhysics`, as for a
-  new `.ice_tm`.
+- `Tilemap.Assign` and `SetTilemapAsset` build the colliders of the instance at once — with a map made in code, also of
+  the other instances of the component that share its copy. A new `.ice_tm` path is built the same way.
 - Creating the map again under a name that exists changes what instances get from then on, and `Tilemap.Destroy`
   removes the map made in code; in both cases the copies that instances already have stay as they are.
 - `Tilemap.GetData` and `GetTilemapData` return the map of an instance with every change made to it — set and dug
@@ -18586,6 +20990,111 @@ local mask = GetNeighborMask4(x, y, -1)
 SetTileAt(x, y, autoTile[mask])
 ```
 
+For tiles picked from the tileset by the engine itself, use the terrains below.
+
+### Terrains (autotiling)
+
+A tileset can hold **terrain sets** — groups of terrains such as grass, dirt and water — with each tile marked by the
+terrain its center, sides and corners show (set them up in the Tileset Editor, see
+[Assets → Tileset](Assets-EN-DOC.md#46-tileset-ice_ts), or in code with `Tileset.Create`). Paint a terrain into cells
+and the engine puts in the tiles of the set that fit and fixes the cells around them, just like the terrain brush of the
+Tilemap Editor — for levels generated in code, for digging and building while the game runs, or to redraw the edges after
+a bulk edit. Coordinates are Lua-Y, as in the other tile functions.
+
+```lua
+-- Paint a cell with the terrain "Grass" of the terrain set "Ground"; the cells around are fixed too
+PaintTerrain(x, y, "Ground", "Grass")
+PaintTerrain(x, y, "Ground", "Grass", 1, 0)        -- layer 1, instance 0
+PaintTerrain(x, y, 0, 2)                           -- terrain set 0 of the primary tileset, terrain 2
+
+-- -1 (or nil) as the terrain empties the cell and fixes the cells around it
+PaintTerrain(x, y, "Ground", -1)
+
+-- A rectangle, any list of cells, and a path whose cells connect only one after another
+PaintTerrainRect(x, y, w, h, "Ground", "Dirt")
+PaintTerrainCells({ { x = 2, y = 3 }, { 4, 3 } }, "Ground", "Water")
+PaintTerrainPath({ { 1, 1 }, { 2, 1 }, { 2, 2 } }, "Roads", "Road")
+
+-- A whole generated area in one call: w × h terrains row by row from y, like BlitFromArray
+-- (a name or an index per cell, -1 to empty the cell, nil to leave it as it is)
+local terrains = {}
+for row = 0, h - 1 do
+    for column = 0, w - 1 do
+        terrains[row * w + column + 1] = (noise[row][column] > 0.5) and "Grass" or "Water"
+    end
+end
+PaintTerrainGrid(0, 0, w, h, terrains, "Ground")
+
+-- Paint bucket: the connected cells of the same terrain as (x, y) take "Sand" → number of cells
+local n = FillTerrain(x, y, "Ground", "Sand")
+
+-- Redraw the edges of the terrain cells in a rectangle, after BlitFromArray, SetTileGrid and the like
+-- → number of cells changed. Without a set, every terrain set found in the rectangle is redrawn.
+local size = GetTilemapSize()
+local changed = UpdateTerrain(0, 0, size.width, size.height)
+local changed = UpdateTerrain(x, y, w, h, "Ground", 0, 0)   -- one set, layer 0, instance 0
+
+-- The terrain of a cell → { tileset, set, terrain, setName, name }; -1 and "" when the cell has none
+local t = GetTerrainAt(x, y)
+if t.name == "Water" then Splash() end
+
+-- The terrain sets of a tileset (0 = primary): { index, name, mode, shape, rotateTiles,
+--   terrains = { { index, name, color = { r, g, b, a } }, ... } }
+for _, set in ipairs(GetTerrainSets()) do
+    print(set.name, set.mode, set.shape, #set.terrains)
+end
+```
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `PaintTerrain(x, y, set, terrain, layer?, instance?)` | `bool` | Paints one cell. `false` when nothing was painted: the cell is outside the map, the set or terrain is wrong, or the set has no tiles of the terrain. |
+| `PaintTerrainRect(x, y, w, h, set, terrain, layer?, instance?)` | `bool` | Paints the cells of a rectangle that lie in the map. |
+| `PaintTerrainCells(cells, set, terrain, layer?, instance?)` | `bool` | Paints a list of cells, each `{ x = …, y = … }` or `{ x, y }`. |
+| `PaintTerrainPath(cells, set, terrain, layer?, instance?)` | `bool` | Paints a list of cells and connects only cells that follow each other in the list and share a side. |
+| `PaintTerrainGrid(x, y, w, h, terrains, set, layer?, instance?)` | `bool` | Paints a `w` × `h` area, a terrain per cell. |
+| `FillTerrain(x, y, set, terrain, layer?, instance?)` | `int` | Paints the cells connected by their sides to `(x, y)` that hold the same terrain — or are all empty, or hold the same tile of no terrain — and returns their number; 0 when the cell already has that terrain. |
+| `UpdateTerrain(x, y, w, h, set?, layer?, instance?)` | `int` | Picks the tiles of the terrain cells in the rectangle again from their terrains, as if they were painted, and returns how many cells changed. |
+| `GetTerrainAt(x, y, layer?, instance?)` | `table` | `tileset`, `set` and `terrain` indices and the `setName` and `name` of the terrain of the tile in the cell. |
+| `GetTerrainSets(tileset?, instance?)` | `table` | The terrain sets of a tileset of the map (tileset index as in `EncodeTile`, 0 by default). |
+
+- **Set and terrain.** `set` is the name of a terrain set, looked up in the tilesets of the map in order — the primary
+  tileset first — or the index of a terrain set of the primary tileset. `terrain` is the name of a terrain of that set or
+  its index from 0; `-1` or `nil` empties the cells. A name that is not found, or a set made for another cell shape than
+  the projection of the map (see *Cell Shape* below), writes a warning to the log, and the call paints nothing. A terrain
+  the set has no tiles for — no tile with it in the center in Blob and Edges sets, none with it in a corner in Corners
+  sets — leaves its cells as they are.
+- **Modes.** A **Blob** set matches the center, the sides and the corners of a tile (47 tiles for one terrain over empty
+  space: the ground of a platformer, walls), an **Edges** set the center and the sides (16 tiles: roads, pipes, fences),
+  a **Corners** set only the corners (16 tiles for each pair of terrains: smooth grass – dirt – water transitions).
+- **Blob and Edges.** A painted cell takes the terrain as its center. A side between two cells of the same terrain
+  connects; between two different terrains it shows the terrain for which the tileset has tiles on both cells — the one
+  earlier in the set first, then the later one, then neither — so transition tiles are used where they exist. In a Blob
+  set a corner connects only when every cell around it has the terrain and the sides between them connect.
+- **Corners.** Painting a cell gives its corners the terrain, and the cells around it take transition tiles. In one
+  `PaintTerrainGrid` where cells of different terrains share a corner, the terrain later in the set covers it.
+- **The cells around** keep their own terrain and get the tiles that fit the new neighbours. Empty cells stay empty in
+  Blob and Edges sets and take transition tiles in Corners sets. A cell that holds a tile of another set or tileset, a tile
+  without terrain, an animated tile or a multi-cell tile is never changed unless it is painted itself, and counts as
+  empty for its neighbours. The cells beyond the edge of the map count as the same terrain, so terrain cut off by the map
+  border shows no edge there.
+- **Path.** Cells that follow each other in the list and share a side connect; the other sides of the path keep the
+  connections the tiles there already had, so two paths drawn side by side stay apart and a path that crosses an old
+  one keeps it. Cells that follow each other in the list without sharing a side are painted but not connected.
+- **Which tile.** When several tiles fit equally well, their **variant weights** decide (set in the Tileset Editor, or
+  `terrainWeight` in `Tileset.Create`): a tile of weight 2 comes up twice as often as one of 1, and a tile of weight 0
+  only when no other fits. The choice depends on the cell, so the same painting always gives the same map, on every
+  machine; a cell whose tile already fits keeps it. When no tile fits exactly, the closest one is used. With
+  **Rotate Tiles** on, rotated copies of the tiles are picked too, and the value written carries the rotation as with
+  `EncodeTile`.
+- **After painting.** A call rewrites only the cells whose tile changes — writing into a multi-cell block erases the whole
+  block first, as `SetTileAt` does — and rebuilds the colliders of those cells at once; 2D shadows follow on the next
+  frame and a navigation grid at its next rebuild. A call works out all its cells together, so a generated level painted
+  with one `PaintTerrainGrid` is far faster than a `PaintTerrain` for every cell.
+- **Cell Shape.** A terrain set is made for one projection of the map: *Square* for orthogonal maps, *Isometric*, and
+  *Hexagonal* with the pointy-top (stagger axis Y) or flat-top (stagger axis X) orientation. The sides and corners are those
+  of the cell: 4 and 4 on square and isometric maps, 6 and 6 on hexagonal ones.
+- `GetTileMeta` also reports the terrain marks of a tile: `terrainSet`, `terrain`, `terrainWeight` and `terrainBits`.
+
 ### Iteration and search
 
 > An error inside an `IterateLayer` / `IterateNonEmpty` callback stops the iteration and is written
@@ -18603,6 +21112,7 @@ IterateLayer(callback, layerIdx, instanceIdx)
 IterateNonEmpty(function(x, y, tileId, rotation)
     print(x, y, tileId, rotation)
 end, layerIdx, instanceIdx)
+-- An error in the callback of either function stops the walk and reaches the calling code
 
 -- Count cells with a specific tile id. layerIdx omitted/-1 → count across all layers.
 local n = CountTiles(1)
@@ -18797,12 +21307,33 @@ RebuildTilemapPhysicsRect(x, y, w, h, 0)                  -- instance 0
 ```
 
 `SetTileGrid`, `BlitFromArray`, `SetTilesBulk` and the other bulk edits change only the grid; the colliders follow after
-a rebuild. `RebuildTilemapPhysics` rebuilds the whole instance, so its cost grows with the size of the map.
-`RebuildTilemapPhysicsRect` rebuilds only what the rectangle touches: the colliders of its cells, every merged collider
-rectangle, chain outline and multi-cell tile that reaches into it, and the single-cell colliders right next to it. Those
-cells are merged again among themselves, so a small edit costs a small rebuild however large the map is — the usual
-call after carving a crater or chipping a few cells. The merged rectangles it produces can differ from the ones a full
-rebuild would choose; the solid area is always the same. An instance that has no physics body yet is built whole.
+a rebuild. An instance keeps its colliders in blocks of 16 × 16 cells. `RebuildTilemapPhysicsRect` rebuilds only the
+blocks the rectangle touches, together with the cells next to it and the multi-cell tiles that reach into it, so a small
+edit costs a small rebuild however large the map is — the usual call after carving a crater or chipping a few cells.
+`RebuildTilemapPhysics` rebuilds the whole instance, so its cost grows with the size of the map. An instance that has no
+physics body yet is built whole. `SetTileAt`, the tile rotation and span calls, `ExplodeTiles` and the collider calls
+below rebuild the cells they change by themselves; each call rebuilds its blocks at once, so to change many cells in one
+go use the bulk edits and one `RebuildTilemapPhysicsRect`.
+
+The collider calls below (`DestroyTileCollider`, `CreateTileCollider`, `SetTileColliderSensor`, the one-way, event and
+material setters, `SetTileColliderProperties`) change the current run only and stay with the tile they were made on:
+a new tile placed in the cell starts again from its tileset data. `RebuildTilemapPhysics` drops all of these changes,
+`RebuildTilemapPhysicsRect` the ones inside its rectangle, and another tilemap asset or a new size of the map drops them
+all as well. The getters report the collider as it is built, changes included.
+
+**Seamless collision.** With **Seamless Collision** on (the default; it is a property of each tilemap instance in the
+Tilemap component and is switched with `SetTilemapSeamlessCollision`), the solid tiles do not collide through one shape
+each: their outline is traced as one-sided chains, so a body that slides, rolls or walks over the joints between tiles —
+and onto another tilemap instance that touches this one and has seamless collision too — never catches on an inner edge.
+Every piece of the outline takes the friction, restitution and contact, hit and pre-solve events of the tile it lies on.
+Inside the outline the tiles stay solid for queries: ray casts and overlap tests find the rock as before, but
+those inner shapes never push a body, so a body that ends up inside the rock is not shoved out sideways.
+Only plain solid tiles join the outline. Sensor tiles, one-way platforms, tiles with the **Chain** collider mode (a hollow
+outline of that tile alone) and animated tiles whose collider changes per frame keep their own shapes, and tiles of
+different collision groups get separate outlines. Touching instances are joined when the colliders are built — at the
+level start, by `RebuildTilemapPhysics` and when an instance appears; an instance that is moved, rotated, scaled or
+flipped while the game runs leaves the join, and `RebuildTilemapPhysics` joins it again. With seamless collision off
+every solid tile has its own shape, and equal square tiles next to each other are merged into rectangles.
 
 ### Tile collider events and properties
 
@@ -18813,7 +21344,9 @@ SetTileColliderOneWay(tileX, tileY, true)
 SetTileColliderOneWay(tileX, tileY, false, 0)  -- instance 0
 
 -- One-way direction: 1 = Up (default), 2 = Down, 3 = Left, 4 = Right
--- Direction is the side from which the tile is solid (cannot pass through)
+-- Direction is the side from which the tile is solid (cannot pass through), as authored, in the axes of
+-- the tilemap: Flip X of the tilemap instance swaps Left and Right, its Flip Y swaps Up and Down,
+-- and the tile's own rotation does not turn the side
 local dir = GetTileColliderOneWayDirection(tileX, tileY)
 local dir = GetTileColliderOneWayDirection(tileX, tileY, 0)  -- instance 0
 SetTileColliderOneWayDirection(tileX, tileY, 1)
@@ -18823,7 +21356,8 @@ SetTileColliderOneWayDirection(tileX, tileY, 2, 0)  -- instance 0
 local contacts = AreTileContactEventsEnabled(tileX, tileY)
 SetTileContactEventsEnabled(tileX, tileY, true)
 
--- Sensor events
+-- Sensor events: a sensor tile reports overlaps while they are on; a solid tile is
+-- reported to other sensors only after they are switched on for it here
 local sensors = AreTileSensorEventsEnabled(tileX, tileY)
 SetTileSensorEventsEnabled(tileX, tileY, true)
 
@@ -18835,7 +21369,8 @@ SetTileHitEventsEnabled(tileX, tileY, true)
 local preSolve = AreTilePreSolveEventsEnabled(tileX, tileY)
 SetTilePreSolveEventsEnabled(tileX, tileY, true)
 
--- Check if tile uses chain collider (edge-merged, read-only)
+-- Whether the tile collides through a chain (read-only): a tile with the Chain collider mode,
+-- or a solid tile of an instance with seamless collision
 local isChain = IsTileChainCollider(tileX, tileY)
 
 -- All functions accept an optional instance index as the last parameter
@@ -18848,9 +21383,9 @@ local isChain = IsTileChainCollider(tileX, tileY)
 local destructible = IsTileDestructible(tileX, tileY)
 local destructible = IsTileDestructible(tileX, tileY, 0)  -- instance 0
 
--- Set/clear the destructible flag on the tile at (tileX, tileY)
--- For regular tileset tiles the change is also persisted to the .tileset asset on disk.
--- For animated (flipbook) tiles the change is applied to the runtime tilemap only.
+-- Set/clear the destructible flag on the tile at (tileX, tileY).
+-- The change lasts for the current run only: the .ice_ts and .ice_tm files are not touched,
+-- and stopping Play or loading another level brings the authored value back.
 local changed = SetTileDestructible(tileX, tileY, true)
 SetTileDestructible(tileX, tileY, false, 0)              -- instance 0
 
@@ -18880,7 +21415,7 @@ local frag = GetTileFragmentSettings(tileX, tileY)
 local frag = GetTileFragmentSettings(tileX, tileY, 0)     -- instance 0
 
 -- Merge new fragment settings into the tile at (tileX, tileY).
--- Regular tileset tiles are persisted to the .tileset asset; animated tiles apply at runtime.
+-- Like SetTileDestructible, the change lasts for the current run only and is never saved to a file.
 local changed = SetTileFragmentSettings(tileX, tileY, { density = 2.0, count = 4, pattern = 2 })
 SetTileFragmentSettings(tileX, tileY, { castShadow = true }, 0)
 SetTileFragmentSettings(tileX, tileY, { shape = "splinters", debrisGenerations = 1 })
@@ -19038,11 +21573,62 @@ local has = HasComponent("Skeleton")
 -- etc.: "Flipbook", "Audio", "FX", "Light" ("PointLight" and "SpotLight" check the same component), "Widget",
 -- "Camera", "Tilemap", "Joint", "PointMarker", "Decal", "AI", "Destructible", "ClassComponent",
 -- "Stencil", "Replication", "Hierarchy", "Interface", "GameplayTag",
+-- the core "Transform", "Tag" and "ID" (every entity has them),
 -- and the type name of a component a plugin adds ("MyPlugin.Spinner")
 
 -- Check by component name on another entity (same names)
 local has = EntityHasComponent(entityId, "Sprite")
 ```
+
+### Finding entities by component
+
+```lua
+-- Every entity with the component, as a table of IDs in ascending order
+local lights = FindEntitiesWithComponent("Light")
+
+-- A list of names: the entities that have all of them
+local movers = FindEntitiesWithComponent({ "Sprite", "Rigidbody" })
+
+-- How many
+local count = CountEntitiesWithComponent("AI")
+
+-- Walk them; return false to stop
+ForEachEntityWithComponent("PointMarker", function(id)
+    if GetEntityTag(id) == "Exit" then
+        Print("Exit marker: " .. id)
+        return false
+    end
+end)
+
+-- The nearest one to a point and its distance (nil, nil when there is none)
+local id, distance = FindNearestEntityWithComponent("AI", x, y)
+local guard = FindNearestEntityWithComponent("AI", x, y, 300, GetEntityId())   -- within 300, skipping itself
+
+-- Every one within a radius, nearest first
+local around = GetEntitiesWithComponentInRadius({ "Sprite", "Destructible" }, x, y, 250)
+```
+
+| Function | Returns |
+| --- | --- |
+| `FindEntitiesWithComponent(names)` | Array of entity ids in ascending order. |
+| `CountEntitiesWithComponent(names)` | Integer. |
+| `ForEachEntityWithComponent(names, callback)` | — . Calls `callback(id)` in ascending order of ids; returning `false` stops the walk. |
+| `FindNearestEntityWithComponent(names, x, y, maxDistance?, ignoreId?)` | `id, distance`, or `nil, nil`. |
+| `GetEntitiesWithComponentInRadius(names, x, y, radius)` | Array of entity ids, nearest first. |
+
+- `names` is one component name or a list of names; with a list an entity must have every component in it. The names
+  are those of `HasComponent` above, including the core `"Transform"`, `"Tag"` and `"ID"` and the type name of a plugin
+  component. A name that is neither is reported once in the log, and no entity has it.
+- Invisible entities count too, and so do [disabled](#disabling-an-entity) ones in `FindEntitiesWithComponent`,
+  `CountEntitiesWithComponent` and `ForEachEntityWithComponent`, as in `FindEntitiesByTag`. The queries by place —
+  `FindNearestEntityWithComponent` and `GetEntitiesWithComponentInRadius` — skip disabled entities, as
+  `GetEntitiesInRadius` does.
+- The ids are sorted, so the order is the same on every run and on every machine — safe for saves, replays and
+  rollback. Distances are measured to the entity's position; equal distances keep the ascending order of ids.
+- `ForEachEntityWithComponent` makes the list before the first call: an entity the callback creates is not visited,
+  and one it destroys or strips of a component is skipped. An error in the callback stops the walk and reaches the
+  caller.
+- The functions work in class and level scripts, modules loaded with `require` and mods, like `FindEntitiesByTag`.
 
 ### Add and remove components
 
@@ -19055,6 +21641,8 @@ AddComponent("BoxCollider")    -- Add box collider (creates ColliderComponent if
 AddComponent("CircleCollider") -- Add circle collider
 AddComponent("SphereCollider") -- Alias for CircleCollider
 AddComponent("CapsuleCollider") -- Add capsule collider
+AddComponent("PolygonCollider") -- Add polygon collider (a 1 x 1 square to start with)
+AddComponent("ChainCollider")   -- Add chain collider (a straight line of 3 points to start with)
 AddComponent("Animator")
 AddComponent("Skeleton")
 AddComponent("Flipbook")
@@ -19082,7 +21670,15 @@ RemoveComponent("MyPlugin.Spinner") -- every instance of that plugin type
 -- Removing a component also releases what it owns in the physics world: sprite/flipbook
 -- collision shapes, collider shapes and their separate part bodies, skeleton bone bodies,
 -- the tilemap body, joints. Removing "Rigidbody" destroys the body together with every
--- shape, part body and joint that was attached to it.
+-- shape, part body and joint that was attached to it. Removing "Collider", "Sprite" or
+-- "Flipbook" computes the mass of the body again from the shapes that are left; a dynamic
+-- body left without shapes with density keeps the mass it had and goes on falling.
+
+-- In Play, adding "Rigidbody" (AddComponent or AddEntityComponent) creates the body at once,
+-- with the shapes of the entity's colliders and of its sprite and flipbook collision
+-- polygons, its separate part bodies, its joints and its tilemap body, and joints of other
+-- entities waiting for it connect. A collider added with "BoxCollider", "CircleCollider",
+-- "CapsuleCollider", "PolygonCollider" or "ChainCollider" gets its shape on the body at once.
 
 -- Core components exist on EVERY entity and cannot be removed: Transform, Tag, ID,
 -- Stencil and Replication. RemoveComponent returns false and logs a warning for them.
@@ -19383,9 +21979,10 @@ local sang = GetEntitySpotLightAngles(entityId)            -- → {inner, outer}
 -- These functions configure component instances; for the project-wide sun and shadow settings
 -- see section 13.3 (`SetDirectionalLight`, `SetShadow*`, `SetAmbientLight`, …).
 
--- FX
+-- FX (the same as PlayFX / StopFX on that entity; optional index, StopEntityFX also keepParticles)
 PlayEntityFX(entityId)
 StopEntityFX(entityId)
+StopEntityFX(entityId, 0, true)   -- let the live particles finish
 
 -- Flipbook
 SetEntityFlipbookPlaying(entityId, true)
@@ -20224,12 +22821,13 @@ clients apply the result. What is automatic, once an entity is marked:
 - **On change (throttled):** every other component and every one of its parameters, for
   **all** instances — sprites, flipbooks, skeleton, animator asset, audio, FX, widgets,
   lights, point markers, decals, tilemaps, destructible, AI, class components, interfaces,
-  gameplay tags, stencil, the entity tag and its enabled/visible flags. Only the fields
+  gameplay tags, stencil, the entity tag, its enabled/visible flags and its
+  [time scale](#per-entity-time-scale). Only the fields
   that actually changed are sent, and they are applied in place: a playing sound, particle
   system or widget on the client is not restarted by an unrelated change.
 - **Physics state (on change):** the Rigidbody and Collider settings, plus what scripts
   change on the live body — body type, `SetBodyEnabled`, gravity scale, damping, fixed
-  rotation, bullet, sleeping, ragdoll, `Crouch`/`UnCrouch` — and on each collider shape —
+  rotation, bullet, sleeping, ragdoll, `Crouch`/`UnCrouch` with the crouch height — and on each collider shape —
   collision filter, friction, restitution, density, event flags, one-way. A door whose
   collider the host disabled is passable on every client.
 - **Added and removed components** — `AddComponent` / `RemoveComponent` of any component
@@ -21167,10 +23765,17 @@ Rollback only works if your gameplay is **deterministic**: the same starting sta
 
 `inputs` is an array indexed `1..PlayerCount`; each entry is `{ bits = <string>, predicted = <bool> }`.
 
+The engine adds its own [scene state snapshot](#scene-state-snapshot-save-states-checkpoints-rollback) to every saved
+frame: entities, physics, animation and the set of entities — entities created after a frame are removed when it is
+loaded, and entities destroyed after it come back. The string of `OnSaveState` only needs the state the engine does not
+see; the variables of entity scripts can also travel in their Entity Data through `OnSaveSceneState` and
+`OnLoadSceneState`, which run on every saved and loaded frame.
+
 **Determinism rules** (follow all of them):
 - Inside `OnAdvanceFrame`, drive the simulation **only** from `inputs` — never read live input (`IsKeyPressed`, `GetMousePosition`, …) or per-frame globals.
 - For randomness use `RNG.*` or the global `Random*()` helpers — both draw from the engine `RandomService`. Its state is saved and restored **automatically** every frame (toggle with the session config), so dice rolls replay identically through a rollback. When a P2P session synchronizes, the engine seeds it with a seed chosen by player 0, so every peer starts from the same random state; to use a seed of your own, set it in the `"synchronized"` event (the same value on every peer). `math.random` and `math.randomseed` are routed to the same service, so they are covered too.
 - Do **not** use wall-clock time (`GetTime()`, `GetDeltaTime()`, `os.time()`), un-ordered iteration (`pairs` over a hash whose order you depend on — loop over `Map.SortedKeys(t)` instead), or any value that differs run-to-run.
+- Timers, tweens and coroutines started with `unscaledTime = true` count the wall clock as well, so nothing inside `OnAdvanceFrame` may depend on them.
 - Box2D physics is deterministic for the **same binary on the same platform** — both peers must run the same build. Cross-platform float determinism is not guaranteed; ship identical executables for ranked play.
 
 ### The frame loop
@@ -21345,6 +23950,12 @@ rebuilds the grid of each volume with that volume's settings. A level without th
 `RebuildGrid`: it covers the level's tilemaps, and its cells are as large as the smallest tile of those tilemaps (their
 scale included), or 64 units when the level has no orthogonal tilemap — with 32 x 32 tiles every tile is one cell. A
 cell counts as blocked when its centre lies inside an obstacle, so keep the cells no larger than the thinnest wall.
+
+Only what stays in place is built into a grid: tilemaps, static bodies, colliders without a Rigidbody and the collision
+shapes of sprites and flipbooks on such entities. Colliders of dynamic and kinematic bodies, and of the entities
+parented under them, move, so paths do not treat them as walls; agents get around moving things with
+[avoidance](#avoidance-rvo--orca). [Disabled](#disabling-an-entity) entities are left out — a door turned off with
+`SetEnabled(false)` is open for the next rebuild.
 
 The options set up that grid, so a game without any `.ice_view` asset has every setting a volume has. An option that is
 left out keeps its value, and the values stay for later rebuilds until `Nav.ClearGrid`. In a level with navigation
@@ -21556,6 +24167,13 @@ local arrived = MoveTowardX(targetX, dt, 120, 4)
 -- Stop movement (zeroes physics velocity; preserves gravity in side-view).
 StopMovement()
 
+-- Move with a velocity this frame, in world units per second (call it every frame while moving).
+MoveWithVelocity(vx, vy, dt)
+
+-- Walk the shared flow field (Nav.BuildFlowField) at MoveSpeed.
+-- Returns: 0 = moving, 1 = at the target, -1 = no field or no way from here.
+local status = FollowFlowField(dt)
+
 -- Set the AI facing direction used by facing-aware perception (see below).
 SetAIFacing(1)    -- face +X (right)
 SetAIFacing(-1)   -- face -X (left)
@@ -21591,8 +24209,8 @@ ApplySeparation(32.0, 1.0)
 ```
 
 > **Physics-aware movement.** All of the movement functions above (`FollowPath`,
-> `NavigateAndFollow`, `MoveTowardPoint`, `MoveTowardX`, `StopMovement`, `ApplySeparation`)
-> respect the AIComponent's **Movement Mode**:
+> `NavigateAndFollow`, `MoveTowardPoint`, `MoveTowardX`, `MoveWithVelocity`, `FollowFlowField`,
+> `StopMovement`, `ApplySeparation`) respect the AIComponent's **Movement Mode**:
 > - **Auto** (default) — if the entity has a dynamic/kinematic Rigidbody with a runtime body,
 >   movement is driven through the physics body (velocity), otherwise the Transform is moved directly.
 > - **Transform** — always move the Transform directly (not for physics bodies).
@@ -21602,6 +24220,107 @@ ApplySeparation(32.0, 1.0)
 > velocity and leaves gravity to control Y — exactly what a platformer character needs. On a
 > **Top-Down** grid it sets full 2D velocity. This makes the built-in `MoveTo` behavior-tree task
 > and the navigation follow-functions usable by physics-driven enemies without fighting Box2D.
+> With **Avoidance** on, they move the agent through [avoidance](#avoidance-rvo--orca).
+
+### Avoidance (RVO / ORCA)
+
+Paths keep agents off the walls but not off each other: a squad sent through one door jams in it, and two guards on
+one corridor walk into each other. **Avoidance** solves this. Every frame each agent takes the velocity closest to the
+one it wants that does not run into another agent within the next **Time Horizon** seconds — the ORCA method, also
+known as RVO2. Agents closing in on each other also keep a little to their right, so two agents walking towards each
+other pass on their right and crowds that meet or cross form lanes instead of jamming. Avoidance also keeps agents off
+the walls of top-view navigation grids and off the obstacles you add.
+
+Turn **Avoidance** on in the [AI Brain](Assets-EN-DOC.md#logic) component, or from the entity's script:
+
+```lua
+SetAvoidanceEnabled(true)
+SetAvoidanceRadius(20)                  -- the agent's size for avoidance, in pixels (0..1000, default 32)
+SetAvoidancePriority(2)                 -- gives way less than agents with 1 (0..100, default 1)
+SetAvoidanceNeighborDistance(200)       -- agents farther away are ignored (0..5000, default 200)
+SetAvoidanceMaxNeighbors(10)            -- how many of the nearest agents count (0..64, default 10)
+SetAvoidanceTimeHorizon(1.0)            -- seconds ahead for agents (0.05..10, default 1)
+SetAvoidanceObstacleTimeHorizon(0.5)    -- seconds ahead for walls and obstacles (0.05..10, default 0.5)
+
+local on = IsAvoidanceEnabled()
+local radius = GetAvoidanceRadius()     -- every setter has a getter of the same name
+local v = GetAvoidanceVelocity()        -- → {x, y}: the velocity of the last avoidance step; nil without an AI Brain
+```
+
+With avoidance on, the movement functions — `FollowPath`, `NavigateAndFollow`, `MoveTowardPoint`, `MoveTowardX`,
+`MoveWithVelocity`, `FollowFlowField` — and the `MoveTo` task of behavior trees no longer move the agent themselves:
+they set the velocity it wants this frame. Once per frame, after the behavior trees, the engine works out the velocities
+of all agents together and moves them — by the body's velocity or by the transform, as the **Movement Mode** says. So:
+
+- Call the movement function **every frame** while the agent should move. An agent that wanted no velocity this frame
+  stands still: the others walk around it, and it does not step aside. To hold a place but make way for the others,
+  call `MoveWithVelocity(0, 0, dt)` every frame.
+- **Priority** shares the turning between two moving agents: with equal priorities each turns half the way, the higher
+  priority turns less, and an agent with priority `0` gives way completely to anyone above `0`.
+- **Avoidance Radius** is the size of the agent's body. It is separate from the agent radius of the navigation grid,
+  which only keeps paths off the walls.
+- A longer **Time Horizon** turns earlier and more smoothly but leaves less room in narrow passages. The
+  **Wall Time Horizon** is usually shorter, so agents can walk close along walls.
+- An agent on a **side-view** grid only changes its speed along X and leaves Y to gravity and jumps. It keeps apart only
+  from agents at its height and ignores walls and obstacles — its path already follows the terrain.
+- An agent moved by the network (replicated from another machine) is not moved by avoidance; the others walk around
+  it.
+- A [disabled](#disabling-an-entity) agent takes no part: it stands and the others do not steer around it. An agent
+  with its own [time scale](#per-entity-time-scale) moves at its pace — at 0.5 at half its speed — and at 0 it stands
+  and the others walk around it.
+- AI Brains with avoidance and the members of a [`Crowd`](#crowd) do not see each other: each crowd avoids only its own
+  members.
+
+**Walls and obstacles.** The walls of every top-view navigation grid are avoided by default — its blocked cells,
+without the padding of the grid's agent radius. Add the obstacles the grid does not know about — a crate pushed into a
+corridor, a closed door, a pillar in an open arena:
+
+```lua
+local pillar = Nav.AddAvoidanceCircle(640, 360, 48)                                -- → obstacle id
+local cart = Nav.AddAvoidanceObstacle({ {100, 100}, {220, 100}, {220, 160}, {100, 160} })
+local fence = Nav.AddAvoidanceObstacle({ {0, 300}, {400, 300} })                  -- two points: a thin wall
+
+Nav.RemoveAvoidanceObstacle(cart)        -- → bool
+Nav.ClearAvoidanceObstacles()
+Nav.SetAvoidanceWalls(false)             -- stop avoiding the walls of the grids (on by default)
+local walls = Nav.GetAvoidanceWalls()
+```
+
+An obstacle is a closed outline — a [point list](#points-and-polygons) of up to 4096 points in either winding, which
+must not cross itself — or two points for a thin wall that is avoided from both sides. A circle with a radius of 0 or
+less, or an outline without an area, returns `0` with a warning. The obstacles and the wall and step settings reset when
+a level starts. After a grid changes (`Nav.RebuildGrid`, `Nav.SetGrid`, or `Nav.SetWalkable` turning a cell into a wall or
+back), its walls are traced again on the next avoidance step; on a very large grid that changes every frame, turn the
+walls off and add obstacles of your own instead.
+
+**Stepping by hand.** The engine steps avoidance once per frame by itself. A game with
+[rollback netcode](#325-rollback--deterministic-rollback-netcode-rollback) moves its world in `Rollback.OnAdvanceFrame`,
+so it steps avoidance there, after its AI:
+
+```lua
+local STEP = 1 / 60
+
+Nav.SetAvoidanceAutoStep(false)          -- the engine no longer steps avoidance (on by default)
+local auto = Nav.IsAvoidanceAutoStep()
+
+Rollback.OnAdvanceFrame(function(inputs, frame)
+    UpdateEnemies(inputs, STEP)          -- the movement functions set the wanted velocities
+    Nav.StepAvoidance(STEP)              -- moves the agents; → the number of agents with avoidance
+end)
+```
+
+The result depends only on the agents, the walls, the obstacles and `dt`: agents are taken in the order of their UUIDs
+and nothing in it is random, so every machine running the same build moves them the same way. The
+[scene state snapshot](#scene-state-snapshot-save-states-checkpoints-rollback) keeps the path and the avoidance velocity
+of every agent, so a rolled-back frame continues exactly. With 64 or more agents the step runs on several worker
+threads.
+
+**Show AI Avoidance** (debug flag `ShowAIAvoidance`) draws the radius and velocity of every agent — cyan while it moves,
+grey while it stands — the velocity it wants (yellow), the walls (orange) and the obstacles (magenta). For crowds of
+agents without AI Brains, see [`Crowd`](#crowd).
+
+> Agents with avoidance do not need `ApplySeparation`: avoidance already keeps them apart, and the extra push only
+> fights it.
 
 ### Distances
 
@@ -21643,6 +24362,8 @@ ClearPatrolPoints()
 ApplySeparation()               -- radius=32, strength=1
 ApplySeparation(50, 1.5)        -- radius, strength
 ```
+
+[Disabled](#disabling-an-entity) AI entities do not push.
 
 ### Example: chasing enemy
 
@@ -21854,11 +24575,11 @@ configuration flags and appearance settings are not part of the serialized map.
 
 ## 34. AI — Artificial Intelligence
 
-> **Type:** Entity-bound (Blackboard, BT) + Global (Perception, EQS).
-> Requires **AIComponent**.
+> **Type:** Entity-bound (Blackboard, BT) + Global (Perception, EQS, `UtilityAI`, `UtilityCurve`).
+> Requires **AIComponent** (except `UtilityAI` and `UtilityCurve`).
 >
 > AI system includes: Blackboard, Behavior Tree,
-> AI Perception, EQS (Environment Query System).
+> AI Perception, EQS (Environment Query System), Utility AI.
 
 ### Blackboard
 
@@ -21954,6 +24675,11 @@ end
 > subject to line-of-sight), e.g. an enemy noticing something right behind it. All of this applies
 > identically to the perception update, `CanSeeEntity`, **and the in-viewport perception debug draw**.
 
+A [disabled](#disabling-an-entity) entity perceives nothing and is not perceived: for others it is as if it left
+their sight — they stop seeing it and forget it after their forget time — the hearing stimuli reported from it with
+`Perception.ReportStimulusFrom` are not heard, and `CanSeeEntity` returns `false` for it and from it. An observer
+with its own [time scale](#per-entity-time-scale) forgets targets in its own time.
+
 ### Global stimuli (`Perception.*`)
 
 ```lua
@@ -22041,6 +24767,129 @@ ResetBehaviorTree()
 
 > Behavior trees are created in the `.ice_ai` visual editor and run automatically.
 > Lua conditions and actions in nodes access the Blackboard via the functions above.
+> The `Utility` node runs the child with the best score — see [Utility AI](#utility-ai).
+
+### Utility AI
+
+A behavior tree follows fixed priorities: the first branch whose conditions hold runs. **Utility AI** weighs instead:
+every option gets a **score** from what the AI knows right now — how hurt it is, how far the enemy is, how much ammo is
+left — and the best option runs. Choices come out soft and believable (an enemy retreats *the more willingly* the more
+hurt it is), and adding an option is easy: it competes with the others without rewiring anything.
+
+The same scoring works in two places: the **Utility** node of behavior trees, set up in the
+[AI Editor](Assets-EN-DOC.md#416-ai--behavior-tree-ice_ai), and the `UtilityAI` object for scripts.
+
+**How an option is scored.** An option has a **weight** (1 by default) and any number of **considerations**. A
+consideration takes an input, maps it to 0..1 between its `min` and `max` (clamped; a `min` above `max` reverses the
+mapping) and turns it with a **response curve** into a value from 0 to 1. The values are multiplied, with a make-up for
+their number so that an option with many considerations is not punished for it, and the product is multiplied by the
+weight. One consideration at 0 rules the option out; an option without considerations scores its weight.
+
+| Curve | Options | Shape |
+| --- | --- | --- |
+| `linear` | — | The input as it is. |
+| `power` | `exponent` (2) | The input raised to `exponent`: above 1 it rises late, below 1 early. |
+| `logistic` | `steepness` (10), `midpoint` (0.5) | An S-curve that goes from 0 to 1 around `midpoint`. |
+| `step` | `midpoint` (0.5) | 0 below `midpoint`, 1 from it up. |
+| `bell` | `midpoint` (0.5), `width` (0.25) | 1 at `midpoint`, falling off on both sides. |
+| `points` | `points` | Straight lines through `{ {x, y}, … }` pairs from 0 to 1. |
+
+Every curve takes `invert = true` to use 1 minus the curve. Curve options out of range are clamped: `exponent`
+0.01..100, `steepness` 0..1000, `midpoint` 0..1, `width` 0.001..10, and the points to 0..1, sorted by `x`.
+
+**Choosing.** The options are scored again every **interval** seconds (0.25; 0 = on every update), and a better one
+takes over. **Inertia** (0.1) is a bonus for the running option when the scores are compared (0.1 = +10%), so the AI
+does not flip between two close options. **Randomness** (0) picks a new option at random among those scoring at least
+`(1 - randomness)` of the best, weighted by score — a little variety without silly choices. The random numbers come
+from the game's seeded generator, so a seeded game chooses the same way every run. An option with a **cooldown** scores
+0 for that many seconds after it finishes or is replaced.
+
+#### The `UtilityAI` object
+
+```lua
+local brain = UtilityAI({
+    interval = 0.25, inertia = 0.1, randomness = 0,
+    entity = GetEntityId(),                       -- optional: show the scores in the AI State Overlay
+    actions = {
+        {
+            name = "Attack",
+            considerations = {
+                { input = function() return GetDistanceToEntity(target) end, min = 400, max = 50, curve = "logistic" },
+                { input = function() return ammo end, min = 0, max = 30, curve = "power", exponent = 0.5 },
+            },
+            enter = function() SetAnimBool("aiming", true) end,
+            update = function(dt) return ShootAt(target) end,   -- return true when the action is finished
+            exit = function() SetAnimBool("aiming", false) end,
+        },
+        {
+            name = "Heal",
+            weight = 1.5,
+            cooldown = 8,
+            considerations = { { input = function() return health end, min = 100, max = 0, curve = "power", exponent = 3 } },
+            update = function(dt) DrinkPotion() return true end,
+        },
+        { name = "Wander", weight = 0.2, update = function(dt) Wander(dt) end },
+    },
+})
+
+function OnUpdate(dt)
+    brain.Update(dt)                              -- → the name of the running action, or nil
+end
+```
+
+- An action is a table with a unique `name`, `weight` (1), `cooldown` (0 seconds), `enabled` (`true`),
+  `considerations` and the callbacks `enter()`, `update(dt)` and `exit()`.
+- The `input` of a consideration is a function that returns a number (`true` counts as 1, `false` as 0; it gets the
+  action's name), or a fixed number or boolean. Then come `min` (0), `max` (1), `curve` (`"linear"`) and the curve
+  options above.
+- `Update(dt)` counts the cooldowns down, scores the options again when the interval is up, switches the action when
+  needed — `exit` of the old one, `enter` of the new one — and calls `update(dt)` of the running action. When `update`
+  returns `true`, the action is finished: its `exit` runs, its cooldown starts and the next `Update` chooses again.
+- When every option scores 0, no action runs and `Update` returns `nil`.
+- A mistake in the config — an unknown curve, a `points` curve without points, two actions with one name, a value of the
+  wrong type — and an input that returns something other than a number or a boolean raise a Lua error that names the
+  action and the consideration.
+
+| Method | Returns | Notes |
+| --- | --- | --- |
+| `UtilityAI(config?)` | object | Config: `interval`, `inertia`, `randomness`, `actions`, `entity`. |
+| `.Update(dt)` | `string` / `nil` | See above. |
+| `.Evaluate()` | `string` / `nil` | Score now and switch when needed, without calling `update`. |
+| `.GetAction()` | `string` / `nil` | The running action. |
+| `.Force(name)` | `bool` | Switch to this action now, even when it is disabled or cooling down; the next scoring may switch away again. |
+| `.Stop()` | — | End the running action (its `exit` runs, its cooldown starts); the next `Update` chooses again. |
+| `.GetScore(name)` | `number` / `nil` | The last score of the action. |
+| `.GetScores()` | table | `{ { name, score, active, cooldown }, … }` in the order of the actions; `cooldown` is the seconds left. |
+| `.SetEnabled(name, enabled)` / `.IsEnabled(name)` | `bool` | A disabled action scores 0. |
+| `.SetWeight(name, weight)` | `bool` | |
+| `.GetCooldown(name)` | `number` / `nil` | The seconds left. |
+| `.ResetCooldowns()` | — | |
+| `.SetInterval(seconds)` / `.GetInterval()`, `.SetInertia(value)` / `.GetInertia()`, `.SetRandomness(value)` / `.GetRandomness()` | | Randomness is clamped to 0..1. |
+| `.AddAction(action)` | `bool` | `false` when an action with that name exists. |
+| `.RemoveAction(name)` | `bool` | Removing the running action calls its `exit`. |
+| `.SaveState()` / `.LoadState(state)` | `string` / `bool` | The running action, the timer, the cooldowns, scores, weights and enabled flags of the actions and the settings as a string, and back. Actions are matched by name, and an action the state does not name gets no cooldown. `LoadState` calls neither `exit` nor `enter`; for a string that is not a brain state it changes nothing and returns `false` with a warning. |
+
+> `Force` and `Stop` called from the brain's own callbacks take effect right after the callback returns; `Update`,
+> `Evaluate`, `AddAction`, `RemoveAction`, `SaveState` and `LoadState` cannot be called from them. Pass `entity` to see
+> the scores above that entity in the **AI State Overlay**: the running action is green, and `(cd)` marks an action
+> cooling down.
+
+> **Rollback.** A brain updated in `Rollback.OnAdvanceFrame` chooses the same way on every machine running the same
+> build: its random numbers come from the seeded generator, which rollback saves and restores itself. Return
+> `brain.SaveState()` from `Rollback.OnSaveState` with the rest of your state and pass it back to `brain.LoadState` in
+> `Rollback.OnLoadState`. The same string keeps a brain in a saved game.
+
+#### `UtilityCurve`
+
+`UtilityCurve(curve, value, options?)` evaluates one response curve without a brain — for scoring of your own, an EQS
+test or a blend weight. `options` takes `min`, `max` and the curve options; the result is from 0 to 1.
+
+```lua
+local fear = UtilityCurve("logistic", health, { min = 100, max = 0, steepness = 12, midpoint = 0.6 })
+local urgency = UtilityCurve("points", ammo, { min = 0, max = 30, points = { {0, 1}, {0.2, 0.8}, {1, 0} } })
+```
+
+`UtilityCurve` works in [workers](#worker--background-lua-machines) too.
 
 ---
 
@@ -22141,6 +24990,12 @@ SetJointAnchorB(-10, 0)
 local a = GetJointAnchorA()  -- → {x, y}
 local b = GetJointAnchorB()  -- → {x, y}
 ```
+
+> An anchor is in pixels from the origin of its body and turns with that body. Anchor A follows the scale and Flip X
+> of this entity, anchor B those of the target entity, or of this entity when the target is one of its Separate Body
+> parts (then it is measured from the part body: the center of a box, circle or capsule, the position of a polygon).
+> A Motor joint has no anchors: it holds the bodies' origins at its Linear Offset. The **Joints** debug overlay draws the
+> anchors exactly there.
 
 ### Other
 
@@ -22347,7 +25202,15 @@ end
 >   joint anchors, axes, angular limits, reference angles and authored motor speeds — a catapult flips
 >   left/right perfectly. Note: motor speeds set at runtime via `SetJointMotorSpeed` stay in world
 >   convention (positive = clockwise); multiply by the facing sign yourself if you want "forward" semantics.
-> * Teleports (`SetPosition`, `SetEntityPosition`, network snaps) move all parts together with the body.
+> * Every move or turn of the entity — `SetPosition`, `SetRotation`, `TeleportTo`, `SetEntityPosition`, the other
+>   [transform setters](#transform-and-physics-bodies), edits in the editor during Play, cinemas, replays and network
+>   snaps — carries all parts with the body: each part keeps its offset and turn relative to the body.
+> * Changing the entity's scale (`SetScale` and the other scale setters, animations) stretches the offset of every
+>   part with the scale, resizes its shape, recreates the joints on the entity and computes the masses again.
+> * A negative scale (`SetScale(-1, 1)`) mirrors the parts the way it mirrors the art: their offsets and shapes flip (a
+>   box part around its anchor corner), while their turn and the axes, angle limits, reference angles and motor speeds
+>   of the joints stay as authored. To mirror a machine physically — a catapult that swings the other way — flip the
+>   entity instead.
 
 Car in a single class — components:
 
@@ -22463,15 +25326,16 @@ SetPointMarkerPosition(10, 5, 1)  -- Second marker
 > **Type:** Global functions.
 >
 > Utilities for data handling: arrays (Array), maps (Map), sets (Set),
-> enums (Enum), structs (Struct), data tables (DataTable).
+> enums (Enum), structs (Struct), data tables (DataTable), queues by priority (PriorityQueue),
+> double-ended queues (Deque), undo history (UndoStack) and read-only views of tables (ReadOnly).
 
 ### Data — native binary serialization
 
-`Data` serializes a tree of Lua values without an intermediate JSON tree. It is available in class, level and
-widget scripts on every platform. Nil, booleans, signed 64-bit integers, finite double-precision numbers, binary
-strings and tables keep their types. Keys must be integers or strings: integers are written first in ascending
-order, then strings in unsigned byte order, independently of locale and `pairs`. The same immutable value gives
-the same **uncompressed** bytes across supported platforms and engine versions.
+`Data` serializes a tree of Lua values without an intermediate JSON tree. It is available in class, level and widget
+scripts on every platform and in [workers](#worker--background-lua-machines) without `Save` and `Load`. Nil, booleans,
+signed 64-bit integers, finite double-precision numbers, binary strings and tables keep their types. Keys must be
+integers or strings: integers are written first in ascending order, then strings in unsigned byte order, independently
+of locale and `pairs`. The same immutable value gives the same **uncompressed** bytes on every supported platform.
 
 | Function | Returns | Description |
 | --- | --- | --- |
@@ -22483,13 +25347,14 @@ the same **uncompressed** bytes across supported platforms and engine versions.
 | `job:Cancel()` | — | Release unfinished work. Subsequent `Step` returns `true, nil, error`; completed jobs keep their result. |
 | `Data.Save(path, value, options?)` | `true, nil` or `nil, error` | Encode and write a binary file synchronously under `Saves/`. |
 | `Data.Load(path, options?)` | `value, nil` or `nil, error` | Read a binary file under `Saves/` and decode synchronously. |
-| `Data.FormatVersion` | `1` | Version of the binary format written by this API. |
+| `Data.FormatVersion` | `2` | Version of the binary format this API writes and reads. |
 
 Check the error result, not the truth value of the value: a successfully decoded root may itself be nil or false.
 No partial table is returned on failure. Encoder errors include a path from `$`; binary key names are escaped,
-and names longer than 80 bytes are abbreviated with their full byte length shown. Cycles, a table appearing
-twice, real metatables (including protected ones), functions/userdata/threads, noninteger numeric keys, NaN and
-infinity are errors. Access is raw, without invoking metamethods.
+and names longer than 80 bytes are abbreviated with their full byte length shown. Cycles (the error names where the
+table was first seen), a table appearing twice (the error names the other place), real metatables (including protected
+ones), functions/userdata/threads, noninteger numeric keys, NaN and infinity are errors. Access is raw, without
+invoking metamethods.
 
 Optional fields of the options table:
 
@@ -22503,10 +25368,12 @@ Optional fields of the options table:
 
 Limits apply to synchronous calls and jobs. Packed input/output is also limited to
 `maxSize + floor(maxSize / 128) + 1024` bytes. Invalid options return an error. Decode rejects truncation, unknown
-tags/versions/flags, bad string references, duplicate or unsorted keys, nil table values, nonfinite numbers,
-oversized counts, noncanonical varuints and trailing bytes. Compressed input must contain exactly one complete
-zstd frame: concatenated frames and trailing bytes are rejected. Compression bytes can change when zstd changes;
-the decoded version-1 format remains compatible.
+tags, versions and flags, bad string references, duplicate or unsorted keys, an integer key that belongs to the array
+part, nil table values, nonfinite numbers, integers and numbers not written in their shortest form, oversized counts,
+noncanonical varuints and trailing bytes. A block of format version 1, written by engines before 1.0.4, is refused with
+an error that says so: encode the data again. Compressed input must contain exactly one complete zstd frame:
+concatenated frames and trailing bytes are rejected. Compression bytes can change when zstd changes; the decoded
+format stays the same.
 
 ```lua
 local ok, err = Data.Save("slot1.ibd", save, { compress = true })
@@ -22535,34 +25402,44 @@ end
 Keep the entire source tree unchanged until encoding finishes or is cancelled, including between `Step` calls.
 Jobs retain their input and belong to their original Lua VM. Abandoned jobs release resources when collected;
 use `Cancel` for immediate release. Reentrant `Step` calls return an error; cancellation from a Lua finalizer
-takes effect after the current operation finishes. Key enumeration/sorting is incremental; long strings are
-hashed, compared and copied in chunks, and zstd streams chunks of up to 64 KiB. The budget is checked between
-operations: allocation, Lua string creation/hash-table insertion, one zstd call and final transfer of the complete
-result to Lua are indivisible and can exceed it. This is a cooperative budget, not a hard deadline.
+takes effect after the current operation finishes. A job works in small operations, so `Step` returns close to its
+budget: tables are counted, their keys collected and sorted (the key order is computed once for every new set of
+keys, and tables with the same keys reuse it; a large table is sorted in parts), values are written or read, long
+strings are hashed, compared and copied in 256 KiB parts, the result is assembled from 1 MiB blocks, and zstd works on
+64 KiB at a time. Indivisible are one table created by decoding (its size is known from the block, so it is created at
+its full size at once), one zstd call (much slower at high levels) and one comparison of two very long keys. This is a
+cooperative budget, not a hard deadline. The encoded string is not copied into Lua: it refers to the job's buffer, and
+[`Worker.Send`](#worker--background-lua-machines) passes it to a worker without copying; a long string in a decoded value
+works the same way.
 `Save`, `Load`, `ReadFile` and `WriteFile` remain synchronous. File writes use the same path restrictions,
 atomic replacement and writable-storage synchronization as `WriteFile`. For background file I/O and optional
 compression, pass encoded bytes to `WriteFileAsync`, or read them with `ReadFileAsync` before decoding.
 
-#### Data binary format, version 1
+#### Data binary format, version 2
 
-The format is fixed independently of the engine release. A raw stream starts with the eight bytes
-`49 42 44 41 54 41 01 00` (`IBDATA`, version `01`, reserved flags `00`), then exactly one value:
+A raw stream starts with the eight bytes `49 42 44 41 54 41 02 00` (`IBDATA`, format version `02`, reserved flags
+`00`), then exactly one value:
 
 | Tag byte | Following bytes |
 | --- | --- |
 | `00` | None: nil. |
 | `01`, `02` | None: false, true respectively. |
-| `03` | Signed two's-complement integer, exactly 8 bytes, least significant byte first. |
-| `04` | Finite IEEE-754 binary64, exactly 8 bytes, least significant byte first; preserves floating subtype and signed zero. |
-| `05` | Varuint byte length, then that many binary string bytes. Assigns the next string ID, starting at zero. |
-| `06` | Varuint ID of an already defined string. |
-| `07` | Varuint pair count, then that many key/value pairs recursively encoded with these tags. |
+| `03` | An integer outside −32…95 as a zigzag varuint: `(n << 1) xor (n >> 63)` with an arithmetic shift. |
+| `04` | A finite number that IEEE-754 binary32 cannot hold exactly: binary64, 8 bytes, least significant byte first. |
+| `05` | A finite number that binary32 holds exactly, signed zero included: binary32, 4 bytes, least significant byte first. |
+| `06` | Varuint byte length, then that many binary string bytes. Assigns the next string ID, starting at zero. |
+| `07` | Varuint ID of an already defined string. |
+| `08` | A table: varuint array count *n*, varuint pair count *m*, then *n* values for the keys 1…*n*, then *m* key/value pairs. |
+| `80`–`FF` | An integer from −32 to 95 in the tag itself: the tag minus `A0` (hexadecimal). |
 
-A varuint uses unsigned base-128 groups, least significant group first. The high bit means continuation; it is
-clear in the last byte. The representation is shortest and fits in 64 bits. Keys use tag `03`, `05` or `06`:
-integers strictly increase, then strings strictly increase in unsigned byte order (a prefix precedes a longer
-string). Table values cannot be nil. The encoder reuses a string ID for every repeated byte sequence across
-keys and values in canonical depth-first traversal order. Tables form a tree and have no reference IDs.
+Tags `09`–`7F` are reserved. A varuint uses unsigned base-128 groups, least significant group first. The high bit means
+continuation; it is clear in the last byte. The representation is shortest and fits in 64 bits. Integers and numbers
+use their shortest form: an integer from −32 to 95 is always its tag, and a number that binary32 holds exactly is always
+tag `05`; numbers keep their floating subtype, integers stay integers. The array count *n* is the length of the run of
+non-nil values from key 1, so key *n* + 1 is absent. The pairs hold every other key: integer keys strictly increase and
+none of them is in 1…*n* + 1, then string keys (tags `06`/`07`) strictly increase in unsigned byte order (a prefix
+precedes a longer string). Table values cannot be nil. The encoder reuses a string ID for every repeated byte sequence
+across keys and values in canonical depth-first traversal order. Tables form a tree and have no reference IDs.
 A compressed stream is one standard zstd frame containing the complete raw stream above.
 
 ### NumericArray — typed numeric buffers
@@ -22618,6 +25495,191 @@ local highest = heights:Get(order:Get(1))
 local copy = NumericArray.new(heights:Type(), heights:Length())
 copy:FromString(heights:ToString())
 ```
+
+### PriorityQueue — queue by priority
+
+`PriorityQueue` keeps values ordered by a number: `Pop` always takes the value with the smallest priority, or with the
+largest one in a queue made by `PriorityQueue.new("max")`. Values with the same priority come out in the order they
+were pushed, so the result is the same on every run. `Push` and `Pop` take O(log n) — the queue for pathfinding (A*,
+Dijkstra), event schedules, AI decisions and turn orders. It is available in class, level, widget and worker scripts
+and in mods.
+
+```lua
+local open = PriorityQueue.new()                 -- smallest priority first
+local best = { [start] = 0 }
+open:Push(start, 0)
+while not open:IsEmpty() do
+    local node, cost = open:Pop()
+    for _, nextNode in ipairs(Neighbors(node)) do          -- Neighbors and StepCost are your functions
+        local newCost = cost + StepCost(node, nextNode)
+        if newCost < (best[nextNode] or math.huge) then
+            best[nextNode] = newCost
+            if not open:Update(nextNode, newCost) then open:Push(nextNode, newCost) end
+        end
+    end
+end
+
+local turns = PriorityQueue.new("max")           -- largest priority first
+turns:Push("hero", 12)
+turns:Push("goblin", 7)
+local who, speed = turns:Peek()                  -- "hero", 12
+```
+
+| Function or method | Returns | Description |
+| --- | --- | --- |
+| `PriorityQueue.new(order?)` | queue | `order` is `"min"` (default) or `"max"`. |
+| `queue:Push(value, priority)` | — | Adds a value. `priority` is any number except NaN; integers keep their full range. |
+| `queue:Pop()` | `value, priority` | Removes and returns the first value; `nil, nil` when the queue is empty. |
+| `queue:Peek()` | `value, priority` | The first value, without removing it. |
+| `queue:Count()` / `queue:IsEmpty()` | integer / bool | |
+| `queue:Clear()` | — | Removes every value and frees the memory. |
+| `queue:Contains(value)` | bool | |
+| `queue:GetPriority(value)` | number or `nil` | |
+| `queue:Remove(value)` | bool | Removes the value; `false` when it is not in the queue. |
+| `queue:Update(value, priority)` | bool | Gives the value a new priority, as if it were pushed again now; `false` when it is not in the queue. |
+| `queue:ToArray()` | table | The values in the order `Pop` would return them; the queue does not change. |
+| `queue:Entries()` | table | `{ value = …, priority = … }` in the order `Pop` would return them — for keeping the queue in a save. |
+
+- A value can be anything except `nil`. `Contains`, `GetPriority`, `Remove` and `Update` find a value the way `rawequal`
+  compares — the same table, or an equal number, string or boolean. They walk the whole queue (O(n)), and when a value
+  is in the queue several times they act on the copy that would be popped first.
+- A queue holds at most 16 777 216 values and belongs to its Lua machine. To keep it in a save or send it to a worker,
+  store `queue:Entries()` and push the entries into a new queue in that order: equal priorities keep their order.
+
+### Deque — double-ended queue
+
+`Deque` adds and removes values at both ends in O(1): a queue (`PushBack` and `PopFront`) for breadth-first search and
+command buffers, a stack (`PushBack` and `PopBack`), or, with a limit, the history of the last N values. It is
+available in class, level, widget and worker scripts and in mods.
+
+```lua
+local frontier = Deque.new()
+frontier:PushBack(start)
+while not frontier:IsEmpty() do
+    local cell = frontier:PopFront()
+    -- push the neighbours of cell with frontier:PushBack(...)
+end
+
+local trail = Deque.new(20)                     -- keeps the last 20 positions
+function OnUpdate(dt)
+    trail:PushBack(GetPosition())               -- the 21st push drops the oldest one
+    local newest = trail:Get(-1)
+    local oldest = trail:Get(1)
+end
+```
+
+| Function or method | Returns | Description |
+| --- | --- | --- |
+| `Deque.new(maxCount?)` | deque | `maxCount` is the limit of values; 0 or `nil` means no limit. |
+| `deque:PushBack(value)` / `deque:PushFront(value)` | dropped value or `nil` | Adds a value at the back / at the front. At the limit the value at the other end drops out and is returned. |
+| `deque:PopFront()` / `deque:PopBack()` | value or `nil` | Removes and returns the front / back value. |
+| `deque:PeekFront()` / `deque:PeekBack()` | value or `nil` | The front / back value, without removing it. |
+| `deque:Get(index)` | value or `nil` | `1` is the front and `Count()` the back; negative indexes count from the back, `-1` is the back. `nil` outside. |
+| `deque:Set(index, value)` | — | Replaces a value; the index must be inside. |
+| `deque:Count()` / `deque:IsEmpty()` | integer / bool | |
+| `deque:Clear()` | — | Removes every value and frees the memory. |
+| `deque:ToArray()` | table | The values from the front to the back. |
+| `deque:GetMaxCount()` / `deque:SetMaxCount(maxCount)` | integer / — | Lowering the limit below the count drops values from the front. |
+
+- A value can be anything except `nil`, and indexes are whole numbers. A deque holds at most 16 777 216 values.
+- A deque belongs to its Lua machine: send `deque:ToArray()` to a worker and push the values into a new deque there.
+
+### UndoStack — undo and redo
+
+`UndoStack` keeps the history of changes for undo and redo — a level editor inside the game, a drawing tool, taking
+back moves in a puzzle. Each change is a pair of functions: one that makes it and one that takes it back. It is
+available in class, level and widget scripts and in mods.
+
+```lua
+local history = UndoStack.new(100)              -- keeps at most 100 steps; 0 or nil keeps them all
+
+-- MoveBox, SetVolume and ShowUnsavedMark are your functions
+function PushBox(box, dx, dy)
+    history:Do(function() MoveBox(box, dx, dy) end,
+               function() MoveBox(box, -dx, -dy) end,
+               "Push box")
+end
+
+function OnUpdate(dt)
+    if IsKeyJustPressed("z") then history:Undo() end
+    if IsKeyJustPressed("y") then history:Redo() end
+end
+
+-- Several changes as one step
+history:BeginGroup("Paste")
+for _, tile in ipairs(clipboard) do
+    history:Do(function() SetTileGrid(tile.x, tile.y, tile.id) end,
+               function() SetTileGrid(tile.x, tile.y, tile.old) end)
+end
+history:EndGroup()
+
+-- A slider drag becomes one step: the same merge key while the drag lasts
+local dragKey = {}
+function OnVolumeSlider(old, new)
+    history:Add(function() SetVolume(new) end, function() SetVolume(old) end, "Volume", dragKey)
+end
+function OnVolumeSliderReleased() dragKey = {} end
+
+-- The "unsaved changes" mark
+history:OnChanged(function(stack) ShowUnsavedMark(not stack:IsClean()) end)
+history:MarkClean()                             -- right after saving
+```
+
+| Method | Returns | Description |
+| --- | --- | --- |
+| `UndoStack.new(limit?)` | stack | `limit` is the number of steps kept; 0 or `nil` means no limit. A new stack is clean. |
+| `stack:Do(doFn, undoFn, name?, merge?)` | — | Calls `doFn()` and records the change. When `doFn` raises an error, nothing is recorded. |
+| `stack:Add(doFn, undoFn, name?, merge?)` | — | Records a change that is already made, without calling `doFn`. |
+| `stack:Undo()` / `stack:Redo()` | bool | Takes back the last step / makes the next one again; `false` when there is nothing to undo / redo. |
+| `stack:CanUndo()` / `stack:CanRedo()` | bool | Also `false` while a group is open or while a do or undo function of the stack runs. |
+| `stack:GetUndoName()` / `stack:GetRedoName()` | string or `nil` | The name of the step `Undo` / `Redo` would take. |
+| `stack:GetUndoCount()` / `stack:GetRedoCount()` | integer | |
+| `stack:BeginGroup(name?)` / `stack:EndGroup()` | — | Every change between them becomes one step, named after the group or else after its first change. Groups can be nested; only the outer one makes a step. |
+| `stack:MarkClean()` / `stack:IsClean()` | — / bool | Marks the current state as saved; `IsClean` is true whenever the history is back at that state. |
+| `stack:GetLimit()` / `stack:SetLimit(limit)` | integer / — | Lowering the limit drops the oldest steps. |
+| `stack:Clear()` | — | Forgets every step; an open group stays open. |
+| `stack:OnChanged(fn)` | — | `fn(stack)` runs after every change of the history: a new step, `Undo`, `Redo`, `Clear`, `MarkClean`, a group opening or closing, steps dropped by `SetLimit`. `nil` removes it. |
+
+- A new change after `Undo` removes the steps that could be redone. `Undo` runs the undo functions of a step from the
+  last to the first, `Redo` runs the do functions from the first to the last.
+- Merging: a change with a `merge` key joins the previous step when that step was recorded with the same key (compared
+  like `rawequal`) and nothing happened since — no `Undo`, `Redo`, `MarkClean`, group or change with another key. The
+  merged step keeps the undo function of its first change and the do function of its last one, so merged changes must
+  set a value (set the volume to 0.7), not change it by an amount. Use a new key — a new table, for example — for each
+  drag.
+- `Undo`, `Redo` and `MarkClean` while a group is open raise an error, and so does any change of the stack from inside
+  its own do and undo functions. `OnChanged` sees the history as it is after the change and may change the stack
+  itself: such a change calls `OnChanged` again. An error in a do or undo function stops `Undo` or `Redo` and reaches
+  the caller: the step stays where it was, and what the functions of that step did before the error is not taken back.
+  An error in `OnChanged` reaches the caller after the change is done.
+- The functions run at once and must not yield.
+
+### ReadOnly — read-only views of tables
+
+`ReadOnly(t)` returns a view of a table that reads like the table itself but cannot be changed: fields, `#`, `ipairs`,
+`pairs` and the `table` functions that only read work, and writing raises an error. Tables inside come out as views
+too, so code that is handed the view — a mod started by the game, for example — cannot change the game's data at any
+depth. It is available in class, level and widget scripts and in mods.
+
+```lua
+local rules = { maxHealth = 100, items = { "sword", "shield" } }
+local view = ReadOnly(rules)
+
+Print(view.maxHealth, #view.items, view.items[1])     -- 100  2  sword
+for key, value in pairs(view) do Print(key, value) end
+view.maxHealth = 999        -- error: this table is read-only
+view.items[3] = "bow"       -- an error too
+```
+
+- The view reads the table whenever it is used, so it always shows the current data.
+- The same table always gives the same view, and a view of a view is that view. A view is a table of its own: compare
+  views with views, not with the original. `next`, `rawget` and `rawlen` see an empty table — use `pairs`, indexing and
+  `#`. `rawset` writes into the view itself, not into the data, but the view is shared by everyone who reads that table
+  through `ReadOnly`, and the written field hides the field of the data from them, so never use `rawset` on views.
+- Functions and engine objects (`PriorityQueue`, `Deque`, `NumericArray`, …) inside the table come out as they are, so
+  their methods can still change them.
+- `getmetatable(view)` returns the string `"ReadOnly"`, and `setmetatable` cannot replace it. `Data.Encode` and
+  `Json.Encode` see the view, not the data: encode the original table.
 
 ### Enum
 
@@ -22702,6 +25764,10 @@ local unique = Array.Unique(arr)          -- Unique
 local flat = Array.Flatten({{1,2},{3,4}}) -- → {1,2,3,4}
 ```
 
+The functions that take a function — `Filter`, `Map`, `ForEach`, `Reduce`, `Any`, `All`, `GroupBy`, and `Count`, `First`
+and `Last` with a predicate — stop at the first error in it and pass the error on to your code with the function name in
+front (`Array.Map: ...`). The functions of `Map` and `Set` and `DataTable.Where` below work the same way.
+
 `Array.Sort(arr[, comp])`, `Array.SortBy(arr, key)`, `Array.SortNumbers(arr)` and
 `Array.SortStrings(arr)` sort the array in place and return nothing. All four are stable:
 elements with equal keys keep their original relative order. Pass a dense array without holes;
@@ -22737,6 +25803,32 @@ the bounded sorting algorithm remains safe even for an invalid comparator, but c
 every violation of transitivity. Do not yield or mutate the array, comparison data or keys
 inside callbacks. The final order is written only after sorting succeeds; callback side
 effects are not undone if an error occurs.
+
+#### Sorted arrays — BinarySearch and InsertSorted
+
+```lua
+local scores = { 10, 25, 25, 40 }
+local index, found = Array.BinarySearch(scores, 25)      -- 2, true  (the first 25)
+local index, found = Array.BinarySearch(scores, 30)      -- 4, false (30 would go before 40)
+Array.InsertSorted(scores, 30)                           -- returns 4: { 10, 25, 25, 30, 40 }
+
+-- Records kept sorted by a field
+local board = {}
+Array.InsertSorted(board, { name = "Ann", time = 61.2 }, "time")
+Array.InsertSorted(board, { name = "Bob", time = 58.9 }, "time")   -- goes first
+local place = Array.BinarySearch(board, 60, "time")                -- 2: a time of 60 would be second
+```
+
+- `Array.BinarySearch(arr, value, key?)` returns `index, found`: `index` is the first position whose key is not less
+  than `value`, from 1 to `#arr + 1`, and `found` is true when the key there equals `value`. With `key`, `value` is the
+  key to look for.
+- `Array.InsertSorted(arr, value, key?)` inserts `value` after the elements with an equal key, so equal keys keep the
+  order they were added in, and returns its index.
+- The array must already be sorted ascending by the same key — by `Array.Sort`, `Array.SortBy` or `InsertSorted` itself.
+  `key` is a field name or a function, as in `Array.SortBy`: the function gets an element and its index (`nil` for the
+  value being inserted). The keys follow the rules of `Array.Sort`: all numbers (integers keep their full range) or all
+  strings (byte order), and no NaN. A hole met by the search raises an error.
+- Both make O(log n) comparisons; `InsertSorted` then shifts the elements after the insertion point natively.
 
 ### Map
 
@@ -23045,7 +26137,8 @@ local back = String.Utf8FromCodepoints(points)   -- → "ok"
 > **Type:** Global functions
 >
 > Lua objects for controlling logic flow (Gate, MultiGate, etc.).
-> **These are standard Lua objects**, not visual nodes.
+> **These are standard Lua objects**, not visual nodes. An error in the function that `Execute` runs reaches the
+> calling code.
 
 #### Gate
 
@@ -23233,6 +26326,17 @@ SetTilemapMaterial("Content/Materials/Lava.ice_mat", 1)
 > **Note:** When assigning a material with `SetSpriteMaterial` / `SetFlipbookMaterial` / `SetTilemapMaterial`,
 > shading mode, blend mode, and alpha clip are automatically applied from the material file.
 > Subsequent calls to `SetSpriteShadingMode`, etc. override these values.
+
+### FX shading (Entity-bound)
+
+```lua
+SetFXShadingMode("Lit")                  -- "Lit" | "Unlit", every emitter of FX instance 0
+SetFXShadingMode("Unlit", 1)             -- FX instance 1
+local mode = GetFXShadingMode()
+```
+
+The blend mode of particles and their custom material come from the FX asset; at runtime the blend mode changes with
+`SetFXEmitterMode("BlendMode", ...)` — see [FX → Modules, flags & modes](#modules-flags--modes--runtime-structural-control).
 
 ### Dynamic materials (`Material.*`) — global
 
@@ -23474,7 +26578,8 @@ local result = Fracture(impactX, impactY, 350, 12, 1, {
 If `impactX/impactY` are not provided, the entity position is used. Every other argument is
 optional: whatever you omit comes from the entity's DestructibleComponent, or from the defaults in
 the table below when the entity has no component. Sprites, flipbooks (current frame) and
-skeletons (including mesh attachments and ragdolls) are all cut. Pieces keep the texture region,
+skeletons (including mesh attachments and ragdolls) are all cut; sliced and tiled sprites and
+flipbooks are cut exactly as they are drawn, with their corners and every tile. Pieces keep the texture region,
 color, material, Y-sort and stencil of their source, and fully transparent areas of the texture
 never become pieces. `Fracture` does nothing when the component is disabled
 (`SetDestructible(false)`) or when the entity is already broken (`IsFractured()`).
@@ -24170,15 +27275,58 @@ Each mod runs in its **own environment**. This means:
   the rules and an example.
 - A mod cannot load native libraries or bytecode unless the project enables **Allow Lua Native
   Modules and Bytecode** ([Standard libraries](#standard-libraries)).
-- File paths stay inside the game folders: `loadfile`, `dofile`, `require` and the functions that
-  read a file by path (`LoadInputBindings`, `Network.LoadBanList`, `Network.LoadWhitelist`) read
-  only from the project, the game's data folder and the folders of the discovered mods. The
-  functions that take a file path to write (`SaveInputBindings`, `Voice.StartRecording`,
-  `Webcam.SaveFrameToPNG`, `Network.SaveBanList`, `Network.SaveWhitelist`, `SaveChromeTrace`,
-  `NetworkProfiler.SaveReport`) write only inside the project and the game's data folders — a mod
-  folder elsewhere stays read-only — and never overwrite the project's `Config/Engine.json` or the
-  asset redirects in `Saved/Redirectors`. A folder registered with `Mods.AddSearchPath` opens
-  nothing by itself.
+- File paths stay inside the game folders: `loadfile`, `dofile`, `require`, [`Content`](#content--reading-the-games-own-files)
+  and the functions that read a file by path (`LoadInputBindings`, `Network.LoadBanList`,
+  `Network.LoadWhitelist`) read only from the project, the game's data folder and the folders of
+  the discovered mods. The functions that take a file path to write (`SaveInputBindings`,
+  `Voice.StartRecording`, `Webcam.SaveFrameToPNG`, `Network.SaveBanList`, `Network.SaveWhitelist`,
+  `SaveChromeTrace`, `NetworkProfiler.SaveReport`) write only inside the project and the game's data
+  folders — a mod folder elsewhere stays read-only — and never overwrite the project's
+  `Config/Engine.json` or the asset redirects in `Saved/Redirectors`. No script reads or writes the
+  project's content key `Config/ContentKey.json`, and addresses such as `content://…` are refused
+  wherever a file path is expected. A folder registered with `Mods.AddSearchPath` opens nothing by
+  itself.
+
+#### Mods started by the game
+
+A game that must keep its own rules out of reach of mod code — the age rules of a game for adults, a ranked
+leaderboard — turns on **Edit → Preferences → Engine → Scripting → Mods Are Started by the Game**
+(`Engine.GameStartsMods` in `Config/Engine.json`). The engine then still finds every mod, lists it in
+`Mods.GetAll()`, installs and removes player mods and saves which ones are enabled, but never runs a mod itself: no
+entry script, no `OnModLoad` and no other callback of [41.6](#416-mod-lifecycle), and `loaded` stays `false`. The game
+starts the mods it chooses by loading their files into an environment it builds — `loadfile` reads the folders of the
+discovered mods and takes that environment as its third argument — so mod code reaches only what the game puts there:
+
+```lua
+local function StartMod(name, api)
+    local info = Mods.GetInfo(name)
+    local env = setmetatable({}, { __index = api })
+    local chunk, err = loadfile(info.folderPath .. "/" .. info.entryScript, "t", env)
+    if not chunk then return false, err end
+    return pcall(chunk)
+end
+
+for _, mod in ipairs(Mods.GetAll()) do
+    if mod.enabled then
+        local ok, err = StartMod(mod.name, ReadOnly(GameModAPI))
+        if not ok then Print("[" .. mod.name .. "] " .. tostring(err)) end
+    end
+end
+```
+
+`GameModAPI` is a table the game fills with what it offers to mods. Leave out `require`, `load`, `loadfile`,
+`dofile`, `_G`, `getmetatable`, `setmetatable`, `rawset` and the engine module tables, and hand out copies of the game's
+own data or read-only views made with [`ReadOnly`](#readonly--read-only-views-of-tables) rather than the tables
+themselves — as `ReadOnly(GameModAPI)` above, which keeps mods from changing the API table and every table inside it.
+Plugins that players put into their own
+`Plugins/` folder (macOS, iOS — [Plugins & Mods → 5.5](Plugins-And-Mods-EN-DOC.md#55-player-installed-plugins--mods))
+are not loaded either, because their native code cannot be sandboxed. The setting applies in every build and, in the
+editor, from the next Play.
+
+In a game built with **Protect Content**
+([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)) the game's own Lua is
+bytecode inside its encrypted pak, while mods stay Lua source: `loadfile` with `"t"` loads them exactly as above.
+`string.dump` is absent there, so mod code cannot turn a game function it was handed back into bytecode.
 
 ### 41.4 Available mod variables
 
@@ -24216,7 +27364,7 @@ return M
 
 1. **Discover** — the engine scans `Mods/` and reads `mod.json` at startup. A shipped game also scans the player's mods folder ([41.11](#4111-installing-and-removing-mods-from-inside-the-game)).
 2. **Enable** — `Config/Mods.json` marks which mods are enabled.
-3. **Load** — when the game starts (OnRuntimeStart), enabled mods are topologically sorted by their `Dependencies` (falling back to `LoadOrder`) and loaded. Each mod's `APIVersion` must be ≤ the engine API version.
+3. **Load** — when the game starts (OnRuntimeStart), enabled mods are topologically sorted by their `Dependencies` (falling back to `LoadOrder`) and loaded. Each mod's `APIVersion` must be ≤ the engine API version. With **Mods Are Started by the Game** the engine stops after step 2 and the game runs the mods itself ([41.3](#mods-started-by-the-game)).
 4. **Execute** — `main.lua` runs in its sandboxed environment. The mod may declare any of the lifecycle callbacks below.
 5. **Unload** — when the game stops (OnRuntimeStop), `OnLevelEnd` and `OnModUnload` are invoked, then the sandbox is destroyed and Lua GC frees its resources.
 
@@ -24329,6 +27477,10 @@ The **Plugins** panel (**Mods** tab) provides:
 ### 41.10 `Mods` — Lua API for Mod Management
 
 The global **`Mods`** table allows scripts (including mods themselves) to query and manage mods **at runtime**. This is the foundation for building in-game mod menus.
+
+> With **Mods Are Started by the Game** ([41.3](#mods-started-by-the-game)) these functions never run a mod:
+> `SetEnabled`, `Refresh`, `Import`, `Install` and `Uninstall` only change which mods are installed and enabled, and
+> `loaded` stays `false`.
 
 #### `Mods.GetAll()` → table
 
@@ -24672,7 +27824,7 @@ Mods are copied into the player's mods folder — `Mods.GetUserFolder()` returns
 
 | Where the game runs | Player's mods folder |
 |---|---|
-| Windows, Linux | `Mods/` next to the game when the game can write there; otherwise `Mods/` in the game's per-user data folder |
+| Windows, Linux | `Mods/` next to the game when the game can write there and was not built with **Keep Player Data in the User Folder**; otherwise `Mods/` in the game's per-user data folder ([Profiling & Building → 7.5](Profiling-And-Building-EN-DOC.md#75-where-a-shipped-game-keeps-its-player-data)) |
 | macOS | `Mods/` in the game's data folder, outside the `.app` |
 | iOS | `Documents/Mods` — players can see it in the Files app under the game's name |
 | Android | `Mods/` in the game's private storage — installing from inside the game is how players add mods |
@@ -24685,7 +27837,8 @@ anything else becomes `_`, and ` (2)`, ` (3)`, … is added when the name is tak
 
 After copying, **all mods are unloaded and loaded again** — the same as `Mods.Refresh()` — so
 the new mod runs at once: its `OnModLoad` fires, and during a level its `OnLevelStart` too. The
-enabled state is saved to `Config/Mods.json` as usual.
+enabled state is saved to `Config/Mods.json` as usual. A game that starts mods itself
+([41.3](#mods-started-by-the-game)) gets the new mod in `Mods.GetAll()` and decides when to run it.
 
 #### Updating and conflicts
 
@@ -24773,7 +27926,7 @@ Manifests are read from these folders, in this order:
 
 | Where the game runs | User DLC folder |
 |---|---|
-| Windows, Linux | `DLC/` next to the game when the game can write there; otherwise `DLC/` in the game's per-user data folder |
+| Windows, Linux | `DLC/` next to the game when the game can write there and was not built with **Keep Player Data in the User Folder**; otherwise `DLC/` in the game's per-user data folder |
 | macOS | `DLC/` in the game's data folder, outside the `.app` |
 | Android, iOS | `DLC/` in the game's private storage |
 | Xbox | `DLC/` in the title's writable storage |
@@ -25427,7 +28580,7 @@ Supports **banner**, **interstitial** (full-screen between screens), and **rewar
 >
 > The SDK is licensed to you directly by Google under the Android SDK Licence Agreement and the
 > Google APIs Terms of Service, not by IceBoxCrew Studio — see `THIRD_PARTY_NOTICES.txt`
-> section 14. Shipping it makes you the data controller for what it collects: you own the
+> section 15. Shipping it makes you the data controller for what it collects: you own the
 > consent flow, the App Privacy answers and the privacy policy.
 >
 > The engine declares exactly one `SKAdNetworkIdentifier` — Google's own
@@ -26083,7 +29236,7 @@ function OnCreate()
     IAP.OnInitialized(function(success)
         if success then
             IAP.QueryProducts({"gems_80", "gems_500", "gems_2000", "arena_pass"}, false)
-            IAP.QueryProducts({"royale_pass_monthly"}, true)
+            IAP.QueryProducts({"season_pass_monthly"}, true)
             IAP.RestorePurchases()
         end
     end)
@@ -26115,8 +29268,8 @@ function OnCreate()
     IAP.OnPurchaseRestored(function(info)
         if info.productId == "arena_pass" then
             UnlockArenaPass()
-        elseif info.status == "subscription_active" and info.productId == "royale_pass_monthly" then
-            EnableRoyalePass()
+        elseif info.status == "subscription_active" and info.productId == "season_pass_monthly" then
+            EnableSeasonPass()
         end
     end)
 end
@@ -28293,7 +31446,7 @@ tables become `[]`, including nested ABI `inputs`/`outputs` and empty array argu
 
 | Function | Returns | Description |
 |----------|---------|-------------|
-| `Web3.GetProviders()` | `string` | Returns JSON array of detected browser wallet providers. Each entry: `{ rdns, name, icon, uuid }`. E.g. MetaMask = `"io.metamask"`, Coinbase = `"com.coinbase.wallet"` |
+| `Web3.GetProviders()` | `string` | Returns JSON array of detected browser wallet providers. Each entry: `{ rdns, name, icon, uuid }`. E.g. MetaMask = `"io.metamask"` |
 | `Web3.ConnectWithProvider(rdns, callback?)` | — | Connect using a specific wallet provider by its RDNS identifier. `callback(address)` on success |
 
 ### Metadata Resolution
@@ -28301,7 +31454,7 @@ tables become `[]`, including nested ABI `inputs`/`outputs` and empty array argu
 | Function | Returns | Description |
 |----------|---------|-------------|
 | `Web3.ResolveMetadata(uri, callback?, onError?)` | `requestId` | Fetch and parse NFT metadata from a URI. Automatically resolves the `ipfs://`, `ipfs://ipfs/` and `ar://` schemes, and resolves them again inside the `image`, `image_url`, `animation_url` and `external_url` fields. The request is aborted after 30 seconds with an error rather than hanging. `callback(metadataJson)` |
-| `Web3.SetIPFSGateway(url)` | — | Set a custom IPFS gateway URL for `ResolveMetadata`. Default is `"https://ipfs.io/ipfs/"`. Example: `Web3.SetIPFSGateway("https://gateway.pinata.cloud/ipfs/")` |
+| `Web3.SetIPFSGateway(url)` | — | Set a custom IPFS gateway URL for `ResolveMetadata`. Default is `"https://ipfs.io/ipfs/"`. Example: `Web3.SetIPFSGateway("https://gateway.example.com/ipfs/")` |
 
 ### Multicall (Batch Reads)
 
@@ -28332,10 +31485,10 @@ function OnLevelLoaded()
     Web3.SetReadOnlyChain("base")
 
     Web3.GetTokenBalance(
-        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "0xTokenAddress",
         "0x1111111111111111111111111111111111111111",
         function(balance)
-            Print("USDC held by the treasury: " .. balance)
+            Print("Tokens held by the treasury: " .. balance)
         end,
         function(err)
             PrintError("Read failed: " .. err)
@@ -28401,12 +31554,12 @@ end
 ### Example — Read ERC-20 token balance
 
 ```lua
-local USDT_BSC = "0x55d398326f99059fF775485246999027B3197955"
+local TOKEN = "0xTokenAddress"
 
-function CheckUSDTBalance()
+function CheckTokenBalance()
     Web3.SwitchChain("bsc")
-    Web3.GetTokenBalance(USDT_BSC, nil, function(balance)
-        Print("USDT Balance: " .. balance)
+    Web3.GetTokenBalance(TOKEN, nil, function(balance)
+        Print("Token balance: " .. balance)
     end)
 end
 ```
@@ -28453,7 +31606,7 @@ end
 ### Example — Check NFT ownership
 
 ```lua
-local NFT_CONTRACT = "0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D" -- BAYC
+local NFT_CONTRACT = "0xNFTContract"
 
 function CheckMyNFTs()
     Web3.GetNFTBalance(
@@ -28619,11 +31772,11 @@ end
 ### Example — Transfer ERC-20 tokens
 
 ```lua
-local USDT = "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+local TOKEN = "0xTokenAddress"
 
 function SendTokens(toAddr, amount)
     Web3.TransferToken(
-        { token = USDT, to = toAddr, amount = amount },
+        { token = TOKEN, to = toAddr, amount = amount },
         function(txHash) Print("Transfer sent: " .. txHash) end,
         function(txHash) Print("Transfer confirmed!") end,
         function(err) PrintError("Transfer failed: " .. err) end
@@ -28634,7 +31787,7 @@ end
 ### Example — Set approval for all NFTs
 
 ```lua
-local NFT_CONTRACT = "0xBC4CA0EdA7647A8aB7C2061c2E118A18a936f13D"
+local NFT_CONTRACT = "0xNFTContract"
 local MARKETPLACE = "0xMarketplaceAddress"
 
 function ApproveAllNFTs()
@@ -28674,8 +31827,8 @@ end
 ### Example — Custom IPFS gateway
 
 ```lua
--- Use Pinata gateway instead of default ipfs.io
-Web3.SetIPFSGateway("https://gateway.pinata.cloud/ipfs/")
+-- Use your own gateway instead of the default ipfs.io
+Web3.SetIPFSGateway("https://gateway.example.com/ipfs/")
 
 function ShowNFTWithCustomGateway(contractAddr, tokenId)
     Web3.GetTokenURI(
@@ -28723,9 +31876,9 @@ function ListWallets()
     Print("Available wallets: " .. providersJson)
 end
 
-function ConnectCoinbaseWallet()
-    Web3.ConnectWithProvider("com.coinbase.wallet", function(address)
-        Print("Connected via Coinbase: " .. address)
+function ConnectChosenWallet(rdns)                -- rdns from Web3.GetProviders(), e.g. "io.metamask"
+    Web3.ConnectWithProvider(rdns, function(address)
+        Print("Connected: " .. address)
     end)
 end
 ```
@@ -28787,13 +31940,37 @@ local count = GetLocalPlayerCount()            -- → int (0-4)
 
 -- Device info
 local device = GetLocalPlayerDevice(1)
--- → { type = "gamepad", index = 0, active = true }
+-- → { type = "gamepad", index = 0, active = true, connected = true }
 
 -- Auto-assign all connected gamepads
 AutoAssignLocalPlayers()
 ```
 
 **Device type strings:** `"keyboard"`, `"keyboard_mouse"`, `"kb"`, `"gamepad"`, `"controller"`, `"pad"`
+
+`active` is `true` while the player is registered; `connected` is `true` when a registered player's device is there
+— always for the keyboard, for a gamepad while a pad sits in its slot.
+
+### A player's gamepad unplugged
+
+A registered player stays registered when their gamepad goes away: `OnGamepadDisconnected(index, name, player)`
+comes with the number of that player, and `OnGamepadConnected(index, name, player)` comes with it again when a
+gamepad takes that slot back. A new gamepad takes the lowest free slot, so the slot of a player who lost their pad is
+the first to be filled unless a lower slot is free too; to let the player pick any pad, register it again from the
+join screen with `DetectPlayerInput()`.
+
+```lua
+function OnGamepadDisconnected(index, name, player)
+    if player < 0 then return end
+    PauseGame()
+    ShowHint("Player " .. (player + 1) .. ": reconnect your controller")   -- your UI
+end
+
+function OnGamepadConnected(index, name, player)
+    if player < 0 then return end
+    HideHint()                                                                -- your UI
+end
+```
 
 ### Player input
 
@@ -28862,7 +32039,7 @@ local active = IsSplitScreenActive()   -- → bool
 -- Resolved layout after "auto" has been evaluated (never returns "auto")
 local eff = GetEffectiveSplitScreenLayout()  -- → "none", "vertical", "quad", ...
 
--- True when local multiplayer has 2+ players registered
+-- True while at least one local player is registered
 local mp = IsLocalMultiplayerActive()  -- → bool
 
 -- Orientation used by "auto" layout when there are exactly 2 players
@@ -28895,7 +32072,8 @@ player's screen, `0-3` only on that player's screen. Mouse and touch input is
 automatically routed to the viewport under the cursor: hit-testing happens in
 that viewport's local coordinates and only against that player's widgets (plus
 shared `-1` ones). Gamepad UI navigation is driven by the device of the widget's
-owning player; shared (`-1`) widgets can be navigated by any registered player.
+owning player; shared (`-1`) widgets can be navigated by any registered player. With no player registered, any
+connected gamepad navigates.
 
 **Cameras.** The primary camera resolves its own split-screen slot: its
 `Player Index` if set, otherwise the first registered player. Camera follow
@@ -28981,7 +32159,7 @@ end
 | `GetLocalPlayerDevice(idx)` | Device info table |
 | `AutoAssignLocalPlayers()` | Auto-assign gamepads |
 | `AutoAssignLocalDevices([preferKeyboard])` | Auto-assign keyboard + gamepads |
-| `IsLocalMultiplayerActive()` | 2+ players registered |
+| `IsLocalMultiplayerActive()` | At least one player registered |
 | `GetPlayerMovement(idx, [l,r,d,u])` | Movement vector `{x,y}` |
 | `IsPlayerButtonPressed(idx, btn)` | Button held |
 | `IsPlayerButtonJustPressed(idx, btn)` | Button just pressed |
@@ -29120,7 +32298,8 @@ local w, h     = Video.GetWidth(), Video.GetHeight()   -- frame size in pixels (
 
 `IsReady` matters on **Web** and **iOS**, where the browser / AVFoundation open the file asynchronously: `Play` returns
 `true` immediately, and the first frame arrives a moment later. On the FFmpeg platforms and on the Xbox consoles it is
-already `true` when `Play` returns.
+already `true` when `Play` returns. A full-screen channel covers the screen with black from `Play` on, so until its
+first frame arrives the player sees black, not the game behind it.
 
 ### Reading a video's info without playing it
 
@@ -29299,7 +32478,8 @@ values to the videos already playing (their script overrides stay).
 Good to know:
 
 - **Is Post Processed** only changes the colours in frames where post-processing is actually active (a post-process
-  volume, HDR10 output, FXAA or an accessibility colour filter). Without it there is nothing to apply; when the scene
+  volume, HDR10 output, FXAA or an accessibility colour filter). The player's accessibility colour filters apply to the
+  video either way. Without post-processing there is nothing to apply; when the scene
   renders at its own internal resolution (a **Render Scale** other than 100 %, SSAA or FSR/NIS upscaling) the only
   difference left is sharpness: a video that is not post-processed is drawn at full resolution, a post-processed one at
   the scene's resolution.
@@ -29311,6 +32491,9 @@ Good to know:
 - Every full-screen channel fills the whole screen (with black bars), so show one at a time. When several are full
   screen, non-post-processed channels are drawn above post-processed ones, otherwise in the order the channels were
   created (the main channel first).
+- A full-screen channel covers the screen from `Play` until it ends: black until its first frame, then the video.
+  The frame in which it ends — or is skipped — still shows its last picture, so a script that sees `IsFinished`
+  on the next frame and switches to its menu never reveals the scene for a frame in between.
 - In split-screen every player's viewport shows the full-screen video letterboxed to that viewport.
 
 ### Videos in the world — TVs, screens, monitors
@@ -29770,7 +32953,7 @@ The `Replay` module records the runtime state of the scene (entity transforms, p
 
 **Highlights**
 
-- Records `TransformComponent` (Position / Scale / Rotation / Visible / Enabled) for every entity that has an `IDComponent`.
+- Records `TransformComponent` (Position / Scale / Rotation / Visible / Enabled) for every entity that has an `IDComponent`. Playback turns entities [on and off](#disabling-an-entity) quietly, without `OnEnable`, `OnDisable` and contact-end callbacks.
 - Records linear and angular velocity for entities with a `RigidbodyComponent`.
 - Records arbitrary numeric and string values per frame (`Replay.RecordValue`, `Replay.RecordString`) — useful for HUD: score, ammo, state.
 - Two recording modes: **full session recording** (`StartRecording` / `StopRecording`) and **circular killcam buffer** (`StartBuffer` / `CaptureBuffer`).
@@ -30596,13 +33779,28 @@ post-processing changes the scene. With post-processing on, and whenever the sce
 resolution (a **Render Scale** other than 100 %, SSAA or FSR/NIS upscaling), overlay geometry goes into the same
 full-resolution overlay as the widgets that are not post-processed: it is drawn after the post-process stack and the
 upscale, under those widgets, so bloom, vignette, film grain, colour grading and distortion never touch it, and it stays
-sharp at a reduced **Render Scale**. At full resolution without post-processing it is drawn after fog of war, right
-before the widgets.
+sharp at a reduced **Render Scale**. The accessibility colour filters do reach it, as chosen by
+[`Settings.SetUIFilters`](#accessibility) — all of them by default. At full resolution without post-processing it is
+drawn after fog of war, right before the widgets.
 
 - Overlay geometry is drawn in submission order on top of the frame in both spaces: the automatic depth test is off on
   this layer (`Draw.SetDepthTest(true)` still turns it on).
 - `RenderTarget.CaptureScene` captures the frame before the overlay is drawn, so overlay geometry never appears in the
   captured image.
+
+### Render layers
+
+```lua
+Draw.SetRenderLayers({ "Default", "Minimap" })   -- world-space geometry is drawn by cameras that draw one of them
+local layers = Draw.GetRenderLayers()            -- → mask ("Default" after Draw.Reset())
+```
+
+Render layers decide which cameras draw world-space geometry, exactly like the Render Layers field of a sprite
+([Render layers and render to texture](#render-layers-and-render-to-texture)): a camera that renders into a texture
+draws it only when the camera draws one of these layers, and so does the primary camera. The layers are a layer
+name, a list of names and indices or a mask, and they are part of the draw state (`Push` / `Pop` / `Reset`).
+Screen-space geometry belongs to the screen: it is drawn on the screen and never into the texture of a camera.
+Geometry drawn into a render target with `Draw.SetTarget` ignores render layers.
 
 ### Draw state
 
@@ -30621,12 +33819,13 @@ Draw.SetDepthTest("auto")                     -- "auto" (default) | true / "on" 
 Draw.SetMaterial(nil)                         -- nil = none, or a material asset / dynamic instance name
 Draw.SetLayer("scene")                        -- "scene" (default) | "background" | "overlay" — see Layers above
 Draw.SetReceiveShadows(true)                  -- lit geometry receives 2D shadows (default true)
+Draw.SetRenderLayers("Default")               -- render layers of world-space geometry — see Render layers above
 Draw.SetClip(x, y, w, h)                      -- clip to a rectangle; Draw.ClearClip() removes it
 Draw.SetTransform(x, y, rot, sx, sy)          -- local coordinate system; Draw.ResetTransform() removes it
 
 Draw.GetTexture(); Draw.GetColor(); Draw.GetZ(); Draw.GetPivot()
 Draw.GetBlend(); Draw.GetShading(); Draw.GetAlphaClip(); Draw.GetTarget()
-Draw.GetDepthTest(); Draw.GetMaterial(); Draw.GetLayer(); Draw.GetReceiveShadows()
+Draw.GetDepthTest(); Draw.GetMaterial(); Draw.GetLayer(); Draw.GetReceiveShadows(); Draw.GetRenderLayers()
 Draw.GetClip(); Draw.GetTransform()
 
 Draw.Push()   -- save the whole draw state (max depth 64)
@@ -30783,7 +33982,9 @@ state is left cleared, so a typo degrades to the default shader instead of drawi
 >
 > A material that samples the scene colour (refraction, heat haze) takes **one** snapshot per batch, so quads in the same
 > batch all refract the scene behind the batch rather than each other. Split them into separate batches if you need one
-> to refract another.
+> to refract another. The snapshot is taken from where the batch is drawn: the scene on the `background` and `scene`
+> layers, the scene with the interface already drawn under it on the `overlay` layer, and the target itself after
+> `Draw.SetTarget`.
 
 ### Recorded draw lists
 
@@ -30840,6 +34041,15 @@ Draw.Text("HP", x, y, 18, {
     receiveShadows = false,                      -- lit text also darkens inside 2D shadows
     outline = { r = 0, g = 0, b = 0, a = 0.6, width = 1 },  -- halo under the glyphs
     wrapWidth = 300,                             -- word-wrap into lines no wider than this
+    rich = true,                                 -- read markup: <b>, <color=#F80>, <icon=coin>… (default true)
+    letterSpacing = 1,                           -- extra space after every character
+    lineSpacing = 4,                             -- extra space between lines
+    shadow = { x = 2, y = -2, r = 0, g = 0, b = 0, a = 0.5 },  -- drop shadow (x to the right, y up)
+    maxWidth = 300, maxHeight = 80, maxLines = 2,  -- the box the text has to fit...
+    overflow = "ellipsis",                       -- ...and what to do when it does not: "overflow" | "ellipsis" | "truncate"
+    minSize = 12,                                -- first shrink the font, down to this size
+    visible = 20,                                -- typewriter: only the first 20 characters (-1 = all)
+    time = 1.5,                                  -- clock of <wave>, <shake> and flipbook icons (default: GetRealTime())
 })
 
 -- Measure before you place. Returns the width of the widest line, the height, the font's
@@ -30848,6 +34058,7 @@ local m = Draw.MeasureText("Score: 1200", 24)   -- { width, height, lineHeight, 
 Draw.Text("Score: 1200", (Draw.GetViewportSize().width - m.width) * 0.5, y, 24)
 local box = Draw.MeasureText(story, 18, "Content/Fonts/Body.ttf", 300)  -- optional font and wrap width
 local lines = Draw.WrapText(story, 18, "Content/Fonts/Body.ttf", 300)  -- the same lines as a table of strings
+local link = Draw.TextLinkAt(story, x, y, 18, mx, my, { wrapWidth = 300 })  -- id of the <link=id> under a point, or nil
 
 Draw.GetTextCount()          -- strings submitted this frame
 Draw.SetMaxTexts(20000)      -- per-frame budget (default 20000)
@@ -30872,10 +34083,36 @@ Draw.GetMaxTexts()
   Thai and other scripts wrap correctly. Pass the same width to `MeasureText` as its fourth argument (after `font`)
   to get the size of the wrapped block. The wrap is worked out at the size you pass, before the transform scales the
   text, and a repeated string is wrapped once and then taken from a cache.
-- `Draw.WrapText(text, size, font, wrapWidth)` returns those lines as a table of strings, one per line, broken by the
+- `Draw.WrapText(text, size, font, wrapWidth, options)` returns those lines as a table of strings, one per line, broken by the
   same rules and taken from the same cache, so an interface that places, clips or scrolls the lines of a paragraph one
   by one lays them out exactly as `Draw.Text` would draw them. Without `wrapWidth` (or with 0) it only splits the text
   at `\n`.
+- **Markup.** With `rich` (on by default) the text reads [text markup](#83-richtext--text-markup); `rich = false`
+  draws `<` and the rest as written. `Draw.MeasureText`, `Draw.MeasureTextXY` and `Draw.WrapText` take an options table
+  as a fifth argument — `rich` and `letterSpacing`, and for the two measuring functions also `lineSpacing`, `maxWidth`,
+  `maxHeight`, `maxLines`, `overflow` and `minSize` — and measure exactly what `Draw.Text` draws with the same values:
+  `<size>` tags and icons make a line wider or taller, and `height` is the height of the first line, `lineHeight` the
+  step to the next one (with `lineSpacing`) and `totalHeight` the whole block. With markup, every line `WrapText`
+  returns is markup of its own: the styles active in it are opened at its start and closed at its end, a `<` becomes
+  `<lt>`, a named icon or an `<action>` becomes the `<icon=path>` it showed, and `<pause>`/`<speed>` stay where they
+  were — so each line drawn alone with `Draw.Text` looks like that line of the paragraph. With `rich = false` the
+  lines are the plain text.
+- **Fitting.** `maxWidth`, `maxHeight` and `maxLines` describe the box the text has to fit. `overflow = "ellipsis"`
+  cuts what does not fit and ends the last line with "…" ("..." when the font has none), `"truncate"` cuts without a
+  mark and `"overflow"` (default) draws everything. With `minSize` the font first gets smaller, in whole sizes down to
+  `minSize`, until the text fits. To hide what lies outside a rectangle, use `Draw.SetClip`.
+- **Typewriter.** `visible` draws only the first characters (an icon is one, line breaks are none);
+  `RichText.TypewriterCount(text, seconds, speed)` turns the seconds since the line appeared into that number,
+  following the `<pause>` and `<speed>` tags of the text ([RichText](#83-richtext--text-markup)).
+- **Effects.** `<wave>`, `<shake>` and flipbook icons run on the real time of the game (`GetRealTime()`) — pass `time`
+  to run them on a clock of your own, to slow them down or to freeze them.
+- **Links.** `Draw.TextLinkAt(text, x, y, size, pointX, pointY, options)` takes the arguments of `Draw.Text` plus a
+  point in the same coordinates — in `screen` space the pointer position from the bottom-left corner of the game view
+  — and returns the id of the `<link=id>` drawn there, or `nil`. It lays the text out exactly as `Draw.Text` does with
+  the same options and draw state (font, alignment, transform). `Draw.Text` does not underline a hovered link by
+  itself; wrap it in `<u>` when you draw it.
+- The transform scales `wrapWidth`, `letterSpacing`, `lineSpacing`, `shadow`, `maxWidth` and `maxHeight` together with
+  the text, so the lines break where they break at the size you pass.
 - Text honours the clip and moves with the transform (see *Clipping* and *Transform stack*).
 - The first time a font appears at a given pixel size the engine opens the face and starts an empty glyph atlas for
   it (about a millisecond); glyphs are rasterized the first time a string uses them, so new sizes and new characters
@@ -30918,7 +34155,7 @@ end
 `Draw.GetTextAlign()` set defaults without constructing an options table per label. Font and alignment are part of
 `Push` / `Pop` / `Reset`; defaults are the system font and left alignment. Per-call options override them.
 
-`Draw.MeasureTextXY(text[, size, font, wrapWidth])` returns `width, height, lineHeight, lines, totalHeight`
+`Draw.MeasureTextXY(text[, size, font, wrapWidth, options])` returns `width, height, lineHeight, lines, totalHeight`
 as separate values, with the same measurement as `Draw.MeasureText` and no result table.
 
 `Draw.Texts(data[, size, options])` submits a flat array of triples `{ text1, x1, y1, text2, x2, y2, ... }`
@@ -31129,8 +34366,8 @@ Draw.NineSlice("Content/UI/Panel.png", x, y, w, h, left, right, top, bottom, {
   `borderScale` times that size — a 16 px border drawn with `borderScale = 2` is 32 units wide — and `x, y` is the
   bottom-left corner. When the panel is smaller than its borders, they shrink proportionally instead of being cut.
 - `Polygon` must not cross itself; its winding does not matter. Convex polygons become a triangle fan and concave ones
-  are ear-clipped, on the CPU on every call — for a large shape that never changes, triangulate it once and submit it
-  with `Draw.Mesh`.
+  are triangulated like [`Geometry.Triangulate`](#triangles-and-convex-pieces), on the CPU on every call — for a large
+  shape that never changes, triangulate it once with `Geometry.Triangulate` and submit it with `Draw.Mesh`.
 - `Circle`, `Ring`, `Polygon` and a `PolyLine` with round joints are meshes; `Rect`, `Line`, `RectOutline`, `NineSlice`
   and a plain `PolyLine` are quads. Consecutive meshes batch together and consecutive quads batch together, but each
   switch between the two starts a new batch — draw your shapes as a group.
@@ -31509,6 +34746,7 @@ buf:FillPolygon({ x1, y1, x2, y2, x3, y3 }, r, g, b, a)                -- any po
 buf:FillGradient(x, y, w, h, r1, g1, b1, a1, r2, g2, b2, a2, vertical)  -- left to right, or top to bottom
 buf:BlitBlend(otherBuffer, dstX, dstY, opacity)  -- composite another buffer over this one
 buf:FromNoise(noiseBuffer, palette)            -- colour a NoiseBuffer through a palette
+local outlines = buf:Trace({ alphaThreshold = 0.5 })   -- outlines of the opaque pixels as polygons
 
 local blob = buf:ToString()                    -- raw bytes, ready for WriteFile
 buf:FromString(blob)                           -- restore (needs at least as many bytes)
@@ -31649,7 +34887,9 @@ Draw.SetTarget(nil)
 
 Render-target geometry is rendered **before** the main scene each frame, so a target you fill this frame can already be
 sampled by sprites and materials in the same frame. In screen space the target's own pixel rectangle is used
-(origin bottom-left); in world space the current camera projection is stretched over the target.
+(origin bottom-left); in world space the current camera projection is stretched over the target. A material drawn into
+a target measures Screen UV and Pixel Size in the target itself (origin bottom-left on every backend), and its Scene
+Color reads what is already drawn into the target.
 
 > `RenderTarget.ReadPixels` reads back through the graphics API synchronously. Every backend supports it except
 > **WebGPU**, where the browser only exposes asynchronous buffer mapping and the call returns an empty table — a web
@@ -31762,7 +35002,8 @@ Decal.Spawn("Content/Decals/DC_Scorch.ice_decal", x, y, {
     fadeIn     = 0.1,
     fadeOut    = 1.5,
     z          = 2.0,       -- depth of the surface; the asset Z offset is added on top
-    sortOrder  = 10,        -- draw order among decals
+    sortOrder  = 10,        -- draw order among decals on the same Z
+    renderLayers = "Minimap",   -- render layers: a name, a list of names and indices or a mask (Default when left out)
     variant    = 2,         -- force a texture variant instead of picking at random
     seed       = 1337,      -- fixed seed (any integer): same variant, size, rotation and tint every time
     clipX      = wallX,     -- clip rectangle in world space
@@ -31802,6 +35043,7 @@ Decal.SetRotation(h, 90)          local r = Decal.GetRotation(h)
 Decal.SetSize(h, 48, 48)          local s = Decal.GetSize(h)       -- {x, y}
 Decal.SetColor(h, 1, 0, 0, 0.8)   local c = Decal.GetColor(h)      -- {r, g, b, a}
 Decal.SetVisible(h, false)        local v = Decal.IsVisible(h)
+Decal.SetRenderLayers(h, layers)  local m = Decal.GetRenderLayers(h)  -- render layers, mask
 Decal.SetSortOrder(h, 5)          local o = Decal.GetSortOrder(h)
 Decal.SetLifetime(h, 20)          local l = Decal.GetLifetime(h)
 
@@ -31856,6 +35098,7 @@ SetDecalSortOrder(3, i)           local o = GetDecalSortOrder(i)
 ClearDecalSortOrder(i)            -- stop overriding, fall back to the asset's sort order
 SetDecalVariant(1, i)             local v = GetDecalVariant(i)
 SetDecalRenderInGame(true, i)     local g = IsDecalRenderInGame(i)
+SetDecalRenderLayers(layers, i)   local m = GetDecalRenderLayers(i)  -- render layers, mask
 local name = GetDecalName(i)
 
 -- Spawn a runtime decal at this entity's position
@@ -32121,7 +35364,9 @@ Xbox.LaunchUri(uri) -> bool
 ```
 
 `scope` picks the on-screen keyboard layout: `"default"`, `"url"`, `"email"`, `"number"`,
-`"password"`, `"telephone"`, `"alphanumeric"`, `"search"`, `"chat"`.
+`"password"`, `"telephone"`, `"alphanumeric"`, `"search"`, `"chat"`. A focused **InputField** and
+`StartTextInput()` open this keyboard by themselves for a gamepad — see
+[Screen keyboard](#screen-keyboard); `ShowTextEntry` is for text you collect without them.
 
 ```lua
 Xbox.OnDialog(function(success, operation, button, message)
@@ -32809,11 +36054,15 @@ local path = Screenshot.Capture()
 Screenshot.Capture("runs/final_blow")
 
 -- The returned path is where the file *will* be written, or "" if the request
--- was refused (bad path, or one is already queued for this frame).
+-- was refused (bad path, one is already queued for this frame, or the window
+-- is minimized or hidden).
 if path == "" then
     Print("screenshot refused")
 end
 ```
+
+A minimized or hidden window has no picture to capture, so the request is refused. A capture queued in the same
+frame the window gets minimized is skipped with a warning: no file is written and `DidLastSucceed()` is `false`.
 
 ### Knowing when it landed
 
@@ -32952,6 +36201,9 @@ the viewport rather than the whole window, so there `Screen` reports the viewpor
 size — the same one screen-space widgets are laid out against and
 `Draw.GetViewportSize()` returns. A layout driven by these functions looks the same
 in the editor as it does in a build.
+
+`OnScreenResized(width, height)` tells class, level and widget scripts when this size changes (see
+[Script lifecycle](#3-script-lifecycle)), so a layout can be rebuilt then instead of being checked every frame.
 
 ### Safe area
 
@@ -33823,6 +37075,10 @@ end
 - Without an `entity`, `Update` only returns the position, for anything you move yourself:
   `local x, y = follower.Update(dt)`.
 - `Pause` stops the follower and the velocity it gave to its body; `Resume` continues.
+- The follower moves at the pace of the `dt` given to `Update`: called from the entity's own script with its `dt`, it
+  follows the entity's [time scale](#per-entity-time-scale). A [disabled](#disabling-an-entity) entity and an entity at
+  a time scale of 0 are not moved; a follower that a level script updates goes on along the path meanwhile, and the
+  entity catches up with it when it moves again.
 
 | Spline method | Returns | Notes |
 | --- | --- | --- |
@@ -33863,7 +37119,7 @@ end
 
 ## 70. Steering — Steering Behaviours, Flocks and Spatial Hash
 
-> **Type:** Global module `Steering`, the `Flock` object (methods with `.`) and the `SpatialHash` object (methods with `:`).
+> **Type:** Global module `Steering`, the `Flock` and `Crowd` objects (methods with `.`) and the `SpatialHash` object (methods with `:`).
 
 ### Steering behaviours
 
@@ -33936,7 +37192,9 @@ end
 
 - `AddEntity(entityId, vx?, vy?)` adds an entity. Every `Update` reads its position — and the velocity of its physics
   body — and moves it: a body by velocity, so it still collides, any other entity by setting its position. An entity
-  that no longer exists leaves the flock by itself.
+  that no longer exists leaves the flock by itself. A [disabled](#disabling-an-entity) entity stays in the flock but
+  stands, and the others do not count it; an entity with its own [time scale](#per-entity-time-scale) flies and turns
+  at its pace and stands at 0, while the others still count it.
 - `AddAgent(id, x, y, vx?, vy?)` adds a member without an entity; draw such members yourself from `GetAgents()` — with
   `Draw`, a `QuadBuffer` or particles — for flocks of thousands.
 - The weights are `separation` (1.5), `alignment` (1), `cohesion` (1), `target` (1), `avoid` (2) and `bounds` (2);
@@ -33957,6 +37215,85 @@ end
 | `.GetAgent(id)` | `x, y, vx, vy` | `nil` for an unknown id. |
 | `.GetAgents()` | table | `{ { id, x, y, vx, vy }, … }`. |
 | `.GetCenter()` | `x, y` | Average position of the members. |
+
+### Crowd
+
+`Crowd` moves many agents through a level without them bumping into each other — the shoppers of a mall, the units of
+a strategy game, a zombie horde, villagers on market day. Every member has its own goal: a point, reached along a path
+on the navigation grid, the shared [flow field](#flow-fields-many-agents-one-target), or a velocity you give it. Each
+`Update` works out in native code the velocity of every member that takes it to its goal without running into the
+others within the time horizon — [the same avoidance](#avoidance-rvo--orca) as AI Brains use — and moves it. Members can
+be entities or plain agents without an entity that your own code draws.
+
+```lua
+local crowd = Crowd({ radius = 14, maxSpeed = 120, rotate = true })
+
+for i = 1, 40 do
+    local id = SpawnEntity("Content/Classes/CL_Villager.ice_class", RandomRange(100, 600), RandomRange(100, 400))
+    crowd.AddEntity(id)
+    crowd.SetGoal(id, RandomRange(900, 1800), RandomRange(100, 900))
+end
+
+function OnUpdate(dt)
+    crowd.Update(dt)
+    for _, agent in ipairs(crowd.GetAgents()) do
+        if crowd.GetState(agent.id) == "arrived" then
+            crowd.SetGoal(agent.id, RandomRange(100, 1800), RandomRange(100, 900))
+        end
+    end
+end
+```
+
+- `AddEntity(entityId, options?)` adds an entity. Every `Update` reads its position — and the velocity of its physics
+  body — and moves it: a body by velocity, so it still collides, any other entity by setting its position. An entity
+  that no longer exists leaves the crowd by itself. Do not add an entity whose AI Brain has **Avoidance** on: the AI
+  Brain would move it as well. A [disabled](#disabling-an-entity) entity stays in the crowd but stands, and the others
+  do not steer around it; an entity with its own [time scale](#per-entity-time-scale) walks at its pace and stands at
+  0, while the others walk around it.
+- `AddAgent(id, x, y, options?)` adds a member without an entity under an id of your choice; read where it is with
+  `GetAgent` or `GetAgents` and draw it yourself.
+- `options` gives the member its own `radius`, `maxSpeed` and `priority`; without them it takes the crowd's.
+- `SetGoal(id, x, y)` finds a path on the navigation grid and walks it. When there is no way, it returns `false` and
+  the member stops (`"blocked"`). Away from every navigation grid — the member and the goal both — the member walks
+  straight to the point.
+- `SetFlowGoal(id)` makes the member follow the flow field of `Nav.BuildFlowField` at its speed: rebuild the field when
+  the target moves, and every such member follows the new one. It returns `false` while there is no field.
+- `SetVelocity(id, vx, vy)` keeps the member wanting that velocity — for steering of your own, such as a
+  [`Steering`](#steering-behaviours) sum. With a zero velocity it holds its place but makes way for the others.
+  `Stop(id)` drops the goal; a member without a goal stands still, and the others walk around it.
+- `GetState(id)` is `"moving"`, `"arrived"`, `"idle"` (no goal) or `"blocked"` (no way to the point, or off the flow
+  field), and `nil` for an unknown id.
+
+The crowd avoids the walls of top-view navigation grids (`SetNavWalls(false)` turns that off) and its own obstacles.
+Members avoid each other, but not the members of other crowds or AI Brains with avoidance, so put everything that has to
+make way for each other into one crowd.
+On a side-view navigation grid, or with `sideView = true`, members only change their speed along X and keep apart only
+from members at their height, as described for [avoidance](#avoidance-rvo--orca).
+
+For rollback, `SaveState()` returns everything the crowd knows — settings, obstacles, members with their goals, paths
+and velocities — as a string, and `LoadState(state)` puts it back; return it from `Rollback.OnSaveState` with the rest
+of your state. Entity members are found again by UUID, so a member whose entity no longer exists is left out. The
+result of `Update` depends only on the members, their goals, the walls and `dt`, so every machine running the same
+build moves the crowd the same way.
+
+**Show AI Avoidance** draws every crowd as well: the radii and velocities, the rest of the path of members going to a
+point (blue) and the obstacles.
+
+| Crowd | Returns | Notes |
+| --- | --- | --- |
+| `Crowd(config?)` | object | Config: `radius` (32), `maxSpeed` (100), `priority` (1), `neighborDistance` (200), `maxNeighbors` (10), `timeHorizon` (1), `obstacleTimeHorizon` (0.5), `arrivalRadius` (6) — how close to a point counts as arrived, `navWalls` (`true`), `sideView` (`false`), `rotate` (`false`) — turn entities to where they move, `rotationOffset` (0, degrees). |
+| `.AddEntity(entityId, options?)` / `.AddAgent(id, x, y, options?)` | `bool` | `false` for an id that is already in the crowd or an entity that does not exist. Options: `radius`, `maxSpeed`, `priority`. |
+| `.Remove(id)` / `.Has(id)` / `.Clear()` / `.GetCount()` | | |
+| `.SetGoal(id, x, y)` / `.SetFlowGoal(id)` / `.SetVelocity(id, vx, vy)` / `.Stop(id)` | `bool` | `false` for an unknown id, a point without a way to it, or no flow field. |
+| `.GetState(id)` | `string` | `"moving"`, `"arrived"`, `"idle"`, `"blocked"`; `nil` for an unknown id. |
+| `.Update(dt)` | — | One step of the whole crowd. |
+| `.GetAgent(id)` | `x, y, vx, vy` | `nil` for an unknown id. |
+| `.GetAgents()` | table | `{ { id, x, y, vx, vy }, … }`. |
+| `.SetAgentRadius(id, radius)` / `.SetAgentSpeed(id, speed)` / `.SetAgentPriority(id, priority)` | `bool` | `false` for an unknown id. |
+| `.AddCircle(x, y, radius)` / `.AddObstacle(points)` | `int` | The obstacle id; `0` for a bad circle or an outline without an area. Outlines as for `Nav.AddAvoidanceObstacle`. |
+| `.RemoveObstacle(id)` / `.ClearObstacles()` | `bool` / — | |
+| `.SetNavWalls(enabled)` | — | |
+| `.SaveState()` / `.LoadState(state)` | `string` / `bool` | For a string that is not a crowd state, `LoadState` leaves the crowd as it is and returns `false` with a warning. |
 
 ### SpatialHash
 
@@ -34038,9 +37375,13 @@ addressed from the **bottom-left** like everything in the engine: `x` from 0 to 
 | `:Paste(source, x, y, skip?)` | — | Copies another map onto this one; cells equal to `skip` are not copied — for prefabricated rooms. |
 | `:Clone()` | map | |
 | `:FromNoise(noise, threshold, above, below)` | — | From a [`NoiseBuffer`](#25-math--math-and-noise): `above` where the noise is at least `threshold`, `below` elsewhere. Sizes may differ. |
+| `:FloodFill(x, y, value, diagonal?)` | `int` | Like a paint bucket: the connected area of cells equal to the cell at `x, y` gets `value`; `diagonal` (false) also connects across corners. Cells changed; 0 outside the map or when the cell already holds `value`. |
+| `:Distances(x, y, passable?, diagonal?, maxDistance?)` | map | A new map of the same size: the number of steps from `x, y` to every cell reached over `passable` cells (0, or a list of values), `-1` elsewhere — the movement range of a tactics game. `diagonal` (false) allows diagonal steps, never past the corner of a cell that is not passable; `maxDistance` stops the search. The start cell is 0 whatever it holds. |
+| `:Line(x0, y0, x1, y1, blocked?)` | `cells, clear` | The cells `{ x, y }` of a straight line (Bresenham) from the start to the end. With `blocked` (a value or a list) the line stops at the first blocked cell between the ends and includes it; it also stops at the edge of the map. `clear` is true when the line reached the end cell — line of sight. |
 | `:FromTable(rows)` / `:ToTable(mapping?)` | `int` / table | Rows of numbers, row 1 is `y = 0`. `mapping` turns values into others on the way out, e.g. `{ [1] = 7 }`. |
 | `:ToNavGrid(cellSize, originX?, originY?, blocked?)` | `bool` | Sets the [navigation](#33-navigation--navigation-and-pathfinding) grid: cells with `blocked` (1, or a list) cannot be walked. |
 | `:ToFogOfWar(cellSize, originX?, originY?, opaque?)` | `bool` | Sets up the [fog of war](#335-fog-of-war--vision-and-visibility) grid: cells with `opaque` (1, or a list) block vision. |
+| `:Trace(options?)` | table | The outlines of the `solid` cells (1, or a list) as polygons with holes, scaled by `cellSize` — walls for colliders or shadows. See [contours from a grid or an image](#contours-from-a-grid-or-an-image). |
 
 ### Generators
 
@@ -34195,6 +37536,7 @@ local rope = Rope.New({
     to = lanternId,                                    -- the lantern hangs on the other end
     length = 300, thickness = 6,
     texture = "Content/Textures/T_Rope.png",
+    shading = "lit",                                   -- shaded by the scene's lights and 2D shadows
     breakForce = 4000,
     onBreak = function(rope, piece, x, y) SpawnFXAtPosition("Content/FX/FX_Snap.ice_fx", x, y) end,
 })
@@ -34220,11 +37562,22 @@ local cut = rope:Cut(150)                              -- cut 150 units from the
   `angularDamping` (0.5), `bend` (0 — stiffness, for cables and chains that keep their shape) and `bendDamping`
   (0.7), `gravityScale` (1), `windScale` (1 — how much the global wind sways it), `collide` (true) and `group`
   (a collision group name or index), `iterations` (12 — for visual ropes).
+- **Climbing:** `climbable = true` (false by default) lets a
+  [platformer controller](#74-platformercontroller--platformer-character-controller) with `climb` on grab the rope,
+  climb it and swing on it; the links of a climbable rope never hold or push such a character.
 - **Breaking:** with `breakForce` the rope snaps where a link is pulled harder than that; `onBreak(rope, piece, x, y)`
   gets the rope, the new piece (or `nil`) and the point where it broke. `Cut` breaks it on purpose.
 - **Look:** `texture` (stretched along the rope, repeating every `tile` units; white by default), `r`, `g`, `b`, `a`,
   `width` (the thickness by default), `z`, `visible`, and `mode = "segments"` to draw every link as its own sprite —
   a chain — instead of one smooth strip.
+- **Light and blending:** `shading = "lit"` lets the scene's point, spot and directional lights, 2D shadows and the
+  ray tracer shade the rope (`"unlit"` by default). `blend` is `"masked"` (the default: pixels with less alpha than
+  `alphaClip`, 0.5 by default, are not drawn), `"translucent"`, `"additive"` or `"opaque"`. `receiveShadows = false`
+  keeps a lit rope lit but out of 2D shadows (`true` by default). They work as the same settings of `Draw`
+  ([Draw state](#draw-state)).
+- **Render layers:** `renderLayers` — a layer name, a list of names and indices or a mask (Default when left out);
+  only cameras that draw one of these layers draw the rope
+  ([Render layers and render to texture](#render-layers-and-render-to-texture)).
 
 | Rope | Returns | Notes |
 | --- | --- | --- |
@@ -34232,6 +37585,7 @@ local cut = rope:Cut(150)                              -- cut 150 units from the
 | `Rope.DestroyAll()` / `Rope.GetCount()` | | |
 | `:GetId()` | `int` | Stable identity of this rope handle; useful for tracking pieces returned by `Cut`. |
 | `:IsValid()` / `:Destroy()` / `:IsPhysical()` | `bool` | |
+| `:SetClimbable(climbable)` / `:IsClimbable()` | — / `bool` | Whether a platformer controller can climb the physical rope; pieces of `Cut` keep it. |
 | `:GetPoints()` | table | `{ x, y }` along the rope, smoothed between physics steps. |
 | `:GetPhysicsPoints()` | table | Current unsmoothed `{ x, y }` positions; use for physics queries. Visual ropes return their current simulated positions. |
 | `:GetSegmentLengths()` | table | Material length of each link, in order from start to end. Pair with `GetPhysicsPoints()` to cut at link boundaries without assuming equal lengths. |
@@ -34242,7 +37596,7 @@ local cut = rope:Cut(150)                              -- cut 150 units from the
 | `:Cut(distance)` | rope or `nil` | Splits the rope `distance` units from the start; returns the piece after the cut. |
 | `:Attach(which, entity, offsetX?, offsetY?, part?)` / `:AttachPoint(which, x, y)` / `:Detach(which)` | `bool` | `which` is `"start"` or `"end"`. |
 | `:IsAttached(which)` / `:GetEndPoint(which)` | `bool` / `x, y` | |
-| `:SetStyle(style)` | — | `texture`, `r`, `g`, `b`, `a`, `width`, `tile`, `z`, `visible`, `mode`. |
+| `:SetStyle(style)` | — | `texture`, `r`, `g`, `b`, `a`, `width`, `tile`, `z`, `visible`, `mode`, `shading`, `blend`, `alphaClip`, `receiveShadows`, `renderLayers`; fields left out keep their values. |
 | `:SetOnBreak(callback)` | — | `nil` removes it. |
 
 ### Physical grips
@@ -34287,8 +37641,10 @@ physics decisions; visual interpolation must not drive a physical constraint.
 `PlatformerController` moves a character the way good platformers feel: quick acceleration, a jump whose height
 depends on how long the button is held, a short **coyote time** after running off a ledge, a **jump buffer** that
 remembers a press made just before landing, a moment of hang time at the top, faster falling, wall slides and wall
-jumps, a dash, ladders, dropping through one-way platforms, slopes and moving platforms. It runs inside the physics
-step on the entity's own Box2D body, so the character still collides, is pushed and stands on platforms as usual.
+jumps, a dash, dropping through one-way platforms, slopes and moving platforms — and, when you turn them on,
+**ledge grabs** with climbing up, **crouching and crawling**, **running up small steps** and **climbing** ladders,
+lines of any shape and physical ropes. It runs inside the physics step on the entity's own Box2D body, so the character
+still collides, is pushed and stands on platforms as usual.
 
 ```lua
 local controller
@@ -34296,8 +37652,9 @@ local controller
 function OnCreate()
     controller = PlatformerController.New(GetEntityId(), {
         maxSpeed = 420, jumpHeight = 200, timeToApex = 0.38,
-        airJumps = 1, wallSlide = true, wallJump = true,
-        dashSpeed = 1100, ladderGroup = "Ladder",
+        airJumps = 1, wallSlide = true, wallJump = true, dashSpeed = 1100,
+        ledgeGrab = true, crouch = true, stepHeight = 16,
+        climb = true, climbGroup = "Climb",
         onEvent = function(event, value)
             if event == "jump" or event == "airJump" then PlaySound("jump") end
             if event == "land" and value > 900 then ShakeCamera(4, 0.15) end
@@ -34308,35 +37665,96 @@ end
 function OnUpdate(dt)
     controller:SetInput(GetAxis("a", "d"), GetAxis("s", "w"), IsActionPressed("Jump"))
     if IsActionJustPressed("Dash") then controller:Dash(GetAxis("a", "d"), GetAxis("s", "w")) end
-    SetAnimBool("onWall", controller:GetState() == "wall")   -- "ground", "air", "wall", "dash" or "climb"
+    SetAnimBool("onWall", controller:GetState() == "wall")   -- "ground", "crouch", "air", "wall", "dash", "climb", "hang" or "climbUp"
+    SetAnimBool("hanging", controller:IsHanging())
     SetAnimFloat("speedX", math.abs(controller:GetVelocity()))
 end
 ```
 
 **Setup.** The entity needs a **Dynamic** Rigidbody with colliders. While the controller is attached it turns the
 body's rotation off, sets the friction of its colliders to 0 (so it does not stick to walls) and handles gravity
-itself; `Destroy` and `SetEnabled(false)` put all three back. The body's gravity scale multiplies the controller's
-gravity, so a low-gravity zone still works.
+itself; `Destroy` and `SetEnabled(false)` put all three back and stand up a character the controller crouched. The
+body's gravity scale multiplies the controller's gravity, so a low-gravity zone still works.
 
 **Input.** Call `SetInput(moveX, moveY, jumpHeld)` every frame (values from -1 to 1). A press of the jump button is
 remembered for `jumpBuffer` seconds; releasing it early makes the jump lower. `Jump(holdTime?)` presses the jump
-for an AI or a cutscene. `moveY` pushed down drops through one-way platforms together with a jump
-(`dropWithJump`), climbs down ladders and falls faster (`fastFallSpeed`).
+for an AI or a cutscene. `moveY` pushed up climbs up ledges, ladders, lines and ropes; pushed down it drops through
+one-way platforms together with a jump (`dropWithJump`), crouches, climbs down and falls faster (`fastFallSpeed`).
 
 **Jumps.** `jumpHeight` and `timeToApex` set the jump — the controller works out the gravity and the jump speed from
 them. Releasing the jump early multiplies gravity by `jumpCutGravity`, falling by `fallGravity`, and near the top of a
 held jump (while the vertical speed is below `apexThreshold`) by `apexGravity`, for a short floaty moment.
 `airJumps` adds double jumps (`airJumpHeight` each), `coyoteTime` lets a jump start a little after leaving a ledge.
 
-**Walls, dashes, ladders.** With `wallSlide`, pressing towards a wall in the air slows the fall to `wallSlideSpeed`;
-with `wallJump`, jumping from a wall throws the character away from it (`wallJumpSpeed`, `wallJumpHeight`) and
-ignores the stick for `wallJumpLock` seconds. A dash flies at `dashSpeed` for `dashTime` in the given direction (or
-the facing one), ignores gravity, has a `dashCooldown` and `airDashes` per jump; landing refills both. Ladders are
-sensors in the collision group named by `ladderGroup`: pushing up or down on them starts climbing at `climbSpeed`.
+**Walls and dashes.** With `wallSlide`, pressing towards a wall in the air slows the fall to `wallSlideSpeed`; with
+`wallJump`, jumping from a wall throws the character away from it (`wallJumpSpeed`, `wallJumpHeight`) and ignores the
+stick for `wallJumpLock` seconds. A dash flies at `dashSpeed` for `dashTime` in the given direction (or the facing
+one), ignores gravity, has a `dashCooldown` and `airDashes` per jump; landing refills both. A dash also lets go of a
+ledge, ladder, line or rope.
+
+**Ledges.** With `ledgeGrab`, pushing towards a wall in the air grabs its top edge, and the character hangs with its
+hands on it. The hands are at the top of the body plus `hangOffset`, so 0 hangs the head level with the edge. An edge
+counts when it is the top of a solid wall at most `ledgeReach` units in front of the body, from `ledgeGrabHeight` units
+below the hands to a fifth of that above them, when there is room to hang and to climb up, and when the jump would not
+carry the character over it anyway. While hanging, up or jump climbs up in `climbUpTime` seconds — up along the wall,
+then over the edge, crouched when only a crouched character fits on top (with `crouch`); jump with the stick pointing
+away jumps off the wall (a wall jump with `wallJump`, an ordinary jump without it); down lets go. An edge on a moving
+body carries the character with it, and an edge that is taken away — a dug-out tile — lets go. One-way platforms are
+not grabbed.
+
+**Crouching and crawling.** With `crouch`, holding down on the ground crouches: the colliders are squashed toward the
+feet to `crouchHeight` of their height — as [`Crouch`](#jump-and-crouch) does, so a crouch reaches snapshots and the
+network — and the character moves at `crawlSpeed`. Releasing down stands it up as soon as there is room overhead; a
+jump from a crouch needs that room too. While `crouch` is on, the controller crouches and stands the character itself:
+do not call `Crouch` or `UnCrouch` for it. With `ledgeGrab` and `crawlToHang`, crawling off the edge of solid ground
+makes the character hang from that edge, facing it; release down and press it again to let go.
+
+**Steps.** `stepHeight` lets the character run up a step that high without jumping when there is room on top: it is
+lifted onto the step and held at its height for up to 0.3 seconds while it moves on. 0 turns this off; going down
+steps is `groundSnap`.
+
+**Climbing.** With `climb`, the character climbs three kinds of things:
+
+- **Ladders** — shapes in the collision group named by `climbGroup` (sensors, or any shape that is not a chain):
+  pushing up or down on them starts climbing, and the character moves freely inside at `climbSpeed`.
+- **Climb lines** — ladders, vines and poles of any shape: [chain colliders](#polygon-and-chain-colliders) in the
+  `climbGroup` group, drawn in the editor, and lines added from code with `PlatformerController.AddClimbLine(points)`.
+  Pushing up with the hands within `climbReach` of a line grabs it, also in a jump; pushing down while standing just
+  above a line goes down onto it. Up and down climb along the line at `climbSpeed`; only the parts steeper than 45°
+  are climbed. At the top end — or where the line turns flat — the character climbs onto a ledge within reach, even
+  without `ledgeGrab`, or steps onto the ground under its feet, such as a one-way platform the line passes through; at
+  the bottom end it lets go, and on solid ground it steps off. The middle of the character follows the line, with the
+  hands at the top of the body plus `gripOffset`. A chain on a moving body carries the character with it.
+- **Ropes** — physical [ropes](#73-rope--ropes-and-chains) made with `climbable = true`, grabbed the same way at any
+  part. The character hangs on a [rope grip](#physical-grips): gravity pulls it and its weight loads the rope. Up and
+  down move the grip at `climbSpeed`, left and right swing the rope (`swingAcceleration` up to `swingSpeed`). Going
+  down onto a rope from above, the character first moves into place and then grabs.
+
+A jump from a ladder, line or rope jumps off — from a rope keeping its swing; down with a jump lets go. After letting
+go of a ledge, ladder, line or rope the character does not grab one again for a quarter of a second, and after
+climbing onto a ledge or off the top of a line it climbs again only when up is pressed anew. Grabbing a ledge or
+starting to climb gives back the air jumps; dashes come back on landing. While climbing, the character passes through
+one-way platforms. The shapes of the climb group and climbable ropes never hold or push a character whose controller
+has `climb` on, and its ground and wall probes do not see them; the climb group must still collide with at least one
+group, because physics queries do not see the shapes of a group that collides with nothing.
 
 **Ground.** The ground is probed under the body every step: slopes up to `maxSlope` degrees count as ground, the
 character walks along them without sliding or bouncing and stays glued to steps down up to `groundSnap` units.
-Standing on a moving body carries the character with it, and a dynamic body under it feels its weight.
+Standing on a moving body carries the character with it, and a dynamic body under it feels its weight. The ground
+and wall probes see the solid shapes the body collides with by the collision matrix — never the entity's own bodies,
+such as separate collider bodies and skeleton bones, nor entities it [ignores](#ignoring-collisions-between-two-entities).
+[`SetGroundProbe`](#gravity-and-state) narrows the collision groups that count as ground, walls and ledges; its
+distance is not used here, `groundSnap` is.
+
+**Snapshots and network.** The settings and state of the controller of every entity — jumps, dash, crouch, hanging,
+climbing up and climbing, with their timers — are part of
+[scene state snapshots](#scene-state-snapshot-save-states-checkpoints-rollback) and rollback, so a load goes on exactly
+where the save was: a rope grip is taken again at the same distance along the rope, a controller the entity no longer
+has is made again with the saved settings, and a controller made after the save is removed. The `onEvent` callback is
+not saved — a controller made again by a load has none until a script sets it. Lines of `AddClimbLine` are not part of
+snapshots, like ropes. With [replica script gating](#automatic-replication-recommended) on, a network client does not
+run the controllers of replicated entities that the server or another player owns either: the host moves them, and the
+client only applies the replicated state.
 
 | Event (`onEvent(event, value)`) | When | `value` |
 | --- | --- | --- |
@@ -34346,24 +37764,36 @@ Standing on a moving body carries the character with it, and a dynamic body unde
 | `"drop"` | Drops through a one-way platform | |
 | `"dash"` / `"dashEnd"` | A dash starts / ends | |
 | `"wallSlide"` | Starts sliding down a wall | |
-| `"climb"` | Starts climbing a ladder | |
+| `"crouch"` / `"stand"` | Crouches / stands up | |
+| `"ledgeGrab"` | Grabs a ledge | |
+| `"climbUp"` | Starts climbing up onto a ledge | |
+| `"climb"` | Starts climbing a ladder, line or rope | |
+| `"letGo"` | Lets go of a ledge, ladder, line or rope — not with a jump, a dash or `Launch` | |
 
 | PlatformerController | Returns | Notes |
 | --- | --- | --- |
 | `PlatformerController.New(entity, options?)` | controller or `nil` | Replaces a controller the entity already has. |
 | `PlatformerController.Get(entity)` / `GetCount()` / `DestroyAll()` | | |
+| `PlatformerController.AddClimbLine(points)` | `int` | A climb line through the [points](#points-and-polygons), in any order of its ends; 0 with a warning without two different points. |
+| `PlatformerController.RemoveClimbLine(id)` / `ClearClimbLines()` | `bool` / — | |
 | `:Configure(options)` / `:Destroy()` / `:IsValid()` / `:GetEntity()` | | |
 | `:SetEnabled(enabled)` / `:IsEnabled()` | | Disabled: the body behaves like any other physics body. |
 | `:SetInput(moveX, moveY?, jumpHeld?)` | — | Every frame. |
 | `:Jump(holdTime?)` / `:ReleaseJump()` | — | `holdTime` defaults to a full jump. |
 | `:Dash(directionX?, directionY?)` / `:CanDash()` | — / `bool` | |
 | `:DropThrough()` | — | Drops through the one-way platform under the character. |
-| `:Launch(velocityX, velocityY, lockTime?)` | — | Springs, knockback: sets the velocity and ignores the stick for `lockTime` seconds. |
+| `:Launch(velocityX, velocityY, lockTime?)` | — | Springs, knockback: lets go of anything held, sets the velocity and ignores the stick for `lockTime` seconds. |
+| `:LetGo()` | — | Lets go of a ledge, ladder, line or rope — damage, a cutscene. |
 | `:Refill()` | — | Gives back air jumps and dashes — a pickup. |
 | `:IsGrounded()` / `:IsJumping()` / `:IsFalling()` | `bool` | |
 | `:GetWallSide()` | `int` | `-1` wall on the left, `1` on the right, `0` none. |
-| `:IsWallSliding()` / `:IsDashing()` / `:IsClimbing()` / `:IsOnLadder()` / `:IsDropping()` | `bool` | |
-| `:GetState()` | `string` | `"ground"`, `"air"`, `"wall"`, `"dash"` or `"climb"`. |
+| `:IsWallSliding()` / `:IsDashing()` / `:IsDropping()` | `bool` | |
+| `:IsCrouching()` / `:IsHanging()` / `:IsClimbingUp()` | `bool` | |
+| `:IsClimbing()` / `:IsOnLadder()` | `bool` | Climbing a ladder, line or rope / inside a ladder of the climb group. |
+| `:GetClimbKind()` | `string` or `nil` | `"ladder"`, `"line"` or `"rope"` while climbing. |
+| `:GetClimbRope()` | rope or `nil` | The rope being climbed. |
+| `:GetLedge()` | `x, y, side` | The corner of the ledge held or climbed onto; `side` is `1` for a ledge on the right, `-1` on the left, `0` without one. |
+| `:GetState()` | `string` | `"ground"`, `"crouch"`, `"air"`, `"wall"`, `"dash"`, `"climb"`, `"hang"` or `"climbUp"`. |
 | `:GetFacing()` / `:SetFacing(direction)` | `1` or `-1` | |
 | `:GetVelocity()` / `:GetGroundNormal()` | `x, y` | |
 | `:GetGroundEntity()` | entity or `nil` | |
@@ -34375,15 +37805,18 @@ Standing on a moving body carries the character with it, and a dynamic body unde
 | `maxSpeed` | 400 | `wallSlide` / `wallSlideSpeed` | false / 180 |
 | `acceleration` / `deceleration` | 4000 / 5000 | `wallJump` / `wallJumpSpeed` / `wallJumpHeight` / `wallJumpLock` | false / 380 / 160 / 0.15 |
 | `airControl` | 0.65 | `dashSpeed` (0 = no dash) / `dashTime` / `dashCooldown` / `airDashes` | 0 / 0.15 / 0.25 / 1 |
-| `jumpHeight` / `timeToApex` | 192 / 0.4 | `ladderGroup` / `climbSpeed` | none / 200 |
-| `airJumps` / `airJumpHeight` | 0 / jump height | `dropTime` / `dropWithJump` | 0.2 / true |
-| `jumpCutGravity` / `fallGravity` | 2.5 / 1.6 | `maxSlope` (degrees) / `groundSnap` | 50 / 8 |
-| `apexThreshold` / `apexGravity` | 60 / 0.5 | `coyoteTime` / `jumpBuffer` | 0.1 / 0.12 |
-| `maxFallSpeed` / `fastFallSpeed` | 1100 / 1600 | `inputDeadZone` | 0.2 |
+| `jumpHeight` / `timeToApex` | 192 / 0.4 | `ledgeGrab` / `ledgeReach` / `ledgeGrabHeight` | false / 8 / 24 |
+| `airJumps` / `airJumpHeight` | 0 / jump height | `hangOffset` / `climbUpTime` | 0 / 0.25 |
+| `jumpCutGravity` / `fallGravity` | 2.5 / 1.6 | `crouch` / `crouchHeight` / `crawlSpeed` / `crawlToHang` | false / 0.5 / 150 / true |
+| `apexThreshold` / `apexGravity` | 60 / 0.5 | `climb` / `climbGroup` / `climbSpeed` / `climbReach` | false / none / 200 / 16 |
+| `maxFallSpeed` / `fastFallSpeed` | 1100 / 1600 | `gripOffset` / `swingAcceleration` / `swingSpeed` | 0 / 1200 / 600 |
+| `coyoteTime` / `jumpBuffer` | 0.1 / 0.12 | `dropTime` / `dropWithJump` | 0.2 / true |
+| `maxSlope` (degrees) / `groundSnap` | 50 / 8 | `stepHeight` (0 = off) / `inputDeadZone` | 0 / 0.2 |
 
 > Speeds are world units per second, times are seconds; the defaults suit a character about one 64-unit tile tall.
-> Controllers are removed when Play stops, when the level changes and when their entity is destroyed. The older
-> jump helpers (`Jump`, `JumpForce`, `StopJump`) keep working for simple characters without a controller.
+> Controllers are removed when Play stops, when the level changes and when their entity is destroyed; climb lines are
+> removed when Play stops and when the level changes. The older jump helpers (`Jump`, `JumpForce`, `StopJump`) keep
+> working for simple characters without a controller.
 
 ---
 
@@ -34551,6 +37984,154 @@ if state == "battery" and percent >= 0 and percent < 20 then Settings.SetFPSLimi
 ```
 
 > Functions that need a window return `false` before it exists and on platforms that do not support them.
+
+### Window — title, position, state and limits
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `System.CanControlWindow(feature?)` | `bool` | Without an argument, whether the game can change its window here at all. With `"title"`, `"position"`, `"minimize"`, `"maximize"`, `"restore"`, `"alwaysOnTop"`, `"minimumSize"`, `"resizable"` or `"confineCursor"`, whether that feature works here — hide an option the player cannot use. |
+| `System.SetWindowTitle(title)` | `bool` | Text of the title bar, the taskbar button and Alt+Tab; on the Web, the title of the browser tab. |
+| `System.GetWindowTitle()` | `string` | |
+| `System.SetWindowPosition(x, y, display?)` | `bool` | Puts the bottom-left corner of the game area `x` pixels right and `y` pixels up from the bottom-left corner of monitor `display` — an index from `Settings.GetDisplays()`, the window's current monitor by default. A maximized window is restored first. |
+| `System.GetWindowPosition()` | `x, y, display` | The same numbers for where the window is now; `nil, nil, nil` where the position cannot be read. |
+| `System.CenterWindow(display?)` | `bool` | Centers the window on its monitor or on monitor `display`. |
+| `System.MinimizeWindow()` | `bool` | |
+| `System.MaximizeWindow()` | `bool` | Only a window that can be resized can be maximized. |
+| `System.RestoreWindow()` | `bool` | Back to the normal size from minimized or maximized. |
+| `System.GetWindowState()` | `string` | `"normal"`, `"minimized"`, `"maximized"` or `"fullscreen"`; `""` while there is no window. |
+| `System.SetWindowAlwaysOnTop(enabled)` | `bool` | Keeps the window above other windows — a small companion game, a timer, a stream overlay. |
+| `System.IsWindowAlwaysOnTop()` | `bool` | |
+| `System.SetWindowMinimumSize(width, height)` | `bool` | The smallest size in pixels the player can drag the window down to; `0` removes the limit on that side. Values from 0 to 16384. |
+| `System.GetWindowMinimumSize()` | `width, height` | `0, 0` when there is no limit. |
+| `System.SetWindowResizable(enabled)` | `bool` | Whether the player can resize and maximize the window; turning it off restores a maximized window first. |
+| `System.IsWindowResizable()` | `bool` | |
+
+```lua
+System.SetWindowMinimumSize(800, 450)
+
+if System.CanControlWindow("position") then
+    local x, y, display = System.GetWindowPosition()
+    Print("Window at " .. x .. ", " .. y .. " on monitor " .. display)
+end
+
+function OnWindowStateChanged(state)
+    if state == "minimized" and not IsPaused() then PauseGame() end
+end
+```
+
+**Coordinates.** As everywhere in the engine, positions count from the bottom left with Y going up: `x`, `y` is the
+bottom-left corner of the game area — the part of the window the game draws into, without the title bar and borders —
+measured from the bottom-left corner of the monitor. Monitors are numbered as in `Settings.GetDisplays()`, from 0.
+
+**Windowed mode only.** `SetWindowPosition` and `CenterWindow` refuse a fullscreen window with a warning — switch it
+with `Settings.SetWindowMode("windowed")` first, or send a fullscreen game to another monitor with
+`Settings.SetDisplay` — and a minimized one. `MaximizeWindow` refuses a fullscreen window and a window that cannot be
+resized.
+
+**Where it works.**
+
+| Platform | Window features |
+| --- | --- |
+| Windows, macOS, Linux (X11) | All of them. |
+| Linux (Wayland) | All but `"position"` (`SetWindowPosition`, `GetWindowPosition`, `CenterWindow`) and `"alwaysOnTop"`: under Wayland only the compositor places windows and stacks them. |
+| Web | `"title"` only — the title of the browser tab. The page owns everything else. |
+| Android | `"minimize"` only — it sends the game to the background, like the Home button. |
+| iOS, Xbox | None: the system owns the window. |
+
+What a platform cannot do returns `false` (and `GetWindowPosition` returns `nil`); `System.CanControlWindow` gives
+the same answers in advance. Reading functions — `GetWindowTitle`, `GetWindowState`, `IsWindowAlwaysOnTop`,
+`GetWindowMinimumSize`, `IsWindowResizable` — work everywhere a window exists.
+
+**In the editor.** While Play runs, these functions act on the editor window, since that is the window the game runs
+in there, so a script can try its title, position and limits without a build. When Play stops, the editor puts back
+everything the game changed: title, position, size, maximized state, minimum size, resizability and always-on-top.
+Outside Play they do nothing and return `false`, and the log says so once.
+
+**Project settings.** [Preferences → Engine](Editor-EN-DOC.md#101-engine) → **Window Settings** has the starting
+values of a built game: **Resizable Window**, **Minimum Window Width**, **Minimum Window Height**, **Always on Top**
+and **Confine Cursor to Window**. They are applied when the game starts, where the platform supports them, and
+scripts can change them afterwards; they are not applied in the editor. Where the player left the window is restored
+by `Settings.Save()` (see [Save/load settings](#saveload-settings)).
+
+### System information
+
+```lua
+local info = System.GetInfo()
+Print(info.osName .. " | " .. info.cpu .. " (" .. info.cpuCores .. " cores) | " .. info.ramMB .. " MB")
+Print(info.gpu .. " | " .. info.renderer .. " | driver " .. info.gpuDriver)
+if info.ramMB > 0 and info.ramMB < 4096 then Settings.SetRenderScale(0.75) end
+```
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `System.GetInfo()` | table | What the game runs on — for a support screen, a bug report, a hardware-based default. |
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `platform` | string | The build's platform, the same as `Settings.GetPlatform()`: `"Windows"`, `"Linux"`, `"macOS"`, `"Android"`, `"iOS"`, `"Web"` or `"Xbox"`. |
+| `os` | string | The operating system: `"Windows"`, `"Linux"`, `"macOS"`, `"Android"`, `"iOS"` or `"Xbox"`. On the Web, the system the browser runs on (`"ChromeOS"` too), `""` when it cannot be told. |
+| `osVersion` | string | For example `"10.0.26100.2314"`, `"24.04"`, `"14.5"`, `"15"`. |
+| `osName` | string | A readable name: `"Windows 11 Pro 24H2"`, `"Ubuntu 24.04.1 LTS"`, `"macOS 14.5"`, `"Android 15 (API 35)"`. |
+| `architecture` | string | The device's processor architecture: `"x64"`, `"arm64"`, `"x86"` or `"arm32"` — an x64 game on an Arm PC reports `"arm64"`, while `Settings.GetArch()` names the build. On the Web, `"wasm32"` or `"wasm64"`. |
+| `cpu` | string | The processor name; the chip on phones; the processor family on Xbox. |
+| `cpuCores`, `cpuThreads` | int | Physical cores and logical processors. On the Web both are the browser's `hardwareConcurrency`. |
+| `ramMB` | int | Memory in MB. On the Web, the browser's rounded `deviceMemory` — most browsers cap it at 8 GB and some do not tell (`0`). |
+| `gpu` | string | The graphics adapter. On the Web, the name the browser gives, which may be generic. |
+| `gpuVendor` | string | `"NVIDIA"`, `"AMD"`, `"Intel"`, `"Apple"`, `"Qualcomm"`, `"ARM"`, `"Imagination"`, `"Samsung"`, `"Broadcom"`, `"Microsoft"`, `"Mesa"`, `"Google"`, `"Huawei"`, or the name the driver reports. |
+| `gpuDriver` | string | The driver version with Direct3D 12 and Vulkan (on Apple, the MoltenVK version); with OpenGL and OpenGL ES, the `GL_VERSION` string, which carries the driver version; `""` with native Metal, on the Web and on Xbox. |
+| `vramMB` | int | Video memory in MB as Direct3D 12, Vulkan and Metal report it; with OpenGL only on NVIDIA; `0` when unknown, always on the Web. |
+| `renderer` | string | The graphics backend in use: `"Direct3D 12"`, `"Vulkan"`, `"Metal"`, `"Metal (MoltenVK)"`, `"Metal (ANGLE)"`, `"OpenGL 4.6"`, `"OpenGL 3.3"`, `"OpenGL ES 3.2"`, `"OpenGL ES 3.0"`, `"WebGL 2.0"`, `"WebGPU"`, or `"Null"` in a headless run. |
+| `device` | string | Maker and model on Windows, Linux and Android, the model identifier on Apple (`"MacBookPro18,1"`, `"iPhone15,2"`), the console on Xbox (`"Xbox Series X"`); `""` on the Web and when the system does not tell. |
+| `browser` | string | On the Web, the browser and its version, such as `"Firefox 133.0"`; `""` elsewhere. |
+| `locale` | string | The system's preferred language and region, such as `"en-US"` or `"ru-RU"`. |
+| `language` | string | Its language alone, such as `"en"` or `"ru"`. |
+
+The values are read once, at the first call; the graphics fields are filled once the renderer is running. What a
+system does not report is `""` or `0`. On the Web everything comes from the browser and is approximate: the operating
+system is read from the user agent, which shows Windows 10 and 11 the same way (`"Windows 10 or 11"`).
+
+### Message box
+
+```lua
+System.ShowMessageBox("Save failed", "The save could not be written. Try again?",
+    { type = "warning", buttons = { "Retry", "Cancel" } },
+    function(button, label)
+        if button == 1 then SaveGame() end    -- SaveGame is your own function
+    end)
+```
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `System.ShowMessageBox(title, message, options?, callback?)` | `bool` | A modal message box with 1 to 3 buttons. `false` with a warning when the options are wrong, and `false` when there is no window (a headless run, a dedicated server); the callback is then not called. |
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `type` | `"info"` | `"info"`, `"warning"` or `"error"` — the icon and colour of the box. |
+| `buttons` | `{ "OK" }` | One label, or a list of 1 to 3 labels, left to right. |
+| `default` | `1` | Number of the button that Enter — or A on a gamepad — presses. |
+| `cancel` | the last button | Number of the button that Escape — or B on a gamepad — presses, and that closing the box counts as. |
+
+`callback(button, label)` gets the number of the pressed button, from 1, and its label. `button` is `0` and `label`
+is `""` when the box could not be shown.
+
+**The game waits for the answer.** While the box is open the game stands still — no updates, no rendering, no game
+sound — on every platform: on Windows, macOS, Linux, Android and iOS the system dialog holds the frame, and on the Web
+and Xbox, where the dialog does not block, the engine suspends the game until the player answers. The box opens at
+the end of the frame that asked for it; the callback runs at the start of a later frame, before the scripts update.
+A box asked for while another is open waits for its turn. A pointer held inside the window — by `SetCursorConfined`
+or relative mouse mode — is let go while the box is open and taken back afterwards. Everything waits, an online
+session included, so keep message boxes out of the middle of a network match.
+
+**How it looks.** Windows, macOS, Linux, Android and iOS show a native message box. The Web shows an HTML dialog over
+the page that works with the mouse, the keyboard — arrows and Tab move between the buttons, Enter and Space press,
+Escape cancels — and a gamepad — the D-pad or left stick moves, A presses, B cancels; a game in canvas fullscreen
+leaves fullscreen while it is open and goes back when the answer is given with the mouse or keyboard (browsers do
+not allow it after a gamepad press). Xbox shows the console's own dialog, which has no icon for the type.
+
+**When the callback is dropped.** If the script that passed the callback is gone before the answer — its entity was
+destroyed, the widget unloaded, the class script reloaded — the callback is not called. Starting and stopping Play
+in the editor drops the boxes still waiting and their callbacks; during Play the box appears over the editor, and the
+editor waits too.
 
 ---
 
@@ -35007,5 +38588,773 @@ the ambient temperature), a pressure map and the gameplay light map.
 > The pixel world, its materials, callbacks and settings are cleared when Play stops and when the level changes. The
 > simulation is spread over the engine's worker threads inside each tick; every `PixelWorld` call runs on the game
 > thread between ticks, so it is always safe, and the random choices of the simulation come from `seed`.
+
+---
+
+## 79. CrashReport — Crash Report Context and Non-Fatal Errors
+
+> **Type:** Global module `CrashReport`.
+
+When a built game crashes, the engine writes a crash report — stack trace, system and graphics information, the end of
+the log — and can send it to the game's **Crash Report URL**
+([Profiling & Building → Crash Reporter](Profiling-And-Building-EN-DOC.md#73-crash-reporter)). `CrashReport` adds
+what only the game knows: **keys** — the level, the game mode, the version of the save — and **breadcrumbs**, a short
+trail of what the player did last. Every crash report carries them in a **GAME CONTEXT** section. `SendError` writes
+the same kind of report for an error the game survived — save data that could not be applied, a state that should
+never happen — without stopping the game.
+
+```lua
+CrashReport.SetKey("level", "Forest-2")
+CrashReport.SetKey("hardMode", true)
+CrashReport.AddBreadcrumb("Opened the shop", "ui")
+
+local ok, err = pcall(ApplySaveData, saveData)    -- ApplySaveData is your own function
+if not ok then
+    CrashReport.SendError("Save data could not be applied", tostring(err))
+end
+```
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `CrashReport.SetKey(key, value)` | `bool` | Adds or replaces a key. `value` is a string, a number or a boolean and is stored as text; `nil` removes the key. Up to 64 keys; a key is 1 to 64 bytes and not blank, a longer value is cut at 1024 bytes. `false` with a warning for another type of value, a blank or too long key, or a 65th key. |
+| `CrashReport.GetKey(key)` | `string` or `nil` | |
+| `CrashReport.RemoveKey(key)` | `bool` | `false` when there was no such key. |
+| `CrashReport.ClearKeys()` | — | |
+| `CrashReport.GetKeys()` | table | `{ [key] = value }`, values as text. |
+| `CrashReport.AddBreadcrumb(message, category?)` | `bool` | Adds a step to the trail, stamped with the time since the game started. The last 100 are kept; a message is cut at 512 bytes, a category at 64. `false` for an empty message. |
+| `CrashReport.GetBreadcrumbs()` | table | `{ { time, category, message }, ... }`, oldest first; `time` in seconds since the game started — in the editor, since the editor started. |
+| `CrashReport.ClearBreadcrumbs()` | — | |
+| `CrashReport.SendError(message, details?)` | `bool` | Writes an **error report** with `message`, the optional `details`, the Lua stack trace of the call, the keys and breadcrumbs, system information and the end of the log, and sends it when allowed (below). `true` when the report was taken; `false` for an empty message, a repeated error or past the limit. |
+| `CrashReport.SetUploadAllowed(allowed)` | — | Lets `SendError` send its reports to the Crash Report URL. Off at every start. |
+| `CrashReport.IsUploadAllowed()` | `bool` | What the game set. |
+| `CrashReport.CanUpload()` | `bool` | Whether a report would really be sent now: upload allowed, a built game and a valid Crash Report URL. |
+
+**Text is cleaned.** Line breaks, tabs and other control characters in keys, values, messages and categories become
+spaces, and spaces at both ends are removed, so a report keeps one entry per line. Keys and breadcrumbs live in
+memory only: nothing is saved, and every launch starts empty. They travel with the reports, so keep names, e-mail
+addresses, passwords and other personal data out of them.
+
+**Error reports.** `SendError` builds the report in the background, so the frame does not wait for it, and writes it
+next to the crash reports in `Saved/CrashReports/` as `...-ErrorReport-<time>-<number>.txt`
+([where player data lives](Profiling-And-Building-EN-DOC.md#75-where-a-shipped-game-keeps-its-player-data)). The
+report starts with an `ERROR REPORT` header — `Signal/Error: Non-fatal error`, the message as the description —
+followed by system information, the game context, `ERROR DETAILS`, `SCRIPT STACK TRACE` and the session log. The
+player sees nothing, and the game goes on. A session writes at most 10 error reports, and the same message with the
+same details only once; the 15 newest error reports are kept, as crash reports are. The stack trace is taken where
+`SendError` is called, so call it from the code that met the problem.
+
+**Sending needs the player's consent.** An error report holds the end of the log and system information, so the
+engine sends none until the game calls `CrashReport.SetUploadAllowed(true)`, usually after the player agreed in a
+privacy or options menu. The permission is off at every launch: keep the player's choice in your own save data and
+set it again at start. When it is allowed, the report goes to the **Crash Report URL** with the same JSON body as a
+crash report and `signal` set to `"Non-fatal error"`; a report that could not be sent is queued and sent again at
+the next launch, as a crash report is. Without a URL, or without permission, the report is only written to the file.
+
+**In the editor.** Keys and breadcrumbs work during Play, and if the editor itself crashes during Play its crash
+report includes them. `SendError` writes its report file but never sends it: crash reports of the editor go to the
+engine developers, not to your server. Starting and stopping Play clears the keys, breadcrumbs, upload permission
+and the per-session limit.
+
+**Platforms.** Windows, Linux, macOS, Android and iOS write and send reports as described. On the Web the report file
+is kept in the browser's storage for the site, and the upload uses `fetch`: the Crash Report URL must accept
+cross-origin requests from the game's page (CORS), and a report that could not be sent is not tried again. On Xbox
+the console's own crash reporting is used and the engine writes no report files: keys and breadcrumbs are kept and
+can be read, `SendError` writes the error with its stack trace, keys and breadcrumbs to the log and returns `false`,
+and `CanUpload()` is always `false`.
+
+> Mods can use `CrashReport` too: their keys and breadcrumbs go into the same reports, and they can change the upload
+> permission just as the game can — a game that must keep that decision to itself starts the mods on its own
+> ([Mods started by the game](#mods-started-by-the-game)). Worker machines have no `CrashReport`: send the error to
+> the owner with `Worker.Send` and report it there.
+
+---
+
+## 80. Geometry — Polygons, Clipping, Offsets and Contours
+
+> **Type:** Global module `Geometry`. Available in class, level, widget and [worker](#worker--background-lua-machines)
+> scripts and in mods.
+
+`Geometry` works with polygons in native code: measuring and testing them, building and editing outlines, cutting
+them with boolean operations, growing and shrinking them, splitting them into triangles or convex pieces, and
+tracing outlines out of a grid or an image. Use it for destructible terrain, fog and territory shapes, area triggers,
+procedural islands and caves, hit tests against odd shapes, or the outline of a
+[polygon collider](#polygon-and-chain-colliders).
+
+```lua
+local island = Geometry.Star(0, 0, 400, 260, 9)                 -- a 9-pointed outline around 0, 0
+local crater = Geometry.RegularPolygon(120, 40, 90, 24)          -- a 24-sided circle
+local land = Geometry.Difference(island, crater)                 -- the island with a bite taken out
+local coast = Geometry.Offset(land, 30, { join = "round" })      -- a beach 30 units wide around it
+
+if Geometry.ContainsPoint(land[1], GetPosition().x, GetPosition().y) then
+    Print("standing on land, " .. math.floor(Geometry.Area(land[1])) .. " square units")
+end
+```
+
+### Points and polygons
+
+A **point list** is a table of points in order. Each function accepts any of these forms, also mixed:
+
+```lua
+local a = { { x = 0, y = 0 }, { x = 100, y = 0 }, { x = 50, y = 80 } }   -- { x =, y = } tables
+local b = { { 0, 0 }, { 100, 0 }, { 50, 80 } }                           -- { x, y } pairs
+local c = { 0, 0, 100, 0, 50, 80 }                                       -- a flat list of numbers
+local d = { Vec2(0, 0), Vec2(100, 0), Vec2(50, 80) }                     -- Vec2 values
+```
+
+A **polygon** is a closed point list — the last point connects back to the first, so do not repeat the first point.
+It may carry holes in a `holes` field: `{ {0,0}, {300,0}, {300,200}, {0,200}, holes = { { {100,50}, {200,50}, {150,150} } } }`.
+The winding does not matter on input. Where a function takes **polygons**, pass one polygon or a list of them; a list
+is treated as one area, so overlapping polygons merge.
+
+Results come back as `{ { x =, y = }, ... }` points. Polygons from the clipping, offset and tracing functions are
+cleaned: outlines run counter-clockwise, holes clockwise, and points that repeat or lie on a straight line are
+removed. Lists of polygons are tables of such polygons, each with its own `holes` when it has any.
+
+Coordinates follow the engine: X to the right, Y up, positive angles clockwise. Any unit works — world units, tiles,
+the cells of a map — as long as one call uses one unit. A call reads at most 1 000 000 points; bad input (a point
+without numbers, a number that is not finite) raises a Lua error that names the function, e.g.
+`Geometry.Area: point 3 of the polygon needs numeric x and y`.
+
+### Measuring
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Geometry.Area(polygon)` | `number` | Area of the outline minus its holes; never negative. |
+| `Geometry.SignedArea(points)` | `number` | Positive when the outline runs counter-clockwise, negative clockwise. Holes are ignored. |
+| `Geometry.IsClockwise(points)` | `bool` | `SignedArea(points) < 0`. |
+| `Geometry.Perimeter(polygon)` | `number` | Length around the outline and every hole. |
+| `Geometry.Length(points)` | `number` | Length of an open line through the points, without the closing edge. |
+| `Geometry.Centroid(polygon)` | `x, y` | Centre of mass of the area, holes included. A polygon without area gives the average of its points. |
+| `Geometry.Bounds(points)` | `minX, minY, maxX, maxY` | Bounding box; all zero for an empty list. |
+| `Geometry.IsConvex(points)` | `bool` | `true` for a convex outline without holes. |
+| `Geometry.IsSimple(polygon)` | `bool` | `true` when no edge crosses another and every hole lies inside the outline without touching another hole — a polygon every function here handles as drawn. |
+
+### Points, lines and polygons
+
+```lua
+local hit = Geometry.Raycast(wall, x, y, x + 500, y)              -- the first edge on the way
+if hit.hit then SpawnSpark(hit.x, hit.y, hit.normalX, hit.normalY) end   -- SpawnSpark is your own function
+
+local px, py, distance = Geometry.ClosestPoint(path, mouseX, mouseY, false)   -- snap to a road (an open line)
+```
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Geometry.ContainsPoint(polygon, x, y)` | `bool` | Inside the outline and outside every hole. A point on an edge counts as inside. |
+| `Geometry.Distance(polygon, x, y)` | `number` | Distance to the nearest edge: negative inside, positive outside, `0` on an edge. |
+| `Geometry.ClosestPoint(points, x, y, closed?)` | `x, y, distance, edge, hole` | Nearest point on the edges. `closed` (`true`) treats the points as a polygon with its holes; `false` as an open line. `edge` is the number of the edge from point `edge` to the next one; `hole` is `0` on the outline, `n` on the `n`-th hole. |
+| `Geometry.Raycast(polygon, x1, y1, x2, y2)` | table | The first edge crossed on the way from `x1, y1` to `x2, y2`: `{ hit, x, y, normalX, normalY, fraction, distance, edge, hole }`. `normalX, normalY` face the side the ray came from; `fraction` is from 0 to 1 along the way. Without a hit: `hit = false`, the end point, `fraction = 1`. |
+| `Geometry.Intersections(polygon, x1, y1, x2, y2)` | table | Every edge crossing on the way, nearest first, each like `Raycast`'s result. |
+| `Geometry.Overlaps(a, b)` | `bool` | The two areas share some area. Edges that only touch do not count. |
+| `Geometry.ContainsPolygon(outer, inner)` | `bool` | Every part of `inner` lies inside `outer`. |
+
+### Building and editing
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Geometry.ConvexHull(points)` | points | The smallest convex outline around the points, counter-clockwise. |
+| `Geometry.Simplify(points, tolerance, closed?)` | points | Removes points that stray less than `tolerance` from a straight line (Douglas–Peucker). `closed` (`false`) treats the points as a polygon and simplifies its holes too; holes that collapse are dropped. |
+| `Geometry.Smooth(points, iterations?, closed?)` | points | Rounds the corners by cutting them (Chaikin). `iterations` 1 to 8 (1); each one doubles the number of points. An open line keeps its end points; `closed` (`false`) smooths a polygon and its holes. |
+| `Geometry.RegularPolygon(x, y, radius, sides, rotation?)` | points | `sides` from 3 to 4096, counter-clockwise. The first point lies to the right of the centre, turned clockwise by `rotation` degrees. Many sides make a circle. |
+| `Geometry.Star(x, y, outerRadius, innerRadius, points, rotation?)` | points | A star with `points` tips (3 to 2048), the first tip like `RegularPolygon`'s first point. |
+| `Geometry.Translate(points, dx, dy)` | points | Moves the points, holes included. |
+| `Geometry.Rotate(points, degrees, originX?, originY?)` | points | Turns clockwise around the origin (`0, 0` by default). |
+| `Geometry.Scale(points, scaleX, scaleY?, originX?, originY?)` | points | `scaleY` is `scaleX` by default; a negative scale mirrors. |
+| `Geometry.Transform(points, x, y, rotation?, scaleX?, scaleY?)` | points | Scales, then rotates clockwise, then moves to `x, y` — local points of a shape to the world. |
+| `Geometry.Reverse(points)` | points | The same points in the opposite order, holes too. |
+| `Geometry.Flatten(points)` | table | `{ x1, y1, x2, y2, ... }` — the form `Draw.Polygon` and `PixelBuffer:FillPolygon` take. Holes are left out. |
+
+The editing functions keep the `holes` of a polygon, so `Geometry.Translate(island, 100, 0)` moves the lakes with it.
+
+### Triangles and convex pieces
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Geometry.Triangulate(polygon)` | `indices, positions` | Triangles that cover the polygon, holes left open — the input of [`Draw.Mesh`](#61-draw--immediate-mode-rendering-draw--texture--rendertarget). `positions` is `{ x1, y1, x2, y2, ... }`: the outline, then every hole. `indices` holds three 1-based point numbers per triangle. A polygon that crosses itself still gives triangles, but not always the ones you expect. |
+| `Geometry.Decompose(polygon, maxVertices?)` | table | Convex pieces that together cover the polygon, each with at most `maxVertices` points (8 by default, 3 to 4096). Polygon colliders use this with 8, the Box2D limit. |
+
+```lua
+local indices, positions = Geometry.Triangulate(cave)
+local minX, minY, maxX, maxY = Geometry.Bounds(cave)
+local uvs = {}
+for i = 1, #positions, 2 do                                   -- the texture stretched over the cave's box
+    uvs[i] = (positions[i] - minX) / (maxX - minX)
+    uvs[i + 1] = 1 - (positions[i + 1] - minY) / (maxY - minY)
+end
+Draw.Mesh("Content/Textures/rock.png", positions, uvs, indices)
+```
+
+### Clipping and offsetting
+
+```lua
+local area = Geometry.Union(zones)                                  -- merge a list of zones into one area
+local walkable = Geometry.Difference(area, Geometry.Offset(walls, 16))    -- keep 16 units away from the walls
+local road = Geometry.Stroke(roadPoints, 48, { cap = "round" })     -- a 48-wide band along a line
+local left, right = Geometry.Split(planet, 0, -1000, 0, 1000)       -- cut along a line
+```
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Geometry.Union(a, b?)` | polygons | The area covered by `a` or `b`. With `a` alone, merges a list of polygons and resolves the parts where it overlaps itself. |
+| `Geometry.Intersect(a, b)` | polygons | The area covered by both. |
+| `Geometry.Difference(a, b)` | polygons | `a` with `b` cut away. |
+| `Geometry.Xor(a, b)` | polygons | The area covered by exactly one of them. |
+| `Geometry.Offset(polygons, distance, options?)` | polygons | Grows the area by `distance`, or shrinks it when negative; parts thinner than twice the shrink disappear and holes grow or close. Options: `join` — corners `"round"` (default), `"miter"`, `"square"` or `"bevel"`; `miterLimit` (2, at least 1) — how far a sharp miter corner may reach, in multiples of `distance`, before it is cut; `arcTolerance` — the largest gap between a round corner and a true arc (0 = automatic: a quarter of a percent of `distance`). |
+| `Geometry.Stroke(points, width, options?)` | polygons | The area of a line drawn `width` wide along the points: roads, rivers, laser beams. Options: `closed` (`false` — `true` draws around the whole polygon), `cap` — ends of an open line `"round"` (default), `"butt"` or `"square"`, plus `join`, `miterLimit` and `arcTolerance` as in `Offset`. |
+| `Geometry.Split(polygons, x1, y1, x2, y2)` | `left, right` | Cuts along the endless line through the two points. `left` is the part to the left when looking from the first point to the second, `right` the rest. |
+| `Geometry.Voronoi(points, boundary)` | table | One cell per point: the area of `boundary` (one polygon or a list) that is closer to that point than to any other. `cells[i]` is a list of polygons — a cell that a concave boundary cuts apart has several, a cell outside the boundary none. A point that repeats an earlier one gets an empty list. Up to 10 000 points. |
+
+The clipping and offset functions work in whole numbers internally and are exact to about seven significant digits
+of the largest coordinate — to 0.001 for a level a few thousand units wide. Coordinates must stay within ±10¹⁵.
+Their results are new tables, so they can be cut again, measured or turned into colliders.
+
+### Contours from a grid or an image
+
+`MapBuffer:Trace(options?)` and `PixelBuffer:Trace(options?)` return the outlines of the solid area of a
+[map](#mapbuffer) or an [image](#pixelbuffer--native-rgba8-canvas) as a list of polygons with holes — a cave map or a
+painted mask turned into collider outlines, shadow casters or fog regions.
+
+```lua
+local walls = map:Trace({ solid = 1, cellSize = 64, simplify = 8 })
+for _, wall in ipairs(walls) do
+    BuildWall(wall)                                    -- your own function, e.g. a chain collider per outline
+end
+```
+
+| Option | Default | Notes |
+| --- | --- | --- |
+| `solid` | `1` | `MapBuffer` only: the value, or list of values, of the cells that are solid. |
+| `alphaThreshold` | `0.5` | `PixelBuffer` only: a pixel is solid when its alpha is at least this share of 255. |
+| `cellSize` | `1` | Size of one cell or pixel in the result. |
+| `originX`, `originY` | `0` | Where the bottom-left corner of the map or image lands. |
+| `smooth` | `false` | Cuts the corners of diagonal steps at 45° instead of following the cell edges. |
+| `simplify` | `0` | Tolerance for `Geometry.Simplify` on every outline, in result units; outlines that collapse are dropped. |
+
+Cells and pixels keep the engine's bottom-left origin: row 0 of a `MapBuffer` is at the bottom, and a `PixelBuffer`,
+whose row 0 is the top of the image, comes out the right way up.
+
+---
+
+## 81. Http — Web Requests and REST APIs
+
+> **Type:** Global module `Http`. Available in class, level and widget scripts and in mods.
+
+`Http` talks to web servers and REST APIs: scores and accounts on your own server, news and remote settings,
+analytics, cloud backends and files to download. A request runs in the background
+and its answer comes to a callback on the game's main thread, so the game never waits for the network. It works the
+same way on Windows, Linux, macOS, Android, iOS, the Web and Xbox.
+
+```lua
+Http.Get("https://api.example.com/news", function(response, err)
+    if err then
+        Print("No news: " .. err)
+    elseif response.ok then
+        ShowNews(response.json)                        -- ShowNews is your own function
+    else
+        Print("The server answered " .. response.status)
+    end
+end, { format = "json" })
+
+Http.Post("https://api.example.com/scores", { name = "Ada", score = 1200 }, function(response, err)
+    if response and response.ok then Print("Score saved") end
+end, { headers = { Authorization = "Bearer " .. token } })
+```
+
+### Sending HTTP requests
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Http.Request(options, callback?)` | `id, err` | Sends the request described by `options` ([Options](#http-request-options)); `url` is required. |
+| `Http.Get(url, callback?, options?)` | `id, err` | A `GET` request. |
+| `Http.Post(url, data, callback?, options?)` | `id, err` | A `POST` request. `data` is the body: a string goes as it is, a table or any other value as JSON, `nil` sends an empty body. |
+| `Http.Put(url, data, callback?, options?)` | `id, err` | A `PUT` request, `data` as in `Post`. |
+| `Http.Patch(url, data, callback?, options?)` | `id, err` | A `PATCH` request, `data` as in `Post`. |
+| `Http.Delete(url, callback?, options?)` | `id, err` | A `DELETE` request. |
+| `Http.Download(url, saveTo, callback?, options?)` | `id, err` | A `GET` request that writes the body into the file `saveTo` of the save folder ([Downloads](#downloads-to-a-file)). |
+| `Http.Cancel(id)` | `bool` | Stops a request; its callback is never called. `false` when there is no such request, for example because it has already been answered. |
+| `Http.CancelAll()` | `integer` | Stops every request sent from this Lua machine and returns how many there were. Class and level scripts and mods share one machine, widget scripts have their own. |
+| `Http.IsPending(id)` | `bool` | The request has not been answered yet. |
+| `Http.GetPendingCount()` | `integer` | Requests of this Lua machine that have not been answered yet. |
+| `Http.GetProgress(id)` | `received, total, sent, sendTotal` | Bytes so far. A total is `-1` while it is not known. `nil` for an unknown id. |
+| `Http.IsSupported()` | `bool` | `false` only in an Xbox console build made without XCurl and in an Android APK without the engine's HTTP bridge. |
+| `Http.IsPlainHttpAllowed()` | `bool` | Whether this project allows plain `http://` addresses ([Plain HTTP](#plain-http)). |
+
+Every sending function returns the id of the request, or `nil` and a message when the request cannot start: an
+address that is not `https://` or `http://`, plain `http://` in a project that does not allow it, a wrong option,
+or 256 requests that are still pending. Nothing is sent then, and the callback is never called.
+
+The callback is `function(response, err, id)`. `response` is a table whenever the server answered, **whatever the
+status**: a `404` or a `500` comes with its headers and body, so check `response.ok` or `response.status`. When
+there is no answer — no connection, a timeout, a body over `maxSize` — `response` is `nil` and `err` says why.
+With `format = "json"` a body that is not valid JSON gives both: the response, and an `err` that starts with `json:`.
+
+### HTTP request options
+
+| Option | Default | Notes |
+| --- | --- | --- |
+| `url` | — | `Http.Request` only: an `https://` or `http://` address of at most 64 KiB. Spaces and other characters that cannot stand in an address are escaped; an address with a user name or a password is refused — send them in an `Authorization` header. |
+| `method` | `"GET"` | `"GET"`, `"HEAD"`, `"POST"`, `"PUT"`, `"PATCH"`, `"DELETE"` or `"OPTIONS"`, in any case. `Http.Request` uses `"POST"` when a body is given. `GET` and `HEAD` cannot carry a body. |
+| `headers` | — | `{ Name = value }` with string, number or boolean values; up to 100 headers and 64 KiB. `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Keep-Alive`, `Upgrade`, `TE`, `Trailer`, `Expect` and `Proxy-Connection` are set by the engine and refused. Without `User-Agent` the engine sends `IceBoxEngine/<version>`. |
+| `query` | — | `{ name = value }` appended to the address as `?name=value&...`, escaped and in the order of the names; a list repeats the name: `tags = { "a", "b" }` gives `tags=a&tags=b`. |
+| `body` | — | The body as a string, sent byte for byte, with `Content-Type: application/octet-stream` unless `headers` name another type. |
+| `json` | — | A table or any other value sent as JSON with `Content-Type: application/json; charset=utf-8`. An empty table becomes `{}`; a cycle or nesting deeper than 64 levels is refused. |
+| `form` | — | A form ([Forms and file uploads](#forms-and-file-uploads)). Give only one of `body`, `json` and `form`. |
+| `multipart` | `false` | Sends `form` as `multipart/form-data` even when it has no files. |
+| `format` | `"text"` | `"json"` also reads the body as JSON into `response.json`, in the background. |
+| `timeout` | `30` | Seconds the whole request may take, from its start to the last byte; `0` waits as long as it takes. A request that runs out of time ends with an `err` that starts with `timeout:`. |
+| `maxSize` | 64 MiB, with `saveTo` 4 GiB | The largest body accepted, in bytes. A larger body ends the request with an `err` that starts with `size:`. |
+| `followRedirects` | `true` | Follows `301`, `302`, `303`, `307` and `308` answers to their new address, the way a browser does. With `false` the redirect itself is the response. |
+| `maxRedirects` | `10` | How many redirects one request follows, 0 to 20. |
+| `saveTo` | — | A file of the save folder that receives the body ([Downloads](#downloads-to-a-file)). |
+| `onProgress` | — | `function(received, total, sent, sendTotal, id)`, called at most once a frame while the numbers change. A total is `-1` while it is not known, for example when the server compresses the body. |
+
+### HTTP responses
+
+| Field | Notes |
+| --- | --- |
+| `status` | The HTTP status, such as `200`. |
+| `ok` | `true` for a status from 200 to 299. |
+| `headers` | `{ ["content-type"] = "...", ... }` with lower-case names. A header sent several times is joined with `", "`, `set-cookie` with line breaks. |
+| `body` | The body as a string — text or binary data, byte for byte. Not set when the body went into a file. |
+| `json` | With `format = "json"`: the body read as JSON. It is read for every status, so the error object of an API can be read too. |
+| `file` | With `saveTo`: the path the body was saved to. Only for a status from 200 to 299. |
+| `url` | The final address, after redirects. |
+| `size` | The size of the body in bytes. |
+| `time` | Seconds from the start of the request to its end. |
+
+A compressed body is unpacked by the system, so `body` always holds the content itself. Responses are never
+cached, and no cookies are kept between requests: send tokens in headers.
+
+### HTTP errors
+
+`err` starts with a word that says what went wrong, so the game can react to it:
+
+| Starts with | Meaning |
+| --- | --- |
+| `timeout:` | The request took longer than `timeout`, or the server stopped answering. Trying again later may help. |
+| `network:` | No connection, a host name that cannot be found, a server that refused or dropped the connection, or — on the Web — a request the browser blocked ([On the Web](#http-on-the-web)). |
+| `tls:` | The secure connection failed: a certificate that has expired, is not trusted or belongs to another host name. |
+| `redirect:` | More redirects than `maxRedirects`, or a redirect to plain `http://` in a project that does not allow it. |
+| `size:` | The body is larger than `maxSize`. |
+| `file:` | The body could not be saved: the disk is full or the folder cannot be written. |
+| `suspended:` | Xbox: the console suspended the game while the request was running. |
+| `json:` | `format = "json"` and the body is not valid JSON; the response comes with it. |
+
+### Downloads to a file
+
+`saveTo`, or `Http.Download`, writes the body straight into a file of the save folder — the folder of `WriteFile`,
+`GetSaveFiles` and the other save functions — so a large download never sits in Lua memory. The engine writes into
+a temporary file next to the target and moves it into place only when the whole body has arrived: an existing file
+is replaced at once and is never left half written, and a failed or cancelled download leaves it as it was.
+
+```lua
+Http.Download("https://cdn.example.com/levels/pack2.zip", "Downloads/pack2.zip", function(response, err)
+    if response and response.file then InstallPack(response.file) end   -- InstallPack is your own function
+end, { onProgress = function(received, total)
+    if total > 0 then SetLoadingBar(received / total) end              -- SetLoadingBar is your own function
+end })
+```
+
+The path follows the rules of the save folder: relative, without `..` or a drive letter. Only a successful status
+(200–299) goes into the file; for any other status `response.file` is not set and the body — usually an error page —
+comes in `response.body`, up to 64 MiB. `format = "json"` cannot be combined with `saveTo`.
+
+### Forms and file uploads
+
+`form = { field = value }` sends a form. Strings, numbers and booleans are fields, and a list repeats the field.
+Without files the form goes as `application/x-www-form-urlencoded`, the way an HTML form is sent. A value
+`{ data = bytes, filename = "shot.png", type = "image/png" }` is a file, and the form then goes as
+`multipart/form-data`; `filename` is the field name and `type` is `application/octet-stream` when not given.
+
+```lua
+local image = ReadFile("Screenshots/last.png")
+Http.Request({
+    url = "https://api.example.com/upload",
+    form = { caption = "Boss down!", file = { data = image, filename = "boss.png", type = "image/png" } },
+    onProgress = function(_, _, sent, total)
+        if total > 0 then SetUploadBar(sent / total) end              -- SetUploadBar is your own function
+    end,
+}, function(response, err)
+    Print(response and ("uploaded: " .. response.status) or err)
+end)
+```
+
+The fields are sent in the order of their names.
+
+### Addresses and query strings
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Http.EncodeUrl(text)` | `string` | Escapes everything but Latin letters, digits and `-._~` as `%XX`: one part of an address, such as a name in a path. |
+| `Http.DecodeUrl(text)` | `string` | Turns `%XX` back into bytes. |
+| `Http.BuildQuery(fields)` | `query, err` | `{ q = "ice box", page = 2 }` gives `"page=2&q=ice%20box"`: escaped, in the order of the names, a list repeats the name. |
+| `Http.ParseQuery(text)` | table | `"a=1&b=x%20y&a=2"` gives `{ a = { "1", "2" }, b = "x y" }`. A leading `?` is skipped, `+` reads as a space, a name that repeats gives a list. |
+| `Http.ParseUrl(url)` | `parts, err` | `{ scheme, host, port, path, query, fragment, user }`; `port` is filled in for `http` and `https` when the address has none, `user` is there only when the address has one. |
+
+### Plain HTTP
+
+Plain `http://` is not encrypted: anyone on the network between the player and the server can read and change
+the data. By default `Http` refuses `http://` addresses on every platform — the call returns `nil` and an error —
+and follows no redirect from `https://` to `http://`. A project that needs plain HTTP, such as a test server on the
+local network or an old service, turns on **Edit → Preferences → Engine → Network → Allow Plain HTTP**
+(`Engine.AllowPlainHttp` in `Config/Engine.json`). Game builds then also lift the systems' own block: Android builds
+get `android:usesCleartextTraffic="true"`, iOS and macOS builds `NSAllowsArbitraryLoads` in `Info.plist`, which App
+Store review asks you to justify. The setting takes effect in the editor at once; scripts cannot change it.
+
+### HTTP on each platform
+
+| Platform | Notes |
+| --- | --- |
+| Windows | WinHTTP: the system proxy and certificate store, HTTP/2. |
+| Linux | libcurl with OpenSSL. Certificates come from the CA bundle of the distribution (`SSL_CERT_FILE` and `SSL_CERT_DIR` override it), a proxy from the `https_proxy` and `http_proxy` variables. |
+| macOS, iOS | `NSURLSession`: the system proxy and trust settings, HTTP/2. |
+| Android | The system HTTP stack. Reaching a device of the local network on Android 17 and later from a build with Target SDK 37 or higher needs the **Local Network (LAN)** option of Build Game → Android. |
+| Web | The browser, see below. |
+| Xbox | XCurl of the Microsoft GDK on the consoles, WinHTTP for Gaming.Desktop. XCurl reports no upload progress, so on the consoles `sent` stays `0` until the server answers and then becomes the full size. A console build made without XCurl has `Http.IsSupported() == false`. |
+
+#### HTTP on the Web
+
+A Web build sends its requests through the browser, which adds its own rules:
+
+- **CORS.** A request to another site than the one the game is served from works only when that server allows the
+  game's page with `Access-Control-Allow-Origin`; otherwise the browser blocks it and the callback gets an `err` that
+  starts with `network:`. Only the headers the server lists in `Access-Control-Expose-Headers` reach
+  `response.headers`.
+- **Mixed content.** A page opened over `https://` cannot reach `http://` addresses, even with Allow Plain HTTP on.
+- **Headers.** The browser sets `User-Agent`, `Cookie`, `Origin`, `Referer` and the like itself and leaves them out of
+  `headers`.
+- **Redirects.** The browser always follows redirects: `followRedirects = false` and `maxRedirects` change nothing,
+  and a redirect to plain `http://` in a project that does not allow it ends with a `redirect:` error after the fact.
+- **Cookies.** Requests to the page's own site carry the page's cookies, as on any web page.
+
+### When HTTP callbacks run
+
+Callbacks and `onProgress` run on the game's main thread, at the start of the script update of a frame, in the Lua
+machine that sent the request — also while the game is paused with `PauseGame`, so a pause menu can load a
+leaderboard. While the Lua debugger stops at a breakpoint they wait. At most 16 requests run at once, 8 on Xbox
+consoles as Microsoft recommends for console games; the others wait their turn, and their `timeout` counts from
+their own start.
+
+A callback belongs to the script that sent the request. When its entity is destroyed, its widget is closed, the
+script is reloaded, the mod is unloaded or the level changes, the callback is dropped, but the request still runs
+to its end: a score reaches the server and a download saves its file. `Http.Cancel` and `Http.CancelAll` stop
+requests, and so does stopping Play in the editor.
+
+> Mods can use `Http` too. A game that must keep the network to itself starts the mods on its own
+> ([Mods started by the game](#mods-started-by-the-game)). Worker machines have no `Http`: send the request from the
+> script that owns the worker and pass the result on with `Worker.Send`.
+
+---
+
+## 82. Web — JavaScript Bridge for Web Builds
+
+> **Type:** Global module `Web`. Available in class, level and widget scripts and in mods. It works in Web builds;
+> on the other platforms `Web.IsSupported()` is `false` and the functions answer as described in
+> [Web outside the browser](#web-outside-the-browser).
+
+`Web` connects the game to the page it runs in: it calls JavaScript functions, runs JavaScript code, reads and
+writes values of the page, hands Lua functions to JavaScript as callbacks, exchanges events with the page's own
+scripts, loads scripts and reads the address of the page. Its main use is the SDKs of web game portals: loading the
+SDK, telling the portal when the game has loaded and when play starts and stops, showing ads and saving to the
+portal's cloud ([Recipes for game portals](#recipes-for-game-portals)).
+
+```lua
+function OnLevelStart()
+    if not Web.IsSupported() then return end
+    local lang = Web.GetUrlParameter("lang")                      -- page.html?lang=de
+    if lang then SetGameLanguage(lang) end
+    Web.On("pause", function() PauseGame() end)                     -- the page calls IceBox.send("pause")
+    Web.On("resume", function() ResumeGame() end)
+    Web.Send("levelStarted", { level = GetCurrentLevel() })         -- the page listens with IceBox.on(...)
+end
+```
+
+### Calling JavaScript
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Web.IsSupported()` | `bool` | `true` in Web builds. |
+| `Web.Call(path, ...)` | `result, err` | Calls the function at `path` with the arguments and returns its result. `path` is a dotted name from `window`, such as `"console.log"`; the function is called on the object that holds it. When the function returns a Promise, the call is made and `result` is `nil` — use `CallAsync` to wait for it. |
+| `Web.CallAsync(path, args?, callback)` | `id, err` | Calls the function with the list `args` and waits for its Promise: `callback(result, err, id)` gets the value the Promise resolves to, or `nil` and the rejection message. A function that returns something else answers too, on the next frame. |
+| `Web.Eval(code)` | `result, err` | Runs JavaScript code in the page and returns the value of its last expression. |
+| `Web.EvalAsync(code, callback)` | `id, err` | Runs `code` as the body of an `async` function — `await` works and `return` gives the result — and passes the result to `callback(result, err, id)`. Code that does not compile returns `nil` and the error at once. |
+| `Web.Get(path)` | `value, err` | Reads a value of the page: `Web.Get("navigator.language")`. |
+| `Web.Set(path, value)` | `ok, err` | Writes a value; every object on the way must exist: `Web.Set("gameSettings.volume", 0.5)`. |
+
+A path is a chain of JavaScript names joined with dots — Latin letters, digits, `_` and `$`, no brackets — of at most
+1024 characters. An error thrown by the function or the code comes back as `err` with its message, so a broken call
+never stops the game. At most 256 `CallAsync`, `EvalAsync` and `LoadScript` calls with a callback can wait for their
+answer at once.
+
+### Values between Lua and JavaScript
+
+Values travel as JSON:
+
+- **Lua to JavaScript:** `nil` becomes `null`; booleans, numbers and strings stay what they are; a table with keys
+  1 to n becomes an array, any other table an object; functions and userdata become `null`. A table with a cycle or
+  nested deeper than 64 levels is refused with an `err`. A [callback handle](#javascript-callbacks) becomes a
+  JavaScript function, also inside tables.
+- **JavaScript to Lua:** `null` and `undefined` become `nil`; booleans, numbers and strings stay what they are;
+  arrays become lists and plain objects tables. Functions and symbols are left out, a `BigInt` becomes a string,
+  and an object met a second time becomes `nil`, so objects with cycles arrive too. Of a DOM element or a class
+  instance only its own enumerable fields arrive. A value nested deeper than 64 levels gives an `err`.
+
+Strings are UTF-8 on both sides.
+
+### JavaScript callbacks
+
+Many SDK functions take functions to call later — when an ad starts or ends, when the player changes a setting.
+`Web.Callback` turns a Lua function into a handle that becomes such a JavaScript function wherever it is passed to
+`Call`, `CallAsync`, `Set` or `Send`, also as a field of a table.
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Web.Callback(fn)` | `handle, err` | A handle for `fn`. When JavaScript calls the function, `fn(...)` runs at the start of the next frame with the arguments turned into Lua values; what it returns does not go back to JavaScript. Up to 4096 handles. |
+| `Web.ReleaseCallback(handle)` | `bool` | Ends the handle: later calls from JavaScript do nothing. |
+
+Make the handles once, for example in `OnLevelStart`, and pass the same ones every time: each `Web.Callback`
+makes a new handle.
+
+### Page events
+
+Events carry a name and a value between the game and scripts of the page.
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Web.On(name, fn)` | `id, err` | Calls `fn(data, name)` each time the page sends the event `name`. Up to 1024 listeners. |
+| `Web.Off(id)` | `bool` | Removes a listener. |
+| `Web.Send(name, data?)` | `integer` | Gives `data` to the page's listeners of `name` at once and returns how many there were. |
+
+On the page the engine provides `window.IceBox`:
+
+```html
+<script>
+    IceBox.on("levelStarted", function(data) { console.log("level", data.level); });
+    document.addEventListener("visibilitychange", function() {
+        IceBox.send(document.hidden ? "pause" : "resume");
+    });
+</script>
+```
+
+| JavaScript | Notes |
+| --- | --- |
+| `IceBox.send(name, data)` | Sends an event to the game. `data` is converted when it is sent. |
+| `IceBox.on(name, handler)` | Calls `handler(data)` for each `Web.Send(name, data)` of the game. |
+| `IceBox.off(name, handler)` | Removes the handler. |
+
+`IceBox` exists from the moment the page loads, so the page can send events before the game has started; up to
+4096 of them wait and reach the game when it runs. Events reach `Web.On` listeners at the start of the next frame's
+script update, in the order they were sent — also while the game is paused. An event that arrives while no listener
+of its name exists is dropped, so register listeners in `OnCreate` or `OnLevelStart`.
+
+### Loading scripts
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Web.LoadScript(url, callback?)` | `id, err` | Adds `<script src="url">` to the page; `callback(ok, err, id)` comes when the script has loaded or failed. `url` is an `https://` or `http://` address or a path on the page's own site, such as `"/sdk.js"` or `"tools.js"`. |
+
+This is how a portal's SDK is loaded, or a script of your own: a file you put next to the `.html` page of the
+build loads with `Web.LoadScript("myglue.js")`.
+
+### Page address
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Web.GetUrl()` | `string` | The full address of the page. |
+| `Web.GetUrlParameter(name)` | `string` or `nil` | The first value of `name` in the query of the address (`?name=value`). |
+| `Web.GetUrlParameters()` | table | Every parameter: `name → value`, a name that repeats gives a list. |
+| `Web.GetReferrer()` | `string` | The address of the page the player came from or that embeds the game, as the browser reports it; often empty. |
+
+### Lifetime of listeners and handles
+
+Listeners, callback handles and the callbacks of `CallAsync`, `EvalAsync` and `LoadScript` belong to the script that
+made them. They end when its entity is destroyed, its widget is closed, the script is reloaded, the mod is unloaded
+or the level changes — register them again in `OnCreate` or `OnLevelStart`. A Promise that settles after that, or a
+JavaScript call to an ended handle, is ignored.
+
+### Web outside the browser
+
+Outside Web builds `Web.IsSupported()` is `false`, and the module still answers without errors, so the same code
+runs on every platform: `Call`, `CallAsync`, `Eval`, `EvalAsync`, `Get`, `LoadScript`, `Callback` and `On` return
+`nil` and `"Web is available only in Web builds"`, `Set` returns `false` and that message, `Send` returns `0`,
+`Off` and `ReleaseCallback` return `false`, `GetUrl` and `GetReferrer` return `""`, `GetUrlParameter` returns `nil`
+and `GetUrlParameters` an empty table. The editor runs Play natively, so test the bridge in a Web build.
+
+### Web security
+
+Code given to `Eval` and `EvalAsync` and every function reached with `Call` runs with all the rights of the page:
+never pass text typed by players or received from the network into them. A page whose Content-Security-Policy
+forbids `eval` makes `Eval` and `EvalAsync` fail with an `err`; `Call`, `Get`, `Set`, callbacks and events keep
+working.
+
+> Mods can use `Web` too, as any module. A game that must keep the page to itself starts the mods on its own
+> ([Mods started by the game](#mods-started-by-the-game)). Worker machines have no `Web`.
+
+### Recipes for game portals
+
+Each portal's rules — when to show ads, what to report — are in its own documentation; the recipes show how the
+calls look from Lua. Test them on the portal's test page, since the SDKs work only there. Portal SDKs come in two
+kinds: their functions either return Promises or take callbacks. The address of the script, `PortalSDK`, `portal`
+and the names of the functions stand for the ones the portal's documentation gives.
+
+**An SDK with Promises**
+
+```lua
+local muteAudio
+
+function OnLevelStart()
+    muteAudio = muteAudio or Web.Callback(function() Audio.SetMasterMuted(true) end)
+    Web.LoadScript("https://portal.example.com/sdk.js", function(ok, err)
+        if not ok then Print(err) return end
+        Web.CallAsync("PortalSDK.init", nil, function(_, err)
+            if err then Print("SDK: " .. err) end                 -- an ad blocker; the game still runs
+            Web.Call("PortalSDK.loadingFinished")
+            Web.Call("PortalSDK.gameplayStart")
+        end)
+    end)
+end
+
+local function ShowBreak(onDone)                                  -- between levels
+    Web.Call("PortalSDK.gameplayStop")
+    Web.CallAsync("PortalSDK.showAd", { muteAudio }, function()
+        Audio.SetMasterMuted(false)
+        Web.Call("PortalSDK.gameplayStart")
+        onDone()
+    end)
+end
+
+local function ShowRewarded(onReward)
+    Web.CallAsync("PortalSDK.showRewardedAd", { muteAudio }, function(rewarded)
+        Audio.SetMasterMuted(false)
+        if rewarded then onReward() end
+    end)
+end
+```
+
+**An SDK with callbacks**
+
+```lua
+local adCallbacks
+
+function OnLevelStart()
+    adCallbacks = adCallbacks or {
+        onStart = Web.Callback(function() PauseGame() Audio.SetMasterMuted(true) end),
+        onEnd = Web.Callback(function() Audio.SetMasterMuted(false) ResumeGame() end),
+        onError = Web.Callback(function() Audio.SetMasterMuted(false) ResumeGame() end),
+    }
+    Web.LoadScript("/sdk.js", function(ok, err)                   -- served by the portal next to the game
+        if not ok then Print(err) return end
+        Web.EvalAsync("window.portal = await PortalSDK.init(); return portal.language;", function(lang, err)
+            if err then Print("SDK: " .. err) return end
+            SetGameLanguage(lang)
+            Web.Call("portal.loadingFinished")
+        end)
+    end)
+end
+
+local function ShowMidgameAd()
+    Web.Call("portal.showAd", adCallbacks)
+end
+
+local function SaveToCloud(data)
+    Web.Set("gameSave", data)
+    Web.EvalAsync("const player = await portal.getPlayer(); await player.setData(window.gameSave); return true;",
+        function(_, err) if err then Print("cloud save failed: " .. err) end end)
+end
+```
+
+---
+
+## 83. RichText — Text Markup
+
+Text in widgets and in `Draw` can carry **markup**: tags in angle brackets that color, emphasize, resize or animate a
+part of it, put an icon or a button glyph into a line, make a link or pace a typewriter. Markup is read in
+
+- widget **Text** elements, the options of a **Dropdown** (the selected one and the open list) and the **tooltips** of
+  every element, while the element's **Rich Text** switch is on — the default, also in widgets saved before it existed
+  ([Rich text, spacing, shadow, fitting and typewriter](#rich-text-spacing-shadow-fitting-and-typewriter)). An
+  **InputField** never reads markup in the text the player types;
+- `Draw.Text`, `Draw.Texts`, `Draw.MeasureText`, `Draw.MeasureTextXY`, `Draw.WrapText`, `Draw.TextLinkAt` and
+  `FloatingText`, unless they get `rich = false` ([Draw → Text](#text)).
+
+```lua
+SetWidgetText("Hint", "Press <action=Jump> to <b>jump</b>. <color=#FFD700>Gold</color> <icon=coin> doubles!")
+Draw.Text("<wave>Level up!</wave> <size=+8>+1</size> <icon=Content/UI/Star.ice_sprite>", x, y, 32)
+```
+
+| Tag | Effect |
+| --- | --- |
+| `<b>`…`</b>`, `<i>`…`</i>` | Bold and italic. They use the Bold, Italic and Bold Italic files named in the font's sidecar ([Assets → 4.1.3](Assets-EN-DOC.md#413-fonts-and-the-ice_font-sidecar)); without such a file the style is drawn from the regular font, fonts made in code included. |
+| `<u>`…`</u>`, `<s>`…`</s>` | Underline and strike-through, at the position and thickness the font sets for them. |
+| `<color=#FF8800>`…`</color>` | Text color: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` or one of `white`, `black`, `gray` (`grey`), `silver`, `red`, `green`, `blue`, `yellow`, `cyan`, `magenta`, `orange`, `purple`, `pink`, `brown`, `gold`. Its alpha multiplies the alpha of the text color. |
+| `<mark>`…`</mark>`, `<mark=#00FF0060>` | A highlight one line high behind the text, translucent yellow by default. |
+| `<size=40>`, `<size=+8>`, `<size=-4>`, `<size=150%>`…`</size>` | Font size: an absolute size, the current size plus or minus a number, or a percentage of it. Sizes are in the units of the text's own size — canvas pixels of the widget, the size passed to `Draw.Text` — so they scale with the element and with **Auto Size**. A larger size makes its line taller. |
+| `<font=Content/Fonts/Title.ttf>`…`</font>` | Another font: a font path as everywhere else (`.ttf`, `.otf`, `.ice_font`) or the name of a [font made in code](#font--fonts-made-in-code). |
+| `<wave>`…`</wave>`, `<wave amp=0.3 speed=3>` | Letters rise and fall one after another. `amp` — the height as a fraction of the font size (default `0.15`), `speed` — waves per second (default `2`). |
+| `<shake>`…`</shake>`, `<shake amp=0.1 speed=30>` | Letters jitter. `amp` — as a fraction of the font size (default `0.06`), `speed` — jumps per second (default `20`). |
+| `<icon=coin>`, `<icon=Content/UI/Coin.ice_sprite scale=1.2 tint>` | An image in the line, as tall as the font: a sprite, an animated flipbook or a picture. A name is looked up in the registry of `RichText.SetIcon`, then in the **Text Icon Folder** of the project as `name.ice_sprite`, `name.ice_flipbook` and `name.png`; a value with `/` or `.` is a path. `scale` changes its height, `tint` colors it with the text color (otherwise it keeps its own colors). |
+| `<action=Jump>` | The glyph of the button bound to that action on the device the player uses now — the binding [`GetActionPrompt`](#button-prompts--the-right-key-or-button-on-screen) picks — looked up by its glyph name (`key_space`, `xbox_a`, `ps_cross` …) like a named icon. It changes as soon as the player switches devices. When a glyph image is missing, the button's name is written instead (`Space`, `A`); an action that does not exist is written as its name. `scale` and `tint` work as for `<icon>`. |
+| `<link=id>`…`</link>` | A link. In a widget Text element hovering it underlines it and calls **OnLinkHovered**, a click calls **OnLinkClicked**, both with the id; for `Draw` text `Draw.TextLinkAt` finds the link under a point. |
+| `<pause=0.5>` | The typewriter waits this many seconds at this point. |
+| `<speed=2>`…`</speed>` | The typewriter types this many times faster (`0.5` — twice as slow) until `</speed>`. |
+| `<br>` | A line break. |
+| `<lt>` | A literal `<`. |
+| `<noparse>`…`</noparse>` | Everything inside is shown as written, tags included. |
+
+- Tags nest. A closing tag ends the innermost open tag of its kind; tags still open at the end of the text end there.
+  Names and attributes do not depend on case, and a value with spaces goes in quotes: `<link="open map">`.
+- A tag the engine does not know, or one with a wrong value (`<color=nope>`, `<size=0>`), is shown as plain text, so a
+  lone `<` or `a<b` needs no escaping.
+- Markup does not change how the text is shaped and broken into lines: right-to-left scripts, ligatures, combining
+  marks and the line-break rules of every script work across tags, and a tag inside a word does not split it.
+- Text-to-speech reads the text without its tags; an `<action>` is read as the name of its button.
+- An icon that cannot be found writes one warning to the log and is left out.
+
+### Text from players
+
+Text typed by players or received over the network — names, chat — can contain `<` too. Escape it before putting it
+into text with markup, so it shows exactly as typed and cannot open tags of its own:
+
+```lua
+SetWidgetText("ChatLine", "<b>" .. EscapeRichText(playerName) .. ":</b> " .. EscapeRichText(message))
+```
+
+`EscapeRichText(text)` turns every `<` into `<lt>`; it works in [workers](#worker--background-lua-machines) too. To
+show a whole text without markup, turn **Rich Text** off for the element (`SetWidgetElementRichText`) or pass
+`rich = false` to `Draw`.
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `EscapeRichText(text)` | `string` | Every `<` becomes `<lt>`: the text shows as typed. |
+| `RichText.Strip(text)` | `string` | The text without its tags, as it reads: `<lt>` as `<`, an `<action>` as its button's name, icons left out. |
+| `RichText.CharCount(text, rich?)` | `int` | Characters as the typewriter counts them: an icon is one, line breaks are none. `rich = false` counts the text as written. |
+| `RichText.TypewriterCount(text, seconds, speed, rich?)` | `int, bool` | How many characters a typewriter typing `speed` characters a second shows `seconds` after it started, following the `<pause>` and `<speed>` tags of the text, and whether that is all of them. |
+| `RichText.SetIcon(name, path)` | `bool` | Registers a sprite, flipbook or picture for `<icon=name>` and for the glyph name an `<action>` looks up; a registered name wins over the icon folder. `nil` or `""` as the path removes it (`false` when there was none). |
+| `RichText.GetIcon(name)` | `string` | The registered path, `""` when there is none. |
+| `RichText.ClearIcons()` | — | Removes every registered icon. |
+| `RichText.SetIconFolder(folder?)` | — | The folder named icons and glyphs are looked up in. No argument — back to the project's **Text Icon Folder**; `""` — no folder. |
+| `RichText.GetIconFolder()` | `string` | The folder in use. |
+
+```lua
+-- A typewriter for Draw text, with the <pause> and <speed> tags of the line
+local line = "Wait<pause=0.6>... <speed=0.3>what?</speed>"
+local started = GetRealTime()
+
+function OnUpdate(dt)
+    local shown, done = RichText.TypewriterCount(line, GetRealTime() - started, 25)
+    Draw.SetSpace("screen")
+    Draw.Text(line, 40, 120, 28, { visible = shown })
+end
+
+-- Glyphs of your own: a registered name wins over the folder
+RichText.SetIcon("key_space", "Content/UI/Prompts/SpaceBar.ice_sprite")
+RichText.SetIconFolder("Content/UI/GlyphsDark")   -- a dark set with the same file names
+```
+
+The registry and the folder set from Lua are shared by every script of the game and go back to the project's values
+when Play starts and stops. The project's folder is **Text Icon Folder** (section **Rich Text**) in
+[Preferences → Engine](Editor-EN-DOC.md#101-engine) (`Content/UI/Glyphs` by default, `Engine.TextIconFolder` in
+`Config/Engine.json`).
 
 ---

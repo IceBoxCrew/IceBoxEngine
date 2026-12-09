@@ -2,7 +2,7 @@
 
 ## Full documentation in English
 
-### Actual for R-1.0.3 Version
+### Actual for R-1.0.4 Version
 
 > **IceBoxEngine** renders 2D worlds through a modern, backend-agnostic graphics
 > pipeline: a thin **RHI** (Render Hardware Interface) sits over **eleven** renderers —
@@ -49,6 +49,7 @@
    - 4.5 [Meshes, blur & special draws](#45-meshes-blur--special-draws)
    - 4.6 [Vertex effects](#46-vertex-effects)
    - 4.7 [Stencil masking](#47-stencil-masking)
+   - 4.8 [Sliced and tiled sprites](#48-sliced-and-tiled-sprites)
 5. [Materials & shaders](#5-materials--shaders)
 6. [Lighting](#6-lighting)
    - 6.1 [Lighting modes](#61-lighting-modes)
@@ -75,6 +76,8 @@
     - 10.3 [HDR10 output](#103-hdr10-output)
     - 10.4 [Pacing: VSync, low latency & adaptive quality](#104-pacing-vsync-low-latency--adaptive-quality)
 11. [Cameras & viewports](#11-cameras--viewports)
+    - 11.1 [Render layers and render to texture](#111-render-layers-and-render-to-texture)
+    - 11.2 [Pixel-perfect rendering](#112-pixel-perfect-rendering)
 12. [Debug visualization](#12-debug-visualization)
 13. [Physics](#13-physics)
     - 13.1 [The simulation loop](#131-the-simulation-loop)
@@ -497,14 +500,14 @@ The engine builds **two** graphs each frame.
 | Pass | Reads | Writes | Job |
 | ---- | ----- | ------ | --- |
 | **Shadows** | — | `ShadowMaps` | Collect shadow casters and generate 2D shadow maps for shadow-casting lights (and the directional light). Skipped when nothing casts shadows. |
-| **FX.Setup** | `ShadowMaps` | — | Bind the scene to the particle (FX) manager so emitters simulate/draw with the geometry. |
-| **Geometry** | `ShadowMaps` | `SceneColor` | Draw the whole scene: background UI, the editor grid, sprites/flipbooks/tilemaps/skeletons, particles, foreground UI, and debug overlays — into the G-buffer. |
+| **FX.Setup** | `ShadowMaps` | — | Bind the scene to the particle (FX) and decal managers and prepare ray-traced GI for the frame. |
+| **Geometry** | `ShadowMaps` | `SceneColor` | Draw the world into the G-buffer: background script geometry and UI, the editor grid, tilemaps, flipbooks, skeletons, sprites, decals and the stencil readers. Opaque and masked draws go out at once; translucent and additive ones wait for the translucent pass ([3.3](#33-the-scene-drawing-chain)). |
 
 **Post-process graph** — turns the scene color into the final image:
 
 | Pass | Reads | Writes | Job |
 | ---- | ----- | ------ | --- |
-| **PostProcess** | `SceneColor` | `FinalColor` | Run the [post-process stack](#9-post-processing). Enabled when a post-process volume is active, HDR10 output is on, FXAA is on, or an accessibility colour filter is active. |
+| **PostProcess** | `SceneColor` | `FinalColor` | Run the [post-process stack](#9-post-processing). Enabled when a post-process volume is active, HDR10 output is on, FXAA is on, or an accessibility colour filter or the Field of View lens is active. |
 | **Composite** | `SceneColor` | `FinalColor` | Resolve the scene color straight to the output. **Only runs when post-processing is *not* active** (the two passes are mutually exclusive producers of `FinalColor`). |
 
 `SceneColor` is *imported* into the post-process graph rather than produced inside it,
@@ -524,42 +527,58 @@ A single rendered frame proceeds roughly as:
    and resize the scene/scaled framebuffers to match the viewport.
 3. **Split-screen.** In local multiplayer, compute each player's viewport rectangle
    from their camera, clear the whole window to the **divider colour**, and then render
-   the following steps once per player with a scissored viewport. Secondary players get
+   steps 5–10 once per player with a scissored viewport. Secondary players get
    their own `PostProcessor` instance and their own widget-overlay and video-overlay
    framebuffers.
-4. **Evaluate post-process volumes** for the camera centre (blending volumes by
+4. **Simulate particles** (`FX.Update`). FX components hand their place, flips and play
+   state to their emitters (creating the missing ones), and every emitter is simulated
+   once for the frame, before any view is drawn — so the particle lights gathered below
+   and the particle masks drawn with the scene already belong to this frame, and every
+   view shows the same particles.
+5. **Evaluate post-process volumes** for the camera centre (blending volumes by
    priority), and decide whether post-processing is active this frame — it is when a
    volume is active, HDR10 output is live, FXAA is selected, or an accessibility colour
-   filter is on.
-5. **Clear** to the configured background color — from
+   filter or the Field of View lens is on.
+6. **Clear** to the configured background color — from
    [Preferences → Rendering](Editor-EN-DOC.md#105-rendering), overridden by the level's
    [World Settings](Editor-EN-DOC.md#8-world-settings), and overridden again by a
    secondary split-screen camera's own background colour.
-6. **Gather lights.** Point and spot lights are collected from `LightComponent`s (each
+7. **Gather lights.** Point and spot lights are collected from `LightComponent`s (each
    tested against the view rectangle expanded by its own radius, and skipped when the
    transform is hidden or excluded from play mode), then particle emitters contribute
    their **particle lights**.
-7. **Execute the scene graph** → Shadows → FX.Setup → Geometry, producing `SceneColor`
+8. **Execute the scene graph** → Shadows → FX.Setup → Geometry, producing `SceneColor`
    (plus the G-buffer, when it is active), then finish that target with ray-traced GI,
-   particles, script geometry, the per-pixel light of a pixel world, fog of war,
-   foreground UI and debug overlays ([3.3](#33-the-scene-drawing-chain)).
-8. **Execute the post-process graph** → PostProcess (or Composite) → `FinalColor`.
-9. **Composite the video and widget overlays.** When post-processing is on, or the scene
-   renders at its own internal resolution (a **Render Scale** other than 100 %, SSAA or
-   FSR/NIS upscaling), full-screen videos whose asset is not **Is Post Processed** are
-   rendered into their own full-resolution video-overlay framebuffer and composited over
-   the post-processed or upscaled image first. Then UI drawn after the scene — script
-   `Draw` geometry on the `overlay` layer, the widgets above it that are not
-   **Post Processed** and the **cinema overlay** (fades, letterbox, flash, dialogue box,
-   skip prompt) right above the widgets — is rendered into its own full-resolution
-   framebuffer and composited over that, so the UI stays crisp at reduced
-   **Render Scale** and is not distorted by scene effects. Both composites are
-   HDR10-aware. At full resolution without post-processing there is nothing to keep
-   apart, and all of it is drawn straight into the frame.
-10. **Finalize split-screen** — each player's image is blitted into its window rectangle.
-11. **Render the editor UI** (ImGui, gizmos) on top — in a shipped game this step is
+   the translucent pass (translucent draws and particles, far to near), script
+   geometry, the per-pixel light of a pixel world, fog of war, foreground UI and debug
+   overlays ([3.3](#33-the-scene-drawing-chain)).
+9. **Execute the post-process graph** → PostProcess (or Composite) → `FinalColor`.
+10. **Composite the video and widget overlays, then the output pass.** When post-processing
+    is on, or the scene renders at its own internal resolution (a **Render Scale** other
+    than 100 %, SSAA or FSR/NIS upscaling), full-screen videos whose asset is not
+    **Is Post Processed** are rendered into their own full-resolution video-overlay
+    framebuffer and composited over the post-processed or upscaled image first — with every
+    accessibility colour filter the player has on, like the world. Then UI drawn after the
+    scene — script `Draw` geometry on the `overlay` layer, the widgets above it that are not
+    **Post Processed** and the **cinema overlay** (fades, letterbox, flash, dialogue box,
+    skip prompt) right above the widgets — is rendered into its own full-resolution
+    framebuffer and composited over that, so the UI stays crisp at reduced
+    **Render Scale** and is not distorted by scene effects. At full resolution without
+    post-processing there is nothing to keep apart, and all of it is drawn straight into
+    the frame.
+    When HDR10 output is live, or an accessibility colour filter also covers the interface
+    ([Filters on UI](Editor-EN-DOC.md#108-accessibility)), the frame goes through the
+    **output pass**: the post-processed image is upscaled into a full-resolution
+    floating-point output target of the view instead of the screen, both overlays are
+    composited into that target, and one last full-screen pass (`PP.Output`) draws it to the
+    screen — applying the accessibility filters the world shares with the interface to the
+    whole picture at once and encoding HDR10 once, after the overlays. World, videos and UI
+    therefore blend exactly as in an unfiltered SDR frame and are filtered and encoded
+    together.
+11. **Finalize split-screen** — each player's image is blitted into its window rectangle.
+12. **Render the editor UI** (ImGui, gizmos) on top — in a shipped game this step is
     absent and the final image is presented directly.
-12. **Enqueue the low-latency fence**, then **end frame / present** on the backend.
+13. **Enqueue the low-latency fence**, then **end frame / present** on the backend.
 
 ### 3.3 The scene-drawing chain
 
@@ -576,35 +595,52 @@ post-process graph takes over:
 | 4 | `Render.Flipbooks` | Geometry pass | Flipbook (frame-animation) instances. |
 | 5 | `Render.Skeletons` | Geometry pass | Skeletal meshes and their attachments, drawn as meshes rather than quads — including hair strands and simulated cloth. Skeletons entirely outside the view are skipped. |
 | 6 | `Render.Sprites` | Geometry pass | Sprite instances — the bulk of a typical scene. |
-| 7 | Ray-traced GI | after the graph | `Raytracer2D` traces and composites [global illumination](#8-ray-traced-global-illumination) over the scene colour. |
-| 8 | `FX.Update` / `FX.Render` | after the graph | Particle simulation and drawing (see below). |
-| 9 | `ScriptDraw` | after the graph | Script `Draw` geometry of the scene layer, including the cells, pixel bodies and particles of a [pixel world](LuaAPI-EN-DOC.md#78-pixelworld--cell-simulation-pixel-bodies-and-per-pixel-light) (with its `background` option they are drawn at the start of the Geometry pass instead). |
-| 10 | `PixelWorld.Light` | after the graph | The per-pixel light of a pixel world, multiplied over everything drawn so far ([6.6](#66-per-pixel-light-of-pixel-worlds)). |
-| 11 | `FogOfWar` | after the graph | The fog-of-war overlay, in Play mode only. |
-| 12 | `Widgets` | after the graph | Foreground UI widgets, plus the overlay capture described in [3.2](#32-the-frame-step-by-step). Script `Draw` geometry on the `overlay` layer (`ScriptDraw.Overlay`) is drawn right before the widgets — into that overlay when the frame has one (post-processing on, or a scene at its own internal resolution), into the scene otherwise. In a frame with the overlay, the cinema overlay (`Render.CinemaOverlay`) is drawn into it right above the widgets. |
-| 13 | `Video` / `Video.Overlay` | after the graph | Full-screen video channels in Play mode, letterboxed over a black background. Videos marked **Is Post Processed** (and every video in a frame without the overlays — post-processing off at full resolution) are drawn here into the scene; the rest go to the video overlay from [3.2](#32-the-frame-step-by-step). **Is Lit** videos use the same screen-space lit path as UI. |
-| 14 | `CinemaOverlay` | after the graph | In a frame without the overlays (post-processing off at full resolution): the cinema overlay, above the widgets and videos. It holds, bottom to top, the cinema's fade, letterbox bars, flash, the script fade (`Cinema.FadeOut`), the dialogue box and the skip prompt — so dialogue stays readable over a fade to black. In the editor it previews the open Cinema Editor in **Cinema Mode**. |
-| 15 | Debug overlays | after the graph | Everything from [Debug visualization](#12-debug-visualization). |
+| 7 | `Render.Decals` | Geometry pass | Hand-placed and script-spawned decals, by their **Sort Order** and then Z. |
+| 8 | `Render.StencilReaders` | Geometry pass | The masks of particles (FX on a **Write** stencil), then the opaque and masked **Read** objects of every stage, held back until every mask of the frame is in place ([4.7](#47-stencil-masking)). |
+| 9 | Ray-traced GI | after the graph | `Raytracer2D` traces and composites [global illumination](#8-ray-traced-global-illumination) over the opaque scene. |
+| 10 | `Render.Translucent` | after the graph | The translucent queue: every translucent and additive draw of the stages above and every particle emitter, from the farthest Z to the nearest (see below). |
+| 11 | `ScriptDraw` | after the graph | Script `Draw` geometry of the scene layer, including the cells, pixel bodies and particles of a [pixel world](LuaAPI-EN-DOC.md#78-pixelworld--cell-simulation-pixel-bodies-and-per-pixel-light) (with its `background` option they are drawn at the start of the Geometry pass instead). |
+| 12 | `PixelWorld.Light` | after the graph | The per-pixel light of a pixel world, multiplied over everything drawn so far ([6.6](#66-per-pixel-light-of-pixel-worlds)). |
+| 13 | `FogOfWar` | after the graph | The fog-of-war overlay, in Play mode only. |
+| 14 | `Widgets` | after the graph | Foreground UI widgets, plus the overlay capture described in [3.2](#32-the-frame-step-by-step). Script `Draw` geometry on the `overlay` layer (`ScriptDraw.Overlay`) is drawn right before the widgets — into that overlay when the frame has one (post-processing on, or a scene at its own internal resolution), into the scene otherwise. In a frame with the overlay, the cinema overlay (`Render.CinemaOverlay`) is drawn into it right above the widgets. The accessibility colour filters reach the overlay as chosen by **Filters on UI** ([3.2](#32-the-frame-step-by-step)). |
+| 15 | `Video` / `Video.Overlay` | after the graph | Full-screen video channels in Play mode, letterboxed over a black background. Videos marked **Is Post Processed** (and every video in a frame without the overlays — post-processing off at full resolution) are drawn here into the scene; the rest go to the video overlay from [3.2](#32-the-frame-step-by-step) and get every accessibility colour filter there. **Is Lit** videos use the same screen-space lit path as UI. |
+| 16 | `CinemaOverlay` | after the graph | In a frame without the overlays (post-processing off at full resolution): the cinema overlay, above the widgets and videos. It holds, bottom to top, the cinema's fade, letterbox bars, flash, the script fade (`Cinema.FadeOut`), the dialogue box and the skip prompt — so dialogue stays readable over a fade to black. In the editor it previews the open Cinema Editor in **Cinema Mode**. |
+| 17 | Debug overlays | after the graph | Everything from [Debug visualization](#12-debug-visualization). |
 
-Particles are simulated and drawn once per frame even in split-screen (the first view
-owns the update), while every view redraws the geometry it can see.
+Particles are simulated once per frame, before the first view
+([3.2](#32-the-frame-step-by-step)); every view — split-screen players and cameras that
+render to a texture — draws the particles and the geometry it can see.
 
-Tilemaps, flipbooks, skeletons and sprites are each sorted before submission — by
-world Z and then by **stencil state**, so that stencil writers and readers stay grouped
-and state changes are minimized.
+**Opaque first, translucent last.** Opaque and Masked draws go to the GPU as their stage
+submits them — only readers of a stencil mask wait for every mask ([4.7](#47-stencil-masking))
+— and the depth buffer decides what covers what. Everything whose look depends
+on what lies behind it waits in one **translucent queue** instead: Translucent and Additive
+tiles, flipbooks, skeleton parts and meshes, sprites, fractured pieces, decals and custom
+materials, Masked draws whose colour — or a vertex colour of a mesh — has an alpha below
+0.99 (a fading sprite), and every particle emitter. The queue is drawn after ray-traced GI,
+from the farthest Z to the nearest, so a translucent sprite, the glowing part of a skeleton
+and a cloud of particles cover each other by depth whichever stage submitted them. Draws on
+the same Z keep the order they were submitted in: tilemaps, flipbooks, skeletons, sprites,
+decals, particles, and within a stage its own order (sprites by stencil state and material,
+decals by Sort Order). Every draw keeps its blend mode, shading, material and stencil state,
+and neighbours in the queue that share them still go out in one draw call. Within each
+stage, draws are grouped by **stencil state**, so it changes as rarely as possible.
 
 **Per-pixel cull scissor.** When **Culling Mode** is *Per-Pixel*, the world-space cull
 rectangle is projected to window coordinates and installed as a scissor around the
 whole world-drawing chain (intersected with any scissor already in force, and skipped
 when it would not clip anything). It is restored exactly as it was afterwards.
 
-**Particles.** The particle system simulates emitters and draws them through the same batch
-renderer, so particles batch alongside sprites. Emitters can be **Alpha**, **Additive**
-or **Multiply** blended, Lit or Unlit, use a custom material, and emit light into the
-lighting pass. Where compute shaders are available the per-particle update runs on the
-GPU (with an automatic CPU fallback), and ribbon/trail emitters get their own strip
-renderer. Emitters also feed the fluid (SPH) solver, sub-emitters and collision against
-scene colliders — all authored in the [FX asset](Assets-EN-DOC.md#412-fx--particle-system-ice_fx).
+**Particles.** Every emitter is one entry of the translucent queue at its own Z: the
+particles of an emitter are drawn together, in their own order, while emitters, translucent
+sprites and the other translucent draws cover each other by depth. Like every translucent
+draw, particles come after ray-traced GI, so its bounced light and ambient occlusion do not
+change them. Emitters can be **Alpha**, **Additive** or **Multiply** blended, Lit or Unlit,
+use a custom material, and emit light into the lighting pass. Where compute shaders are
+available the per-particle update runs on the GPU (with an automatic CPU fallback), and
+ribbon/trail emitters get their own strip renderer. Emitters also feed the fluid (SPH)
+solver, sub-emitters and collision against scene colliders — all authored in the
+[FX asset](Assets-EN-DOC.md#412-fx--particle-system-ice_fx).
 
 **Fog of war.** The fog-of-war stage maintains a grid of cells in three states — *Unseen*,
 *Explored*, *Visible* — computed from revealing points against explicit per-cell opacity.
@@ -650,7 +686,10 @@ them in as few GPU draws as possible:
 * **Text batching** — consecutive `Draw.Text` strings that share the draw state go out
   in one vertex upload and one draw per glyph atlas; the colour is a vertex attribute,
   so strings of different colours still share a draw. A text outline is a grown copy of
-  the glyph kept in the same atlas, so outlined strings batch the same way.
+  the glyph kept in the same atlas, so outlined strings batch the same way. Rich text keeps to
+  that batch too: underlines, strike-throughs and highlights are quads of a solid cell of the
+  glyph atlas, and a shadow is the same glyphs drawn once more; an inline icon or button glyph
+  switches to its own texture for its quad.
 * **Bindless textures** — where supported, textures are referenced by 64-bit handle
   through an SSBO (up to 1024 resident handles), removing the slot limit entirely and
   shrinking draw counts further. The handle map is invalidated whenever textures are
@@ -680,10 +719,13 @@ For large scenes the renderer keeps per-sprite CPU work and state changes low:
 * **Draw-category sorting** — before a flush, instances are sorted on the CPU by draw
   category (4 blend modes × 2 shading modes = 8 categories; additive and translucent
   instances also by depth), and each run of one category is issued as a single
-  instanced draw, so state changes are minimized.
-* **Deferred translucency** — Translucent draws are held back in a separate instance
-  list, order-sorted back-to-front on the CPU, and flushed last so overlapping
-  transparency composites correctly.
+  instanced draw, so state changes are minimized. A Masked run also ends where the
+  alpha clip threshold changes, so every instance is cut at its own threshold.
+* **Translucency** — in the scene, the translucent and additive draws of every stage
+  and the particles wait in one translucent queue and are drawn last, from the farthest
+  Z to the nearest ([3.3](#33-the-scene-drawing-chain)). Elsewhere — script `Draw`,
+  editor previews — translucent and additive instances are held back until the batch
+  is flushed and drawn after its opaque part, back to front.
 
 ### 4.3 Blend & shading modes
 
@@ -692,9 +734,9 @@ renderer's shader variants:
 
 | Blend mode | Result |
 | ---------- | ------ |
-| **Masked** | Alpha-tested (cutout) — pixels below the alpha-clip threshold are discarded. The default for pixel-art sprites. |
-| **Additive** | Adds to the framebuffer — for fire, glows, magic. |
-| **Translucent** | Standard alpha blending — sorted back-to-front (deferred) for correct overlap. |
+| **Masked** | Alpha-tested (cutout) — pixels below the alpha-clip threshold are discarded. The default for pixel-art sprites. With a colour alpha below 0.99 — a fading sprite — it is drawn in the translucent queue ([3.3](#33-the-scene-drawing-chain)), still cut at the threshold. |
+| **Additive** | Adds to the framebuffer — for fire, glows, magic. Drawn in the translucent queue. |
+| **Translucent** | Standard alpha blending — drawn in the translucent queue, back to front, for correct overlap. |
 | **Opaque** | No blending. |
 
 | Shading mode | Result |
@@ -773,18 +815,25 @@ for example — never invalidates a draw that is already recorded.
 Beyond quads, the batch renderer can:
 
 * **Draw meshes** — arbitrary triangle meshes (positions, UVs, indices) used by
-  **skeletal** mesh attachments, with the same blend/shading/alpha-clip options.
+  **skeletal** mesh attachments and fractured sprites, with the same blend/shading/alpha-clip
+  options; a translucent mesh joins the translucent queue like a quad.
 * **Panel backdrop blur** — a Gaussian backdrop blur behind UI panels (captures the
   scene, blurs it, and composites it under the panel) for frosted-glass UI. When the
   widgets go into the full-resolution overlay ([3.2](#32-the-frame-step-by-step)), the
   capture source is **redirected** to the scene target — the post-processor's own one,
   or the scaled scene framebuffer without post-processing — with the widget overlay
   layered in, so a blurred panel sees the real scene rather than an empty overlay or a
-  stale copy.
+  stale copy. Otherwise it captures the view the panel is drawn into (in split screen,
+  the player's own view) and reads it from the same place on every backend; on OpenGL
+  ES with MSAA its copy ends multisampling of a multisampled offscreen target for the
+  rest of that view in that frame, as a Scene Color copy does (Section 5).
 * **Custom materials** — draw a sprite or mesh with a compiled material-graph shader
   (Section [5](#5-materials--shaders)), including dynamic per-instance parameter
-  overrides; the renderer can blit the current scene color so materials can sample
-  it (refraction, distortion).
+  overrides. Before a material that samples **Scene Color** is drawn, the renderer
+  copies the view it is drawn into — from the same source panel backdrop blur
+  captures, the redirect to the scene in the full-resolution overlay included — and
+  draws the material back into that target. A material with the Translucent or Additive
+  blend mode is drawn in the translucent queue at the Z of its sprite or mesh.
 * **Effect params** — per-draw parameter vectors that built-in and custom shaders can
   read for cheap per-sprite effects; the built-in shaders use them for the vertex
   effects below.
@@ -816,9 +865,42 @@ portals, spotlights on the UI, scratch-off reveals, clipped minimaps:
 | **Stencil ID** | The reference value, 1–255, so several independent masks can coexist. |
 | **Compare** | **Equal** (draw inside the mask) or **Not Equal** (draw outside it). |
 
-Draws are sorted by stencil state within each renderable category, so writers and their
-readers stay grouped and the stencil state is switched as rarely as possible. The
-stencil buffer is part of the depth/stencil attachment and is cleared with the frame.
+A mask acts on every kind of renderable, whatever kind wrote it. Masks of tilemaps,
+flipbooks, skeletons and sprites are stamped as their stages reach them and the masks of
+particles (an FX on an entity with a **Write** stencil) right after; opaque and masked
+readers wait until every mask of the frame is in place, and translucent readers and
+particles are drawn in the translucent queue ([3.3](#33-the-scene-drawing-chain)) with
+their own stencil state. Where masks with different IDs overlap, the one stamped last wins
+the pixel, in that same order. Draws are grouped by stencil state within each stage, so the
+state is switched as rarely as possible. The stencil buffer is part of the depth/stencil
+attachment and is cleared with the frame.
+
+### 4.8 Sliced and tiled sprites
+
+A sprite or flipbook instance in the **Sliced** or **Tiled** draw mode
+([Lua API → Draw mode](LuaAPI-EN-DOC.md#draw-mode-9-slice-and-tiled)) is cut into pieces on the CPU, and every piece
+goes through the same quad path as a simple sprite — instancing, draw-category sorting, the translucent queue,
+multi-texture batching and stencil masking all apply, and the pieces of one sprite normally share a draw call. Only the
+pieces inside the camera rectangle are built, so a wall thousands of pixels long costs what is on screen.
+
+* **Sliced** — up to nine pieces: four corners at their own size, four edges stretched along their length and the
+  middle stretched on both axes. When the borders of an axis do not fit the size, the corners shrink proportionally.
+* **Tiled** — tiles at the native pixels of the region, laid from the bottom-left corner. *Continuous* cuts the last
+  row and column, *Adaptive* rounds the count and stretches the tiles slightly. With a border the corners are drawn
+  once and the edges and the middle are tiled. One sprite never produces more than 65 536 tiles: past that the tiles
+  grow evenly instead, so a mistyped size cannot stall the frame.
+* **Sheets and the atlas** — every piece samples its own part of the sprite's region, so tiling works on a frame of a
+  sheet and on a texture packed into the atlas without a standalone copy of the texture. Only a custom material still
+  draws from a standalone copy; it receives all pieces of one sprite in a single batched call, each with its own UVs and
+  effect parameters.
+* **Seams** — with linear filtering the tile edges are pulled half a texel into the region, so the neighbouring frames
+  of a sheet or of the atlas never bleed into the seams. A whole standalone texture without a border (and without the
+  *Clamp to Border* wrap) is left as is, because its edges already continue each other.
+* **UV scroll, UV scale and parallax** move and scale the tile pattern in Tiled mode (one unit = one tile) and are
+  ignored in Sliced mode. The vertex effects ([4.6](#46-vertex-effects)) are spread over the pieces, so sway and wind
+  bend the whole sprite as one.
+* **Culling** — sliced and tiled instances are culled by their drawn rectangle; *Per-Pixel* culling does not apply to
+  them, because the coverage bitmask of the texture no longer describes what is drawn.
 
 ---
 
@@ -855,9 +937,18 @@ What the renderer does with a compiled material:
 * **It feeds uniforms every draw.** Time, alpha-clip threshold, camera position, screen
   size, projection/view, the entity's own texture, all scalar/vector/texture
   parameters, and any Material Parameter Collections the graph reads.
-* **It can sample the scene.** A graph with a refraction/scene-colour node makes the
-  renderer blit the current scene colour into a sampler before the draw, so distortion
-  and refraction see what is already on screen.
+* **It can sample the scene.** A graph with a Scene Color node or a connected Refraction
+  pin makes the renderer copy the view being drawn into a sampler right before the
+  draw — the scene, a camera's target texture, a render target or, in the full-resolution
+  overlay, the scene with the interface under the material — so distortion and
+  refraction see what is already there, in the editor and in the game on every backend.
+  On OpenGL ES with MSAA (phones and tablets) a copy taken from a multisampled offscreen
+  target ends multisampling for the rest of that view in that frame, because a
+  tile-based GPU cannot keep the samples once the image has been read.
+* **Its screen coordinates follow the view.** Screen UV and Pixel Size describe the view
+  the material is drawn into — its real pixels at any Render Scale and in the Pixel
+  Perfect low-resolution buffer, the player's own view in split screen, a render target
+  or a camera's target texture — and Screen UV grows upward on every backend.
 * **Dynamic material instances** override scalars, vectors, textures and the alpha-clip
   threshold per draw, without recompiling or duplicating the material.
 * **Sampler budget.** A surface material may use at most **16** texture samplers in
@@ -911,6 +1002,11 @@ Point and spot lights are attached to entities via the **Light** component (see
 globally in [Preferences → Rendering](Editor-EN-DOC.md#105-rendering) or per level in
 [World Settings](Editor-EN-DOC.md#8-world-settings).
 
+A point or spot light follows its entity the way a collider does: its **Local Transform** offset moves and turns
+with the entity and grows with its scale, the spot **Direction** is a vector in the light's own axes that turns
+with the light's and the entity's rotation, and the entity's **Flip X** moves the light to the mirrored side and
+mirrors its direction and cookie ([Assets → Lighting](Assets-EN-DOC.md#lighting)). The radius stays in pixels.
+
 How a light is evaluated:
 
 * **Attenuation** is `(1 − distance/radius)` raised to the **Falloff Exponent**, and a
@@ -931,12 +1027,16 @@ How a light is evaluated:
 * **Light cookies** — point and spot lights can project a **texture mask** (a
   "cookie" / gobo) with its own **intensity** and **rotation**, packed into a shared
   cookie atlas: a 2D texture array of up to **32 layers of 256×256**, keyed by texture
-  path so two lights using the same cookie share one layer. A cookie is projected **as
-  authored**: for a point light the image is laid over the light's radius upright, top of
-  the image up; for a spot light it is upright while the beam points down (the default
-  direction) and turns together with the beam. **Cookie Rotation** is in degrees,
-  clockwise positive. Use them for window light, foliage dapple, projected logos,
-  flickering patterns, and so on.
+  path and mirroring, so two lights using the same cookie share one layer, and a mirrored
+  light (the entity's Flip X, or a negative scale on one axis) uses a mirrored copy of the
+  image in a layer of its own. A cookie is projected **as authored**: for a point light the
+  image is laid over the light's radius upright, top of the image up, and turns with the
+  light's and the entity's rotation; for a spot light it is upright while the beam points
+  down (the default direction) and turns together with the beam. **Cookie Rotation** is in
+  degrees, clockwise positive, and is mirrored with the image. Everything the light reaches
+  gets the same pattern: Lit sprites, flipbooks, tiles and skeletons, own materials, GI and
+  Lit FX particles and fluid surfaces. Use them for window light, foliage dapple, projected
+  logos, flickering patterns, and so on.
 
 ### 6.4 The light budget & the light UBO
 
@@ -950,7 +1050,9 @@ and a soft configurable one:
 | **Shadow-map slots** | 4 by default, grown on demand | Layers in the shadow-map texture array; the directional light takes one of them. |
 
 Only lights whose radius reaches the visible rectangle are gathered at all, so a level
-with hundreds of lights only pays for the ones on screen. The UBO holds, per light, its
+with hundreds of lights only pays for the ones on screen. Lit FX particles and fluid
+surfaces narrow this further: each draw keeps only the lights that reach the area its
+particles cover, so a small splash pays only for the lights next to it. The UBO holds, per light, its
 position + radius, colour + intensity, falloff + shadow flags + shadow-map index + spot
 flag, spot direction + cone cosines, and cookie layer + intensity + rotation, plus the
 global ambient, shadow parameters and the directional-light and directional-shadow
@@ -1133,8 +1235,8 @@ within the view region, for performance). A caster can be a:
 | ------ | ------ |
 | **Box** | Box colliders and rectangular sprite/flipbook/skeleton bounds. |
 | **Circle** | Circle (sphere) colliders. |
-| **Polygon** | Sprite collision polygons, capsule colliders, traced texture contours and convex shapes. |
-| **Segment** | Edge/chain geometry (e.g. tilemap collision chains) and the outlines of opaque cells of a [pixel world](LuaAPI-EN-DOC.md#78-pixelworld--cell-simulation-pixel-bodies-and-per-pixel-light) with `castShadows`. |
+| **Polygon** | Sprite collision polygons, capsule and polygon colliders, closed chain colliders that collide from outside, traced texture contours and convex shapes. |
+| **Segment** | Edge/chain geometry (e.g. tilemap collision chains and the other chain colliders) and the outlines of opaque cells of a [pixel world](LuaAPI-EN-DOC.md#78-pixelworld--cell-simulation-pixel-bodies-and-per-pixel-light) with `castShadows`. |
 
 Anything renderable can cast — sprites, flipbooks, skeletons, tilemaps and tilesets, FX
 instances, collider shapes, and the fragments produced by
@@ -1144,7 +1246,7 @@ settings:
 | Setting | Effect |
 | ------- | ------ |
 | **Cast Shadow** | Whether this instance contributes to the shadow maps at all. |
-| **Cast Shadow Mode** | **Colliders** — use the attached collider shapes as the silhouette (cheap, predictable). **Contour** — trace the texture's alpha contour so the shadow matches the artwork exactly (the traced contour is cached per texture). A texture made in code is traced too, and again each time a script draws into it; a render target casts its whole rectangle. Available where there is artwork to trace: sprites, flipbooks, skeletons, tilemaps and tilesets. Collider shapes and FX always cast from their own shape. |
+| **Cast Shadow Mode** | **Colliders** — use the attached collider shapes as the silhouette (cheap, predictable); a sprite or flipbook casts from its collision polygon only while that polygon is solid — not a sensor and not NoCollision, its own mode or the one set for the whole entity with `SetCollisionEnabled`. **Contour** — trace the texture's alpha contour so the shadow matches the artwork exactly (the traced contour is cached per texture). A texture made in code is traced too, and again each time a script draws into it; a render target casts its whole rectangle. Available where there is artwork to trace: sprites, flipbooks, skeletons, tilemaps and tilesets. Collider shapes and FX always cast from their own shape. Either way the shadow of a sprite or flipbook is mirrored with the image by Flip and by a negative scale. |
 | **Shadow Origin** | Where the caster's height is anchored: **Bottom**, **Center** or **Top**. For tiles it is applied per tile with the height of that one tile (the whole block for a tile with a span), so a solid area behaves exactly like the same tiles placed one by one. **Center** keeps the caster on the tile itself — the usual choice for side-view terrain. |
 | **Shadow Z Order** | The caster's height, which drives the height-aware occlusion described above. For side-view terrain set it above the Z of everything the terrain should hide (characters, pickups, decoration layers drawn over the terrain). |
 | **Shadow Edge Fade** | Shrinks/feathers the caster's edges so hard silhouettes soften at their extremities. On tiles every tile shrinks on its own, so tiles with an edge fade are kept as separate casters instead of joining a solid area. |
@@ -1158,6 +1260,17 @@ otherwise fall through it. The world-level **Colliders Block Shadows** switch (i
 [Preferences → Rendering](Editor-EN-DOC.md#105-rendering)) turns collider geometry into
 blockers globally; the per-instance **Don't Block Shadows** flag opts an individual
 object out. Changing either invalidates the shadow cache.
+
+**Hidden and disabled objects.** Only what is drawn casts a shadow: an entity hidden with
+`SetVisible(false)` and, in Play, an entity or instance with **Render In Game** off cast
+none, and the particles of a hidden FX neither cast nor block. The colliders of such an
+entity keep colliding, so they still block shadows while **Colliders Block Shadows** is on.
+An entity [disabled](LuaAPI-EN-DOC.md#disabling-an-entity) with `SetEnabled(false)` — or
+through a disabled parent — has left the game in Play: it neither casts nor blocks shadows,
+its colliders included.
+
+**Sliced and tiled sprites** ([4.8](#48-sliced-and-tiled-sprites)) cast from their drawn shape: the collision polygon or
+the traced contour stretches with the 9-slice and repeats on every tile. UV scroll and parallax do not move the shadow.
 
 Each caster contributes **edges** to a spatial **edge grid** that accelerates the
 ray casts.
@@ -1314,6 +1427,11 @@ How it works:
   applied, so turning GI on never washes the image out. A probe that is fully
   enclosed — a pixel inside a solid caster — contributes neither bounce nor
   occlusion, so the inside of geometry stays exactly as the raster pass drew it.
+* GI and its ambient occlusion are composited over the **opaque** scene. Translucent and
+  additive draws and particles come after it, in the translucent queue
+  ([3.3](#33-the-scene-drawing-chain)), with their own direct lighting — glass, smoke and
+  fire are neither brightened by the bounce nor darkened by the occlusion, and
+  **Screen Colour Bleeding** takes its colour from the opaque scene.
 * Results accumulate into a **history** texture with per-channel variance
   clamping and disocclusion rejection at the edges of the reprojected frame,
   pass through an **à-trous spatial denoiser**, and are composited with a
@@ -1413,19 +1531,19 @@ configured per volume:
 | **Exposure & tone** | **Auto Exposure** (eye adaptation with exposure compensation, min/max exposure and separate up/down adaptation speeds), **Tonemap** (None / Reinhard / ACES), **HDR10** output tonemap. |
 | **Bloom** | **Bloom** (intensity, threshold, radius — mip-chain based, with a Gaussian ping-pong fallback) and **Bloom Dirt** (lens-dirt texture overlay with its own intensity). |
 | **Color** | **Color Grading** (saturation, contrast, gamma, tint) and **LUT** (color lookup table with blend intensity). |
-| **Lens** | **Vignette** (intensity, radius, softness), **Film Grain**, **Chromatic Aberration**, **Lens Flare** (threshold, ghost count, dispersal, halo width, chroma distortion), **Lens Sharpen** (intensity, radius), **CAS** (contrast-adaptive sharpening). |
+| **Lens** | **Vignette** (intensity, radius, softness), **Film Grain** (intensity, luminance response), **Chromatic Aberration**, **Lens Flare** (threshold, ghost count, dispersal, halo width, chroma distortion), **Lens Sharpen** (intensity, radius), **CAS** (contrast-adaptive sharpening). |
 | **Depth-based** | **Depth of Field** (focus distance, focus range, blur amount), **Motion Blur** (intensity, samples, max blur — driven by camera pan and zoom velocity), **Fog** (Linear / Exp / Exp², with height falloff and offset, applied inside the composite pass) and **Volumetric Fog** (steps, scattering, density, colour, light position). |
 | **Screen-space GI/AO/SSR** | **Ambient Occlusion (SSAO)** (intensity, radius), **Screen-Space Reflections (SSR)** (intensity, max distance, max steps, thickness, roughness cutoff, edge fade), **Godrays** (samples, decay, weight, exposure, screen-space light position), **Global Illumination** (radiance cascades: cascade count, base ray count, max distance, intensity — with a compute path where available), procedural **Sky** (texture, time of day, intensity, horizon offset — drawn *before* the scene). |
 | **Stylize** | **Heat Haze** (intensity, speed, scale, top/bottom mask), **Underwater** (tint + intensity, distortion + speed + scale, caustics + scale + speed). |
 | **Custom** | **Custom post-process materials** (materials with `Domain = PostProcess`), each with a strength, an enable flag and a **Before**/**After** placement in the chain. A material that fails to compile is remembered so it is not retried every frame. |
-| **Accessibility** | A final pair of accessibility passes driven by [Preferences → Accessibility](Editor-EN-DOC.md#108-accessibility): **Field of View** (a screen-space lens warp — barrel above 90°, pincushion below, aspect-corrected, with automatic scale compensation so the frame stays filled) followed by the colour pass (gamma/contrast/brightness/saturation, colorblind correction — Protanopia / Deuteranopia / Tritanopia / Achromatopsia with strength). Either one activates the post-process path on its own, so accessibility settings apply even in a level with no volume. |
+| **Accessibility** | Two accessibility passes driven by [Preferences → Accessibility](Editor-EN-DOC.md#108-accessibility): **Field of View** (a screen-space lens warp — barrel above 90°, pincushion below, aspect-corrected, with automatic scale compensation so the frame stays filled; it bends the world only) and the colour pass — tone first (saturation, contrast, brightness, gamma), then colorblind correction (Protanopia / Deuteranopia / Tritanopia / Achromatopsia with strength) of the resulting colours. **Filters on UI** decides which colour filters also reach the interface drawn after post-processing: none, colorblind correction only, or all of them (the default); full-screen videos that are not post-processed always get every filter. The filters the world shares with the interface run once over the finished frame in the output pass ([3.2](#32-the-frame-step-by-step)), the rest right after the custom materials marked *After*. Either pass activates the post-process path on its own, so accessibility settings apply even in a level with no volume. |
 | **Anti-aliasing** | **FXAA** as a post pass (MSAA/SSAA are handled at raster time — Section [10](#10-image-quality-aa-hdr--scaling)). |
 
 ### 9.3 Effect order
 
 The chain is fixed, and knowing it explains most "why does X look like that" questions
 — for example, why fog is unaffected by colour grading (it is applied earlier), or why
-FXAA never softens the HDR10 tonemap (it runs after it):
+FXAA never touches the HDR10 signal (HDR10 is encoded once, in the output pass after it):
 
 1. **Sky** — drawn *before* the scene, so geometry composites over it.
 2. **Auto Exposure** — luminance mip chain → adaptation ping-pong.
@@ -1436,10 +1554,16 @@ FXAA never softens the HDR10 tonemap (it runs after it):
 7. **Heat Haze** → **Underwater** → **Motion Blur**.
 8. **Lens Sharpen** → **CAS**.
 9. **Color Grading** → **LUT** → **Chromatic Aberration** → **Vignette** → **Film Grain**.
-10. **Field of View** lens warp → **Accessibility** colour pass.
+10. **Field of View** lens warp.
 11. **Custom materials** marked *After*.
-12. **Final composite** — passthrough, or the **HDR10** PQ tonemap when HDR10 output is live.
-13. **FXAA**.
+12. **Accessibility** colour pass — the filters that stay on the world: all of them when
+    **Filters on UI** is *None*, tone (saturation, contrast, brightness, gamma) when it is
+    *Colorblind Correction Only*, none when it is *All Filters*.
+13. **FXAA** — or, without it and without the output pass, the final copy.
+14. **Output pass** (HDR10 output, or accessibility filters on the UI) — the image is
+    upscaled into the view's output target, the video and widget overlays are composited
+    into it, and one pass applies the accessibility filters shared with the interface (tone
+    first, then colorblind correction) to the whole picture and encodes HDR10.
 
 ### 9.4 Post-process volumes
 
@@ -1517,6 +1641,13 @@ every other case the engine routes the frame through the scaled framebuffer so t
 upscaler has a distinct source image to read. The passes appear in the render-pass
 profiler as `Upscale.FSR.EASU` / `Upscale.FSR.RCAS` / `Upscale.NIS`.
 
+When the frame goes through the output pass ([3.2](#32-the-frame-step-by-step) — HDR10
+output, or accessibility colour filters on the UI), the upscaler writes into the view's
+floating-point output target, and the image FSR keeps between EASU and RCAS is 16-bit
+floating point as well, so the colour filters and the HDR10 encoding that follow do not
+band. The upscaler always works on the unencoded image and keeps its result between 0
+and 1.
+
 ### 10.3 HDR10 output
 
 HDR10 (ST.2084 PQ / Rec.2020) output with configurable **paper-white** and
@@ -1526,11 +1657,15 @@ with the HDR10 colour space when the surface offers it
 (`VK_COLOR_SPACE_HDR10_ST2084_EXT`, `DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020` via
 `IDXGISwapChain3::SetColorSpace1`, or a `CAMetalLayer` with
 `wantsExtendedDynamicRangeContent`, the `ITUR_2100_PQ` colour space and `CAEDRMetadata`
-on a display that reports EDR headroom), the
-final target switches to `RGB10_A2`, HDR metadata is published to the
-display, and the last post-process step becomes the PQ tonemap instead of a
-passthrough. When HDR10 is live, the normal SDR tonemap is bypassed so the image is not
-tonemapped twice.
+on a display that reports EDR headroom), and HDR metadata is published to the display.
+Every frame then goes through the output pass ([3.2](#32-the-frame-step-by-step)): world,
+videos and UI are composed in the view's floating-point output target exactly as in SDR,
+and one last pass encodes the result — the sRGB colours are converted to linear light and
+Rec.2020, with SDR white placed at **paper white** and brighter values rolled off softly
+towards **max luminance**, then to ST.2084. The world and the interface therefore look as
+they do in SDR at paper-white brightness, translucent UI blends over the world as it does
+in SDR, and FXAA and FSR/NIS work on the unencoded image. When HDR10 is live, the normal
+SDR tonemap is bypassed so the image is not tonemapped twice.
 
 **In the editor.** HDR10 is not restricted to built games. Toggling it in
 *Preferences -> Engine* recreates the swapchain on the next frame, so the whole editor
@@ -1545,9 +1680,9 @@ swapchain actually got an HDR surface.
 **On WebGPU.** Web builds ask the canvas for an extended-range HDR configuration
 (`rgba16float` with `toneMapping: { mode: 'extended' }`) when the browser exposes it and
 `(dynamic-range: high)` reports an HDR display. That path is *scRGB-style* rather than
-PQ: 1.0 is SDR white and values above it drive the display's HDR headroom, so the final
-composite encodes extended sRGB instead of ST.2084 and the final target is `RGBA16F`.
-SDR content therefore passes through unchanged. If the browser or display refuses, the
+PQ: 1.0 is SDR white and values above it drive the display's HDR headroom, so the output
+pass encodes extended sRGB instead of ST.2084. SDR content therefore passes through
+unchanged. If the browser or display refuses, the
 canvas falls back to `bgra8unorm` and the frame stays SDR.
 
 On the OpenGL, OpenGL ES and WebGL backends the request is ignored and the image stays
@@ -1601,10 +1736,96 @@ correct SDR rather than emitting a washed-out PQ signal.
   of the frame. Split-screen resources are released as soon as it is switched off.
 * **Widget player filtering** lets UI be shown only in the view of the player it
   belongs to.
+* **Render layers** choose which cameras draw which objects, and **cameras that render
+  into textures** draw a minimap, a monitor or a mirror into a named texture — see 11.1.
+* **Pixel Perfect** draws the game at a fixed virtual resolution enlarged by a whole
+  number, for crisp pixel art — see 11.2.
 
 Camera control APIs (follow, shake, zoom, cinema playback) are scripting features —
 see the [Lua API](LuaAPI-EN-DOC.md) and the **Cinema** asset in
 [Assets](Assets-EN-DOC.md#415-cinema-ice_cinema).
+
+### 11.1 Render layers and render to texture
+
+**Render layers** split what the cameras see. There are 32 layers: layer 0 is always **Default** and the others are
+named in [Preferences → Rendering](Editor-EN-DOC.md#105-rendering); the names are kept in `Config/Engine.json`
+(`Rendering` → `RenderLayers`) and objects store layer numbers. Every sprite, flipbook, skeleton, tilemap, FX (with
+its sub-effects and the effects its particle events spawn), decal (placed and spawned), widget in the world, point and
+spot light, rope and world-space `Draw` geometry has a **Render Layers** mask — `Default` when created — and every
+camera has one too — **Everything** when created. A view draws an object only when the two masks share a layer, and
+the same filter applies to everything the view computes: the 2D shadow casters, the lights that enter its lighting,
+the ray-traced GI scene and the pixel-world lighting. In Play the main view uses the primary camera's layers and each
+split-screen view the layers of its own camera; the editor viewport and the free camera show every layer. A widget in
+the world takes the pointer only in the views that draw it.
+[Picking by pixels](LuaAPI-EN-DOC.md#picking-by-pixels--sprites-flipbooks-and-skeletons-under-a-point) sees what the
+primary camera draws.
+
+**Cameras that render into textures.** A camera with a **Render Target** name draws into a render target of that
+name instead of the screen, only while the game runs (Play and builds). Each frame, before the screen views, the
+engine collects the cameras that are due — every frame, at their **Update Rate**, or with **Manual Update** only
+when a script asks — keeps at most **Max Cameras per Frame** of them
+([Preferences → Optimization](Editor-EN-DOC.md#106-optimization); the ones that waited longest go first), sorts them by
+**Render Order** and renders each as a view of its own: culling, lighting with its own ray-traced GI history and
+shadows, decals, particles, widgets in the world, `Draw` geometry, fog of war and, when the camera asks for it, its
+own post-process chain with the volumes at the camera's position. The view is the size of the texture, and the
+camera's **Ortho Width** is world units per texture pixel. The camera creates the render target the first time
+(with **Texture Size** and **Texture Filter**) unless a texture with that name already exists; it resizes and
+refilters the texture it created when those fields change, and draws into a render target made by a script as it
+is. On every backend the texture holds the picture upright — its first row is the top, like a loaded image — so a
+sprite, a widget Image, `Draw` or a material shows it the right way up. These cameras are never the primary view, a
+split-screen view or the audio listener, and screen-space content — widgets on the screen, screen-space `Draw`,
+debug drawing, the cinema overlay, subtitles — never enters their textures. Scripting is in
+[Lua API → Camera](LuaAPI-EN-DOC.md#render-layers-and-render-to-texture).
+
+### 11.2 Pixel-perfect rendering
+
+**Pixel Perfect** ([Preferences → Rendering](Editor-EN-DOC.md#105-rendering), saved in `Config/Engine.json` →
+`Rendering` → `PixelPerfect`) draws the game at a fixed **Virtual Resolution** (320 × 180 by default, 16–4096 per side)
+and enlarges it by the largest whole number **S** that fits the window, so every game pixel is an S × S square of
+screen pixels. It works only while the game runs — Play and builds; the editor viewport outside Play and the ejected
+free camera show the normal view.
+
+* **Game area and Fill.** The enlarged image is the *game area*, centred in the window. **Bars** keeps the view at the
+  virtual resolution and fills the rest of the window with the **Bar Color**; **Expand view** grows the view by whole
+  game pixels until it fills the window, so a wider window shows more of the world at the same S. When the window is
+  smaller than the virtual resolution, S stays 1 and the view is cropped to the window.
+* **Zoom.** The primary camera's **Ortho Width** becomes *world units per game pixel*: the view covers
+  `virtual width × Ortho Width` world units at any window size. The same goes for split-screen cameras and the zoom of
+  a cinema camera. Cameras that render into textures are not affected — their Ortho Width stays world units per
+  texture pixel.
+* **Method.**
+  * **Low-resolution buffer** — the scene with its lighting, shadows and post-processing is rendered at the virtual
+    resolution and enlarged with nearest-neighbour filtering, so rotated and scaled sprites, the camera's rotation and
+    every effect stay pixelated. **Render Scale**, SSAA and **FSR/NIS** do not apply to this image; anti-aliasing that
+    is on (FXAA, MSAA) smooths edges inside the buffer — turn it off for hard pixels.
+  * **Full resolution** — the scene is rendered at the resolution of the game area (Render Scale, anti-aliasing and
+    FSR/NIS work as usual) while the camera and the objects snap to the game pixel grid; rotation and scaling stay
+    smooth.
+* **Snapping.** In both methods the camera is aligned to the game pixel grid (a rotated camera along the screen axes,
+  so the world does not shimmer while it moves), and sprites, flipbooks (sliced and tiled ones move as one piece),
+  tilemaps, particles and world-space text of `Draw` and `FloatingText` are placed on the grid of game pixels
+  (`Ortho Width` world units). Skeletons, decals, `Draw` sprites, shapes and meshes and physics are not snapped;
+  physics and gameplay keep their exact positions — only the picture is aligned. For crisp pixels use textures with the
+  **Nearest** filter.
+* **Smooth Camera.** Without it the camera moves by whole game pixels. With it the camera moves by screen pixels: in
+  the buffer method the image is rendered one game pixel larger and shifted by the fractional remainder when it is
+  enlarged; in the full-resolution method the camera snaps to screen pixels instead of game pixels. Objects still move
+  by game pixels. In the buffer method, screen-space content drawn into the game image itself (screen-space `Draw` in
+  the Background and Scene layers, widgets marked **Post Processed**) moves together with that fractional offset.
+* **Screen UI.** **Full resolution** lays out screen widgets, screen-space `Draw`, the cinema overlay and subtitles in
+  screen pixels of the game area — they stay sharp. **Virtual resolution** lays them out in game pixels and enlarges
+  them with nearest-neighbour filtering together with the game. Widgets marked **Post Processed** are part of the game
+  image and always follow it. Fullscreen videos fill the game area.
+* **Split-screen** views are laid out inside the game area, each trimmed to whole game pixels; the divider colour fills
+  the space between them.
+* **Input.** The pointer viewport becomes the game area: mouse, touch and gamepad-cursor coordinates, the screen-to-world
+  functions (`GetMouseWorldPosition`, `GetPointerWorldPosition`, `GetCameraWorldBounds`, `IsOnScreen`), camera bounds
+  and widget input all go through the game area and the aligned camera. `Screen.GetWidth/GetHeight` still report the
+  window, and `Draw.GetViewportSize` reports the screen-UI canvas.
+* **Camera rigs and shake** work unchanged: a rig computes an exact position and snapping happens only when drawing,
+  so damping and the fractional part of a shake are not lost (with Smooth Camera the shake moves by screen pixels).
+
+Scripting is in [Lua API → Pixel Perfect](LuaAPI-EN-DOC.md#pixel-perfect).
 
 ---
 
@@ -1626,15 +1847,15 @@ checkboxes) and are readable/writable from script by name:
 
 | Overlay | Shows |
 | ------- | ----- |
-| **Colliders** | Every collider shape, sensor and one-way platform. |
+| **Colliders** | Every collider shape, sensor and one-way platform; the arrow of a one-way shape points to the side physics treats as solid. |
 | **Nav grid** / **Nav-grid heatmap** | The AI nav-grid built from view volumes, and its cost heatmap. Outside Play, a level without volumes shows the grid `Nav.RebuildGrid` would build for it. |
 | **Entity markers** | Origins/markers for entities. |
 | **Light radius** | Each light's reach circle (and spot cone). |
 | **Audio range** | Attenuation distances of 3D audio sources (the effective min/max circles) and the edges of their cones. |
 | **Camera frustum** | The active camera's visible rectangle. |
-| **Joints** | Physics joints, their anchors and limits. |
+| **Joints** | Physics joints: the marker of each joint, its anchors where the joint holds them (with the position, rotation, scale and Flip X of the bodies; in Play, read from the live Box2D joints), a line from each body's origin to its anchor and a line between the two anchors. |
 | **Physics contacts** | Live contact points. |
-| **Sleeping bodies** | Which bodies the solver has put to sleep. |
+| **Sleeping bodies** | Which bodies the solver has put to sleep, and the squares of FX fluids that have settled and stopped simulating (the fluid sleeps area by area). |
 | **Velocity vectors** | Per-body linear velocity arrows. |
 | **Tilemap grid** | Tile boundaries of tilemap layers. |
 | **FX bounds** | Emitter bounds. |
@@ -1645,7 +1866,8 @@ checkboxes) and are readable/writable from script by name:
 | **Shadow maps** | A preview strip of every generated shadow map (the directional slot is highlighted). |
 | **Shadow edges** | The occluder edges the shadow system actually collected. |
 | **Light heatmap** | How many lights affect each pixel. |
-| **AI state / AI perception / AI paths** | Behaviour-tree state, perception ranges and computed paths. |
+| **AI state / AI perception / AI paths** | Behaviour-tree state with the scores of Utility nodes and `UtilityAI` brains, perception ranges and computed paths. |
+| **AI avoidance** | The avoidance radius and velocity (cyan; grey while standing) and the wanted velocity (yellow) of AI agents and crowds, the walls (orange) and obstacles (magenta) they avoid, and the paths of crowd members (blue). |
 
 The **editor grid** is separate from these — its size, colour and snapping live in
 [Preferences → Editor](Editor-EN-DOC.md#104-editor), and it is drawn inside the
@@ -1668,12 +1890,16 @@ components when Play mode (or the runtime) starts.
 
 Physics runs on a **fixed timestep** decoupled from the render framerate:
 
-1. Real frame time is added to an **accumulator** (clamped to at most 8 steps so a
-   hitch can't trigger a "spiral of death").
+1. The frame's game time — the real frame time cut to the project's **Max Delta Time**,
+   then multiplied by Time Scale, Game Speed and hit stop
+   ([Engine → Time, pause & suspend](Engine-EN-DOC.md#26-time-pause--suspend)) — is added to
+   an **accumulator** (clamped to at most 8 steps so a hitch can't trigger a "spiral of
+   death").
 2. While the accumulator holds a full step, the world is advanced by exactly
    **Fixed Timestep** seconds with **Sub-steps** solver iterations
    (`b2World_Step`), contact/sensor/hit events are processed, the `OnFixedUpdate`
-   script callback fires, and a step is subtracted.
+   script callback fires, and a step is subtracted. Input read inside the step counts from
+   the previous step ([Lua API → Input in OnFixedUpdate](LuaAPI-EN-DOC.md#input-in-onfixedupdate)).
 3. The leftover fraction becomes an **interpolation alpha**. Each body's previous and
    current transforms are blended by that alpha so rendering is **smooth** even though
    the simulation ticks at a fixed rate.
@@ -1721,9 +1947,15 @@ The **Collider** component attaches shapes to a body. Shape types:
 
 * **Box** (rectangle), **Circle** (sphere), **Capsule** — primitive shapes authored
   directly on the component, each with its own local transform, so one entity can carry
-  any mix of them.
-* **Polygon / Chain** — convex polygons from a **sprite's collision polygon**, and
-  chains/polygons from **tileset tiles** (merged efficiently across the tilemap).
+  any mix of them. Sizes are in sprite units (1 = 64 px); a box grows right and up from
+  its position, its bottom-left corner, and a circle and a capsule are centered on it.
+* **Polygon** and **Chain** colliders — outlines drawn point by point on the component: a
+  polygon is a solid area of any simple shape, split into convex pieces; a chain is a
+  one-sided line of edges for terrain, open or closed into a loop
+  ([Lua API](LuaAPI-EN-DOC.md#polygon-and-chain-colliders)).
+* Generated polygons and chains — convex pieces of a **sprite's collision polygon**, and
+  chains/polygons from **tileset tiles** (a seamless outline of the solid tiles, see
+  [Engine → 3.4](Engine-EN-DOC.md#34-generated-collision-sprites-flipbooks--tilemaps)).
 
 Each shape carries a physics **material**:
 
@@ -1737,8 +1969,10 @@ Each shape carries a physics **material**:
 Collider shapes double as **shadow casters** — every shape carries the Cast Shadow /
 Shadow Origin / Shadow Z Order / Shadow Edge Fade / Don't Block Shadows settings
 described in [7.2](#72-shadow-casters). Shapes also follow entity **flipping**: the
-collider set is rebuilt when an entity's horizontal flip changes, so mirrored
-characters keep matching collision.
+collider set is rebuilt when an entity's horizontal flip changes, and its Separate Body
+parts and joints are mirrored with it, so mirrored characters and machines keep matching
+collision. A negative scale mirrors the shapes the way it mirrors the art, while rotated
+shapes keep their turn ([Assets → Collisions](Assets-EN-DOC.md#collisions)).
 
 ### 13.4 Collision filtering (groups)
 
@@ -1773,7 +2007,12 @@ Colliders and tiles can be flagged as **one-way platforms** with a pass-through
 Using the **pre-solve** callback, the engine compares the contact normal against that
 solid direction (rotated with the platform's body, so tilted and rotating one-ways work
 too) and cancels contacts arriving from the "open" side, so a character can jump up
-through a platform and land on top — the classic platformer behavior.
+through a platform and land on top — the classic platformer behavior. The side is in the
+axes of the body, and a full mirror swaps the sides of its axis: the entity's Flip X swaps
+Left and Right of its colliders, the Flip X / Flip Y of a sprite or flipbook those of its
+collision polygon, and the Flip X / Flip Y of a tilemap instance those of its tiles. The
+rotation of a collider, sprite or tile and a negative scale do not change the side. FX
+particle collisions and the collider overlays use the same side.
 
 ### 13.7 Joints, queries & destruction
 

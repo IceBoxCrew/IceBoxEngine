@@ -2,7 +2,7 @@
 
 ## Full documentation in English
 
-### Actual for R-1.0.3 Version
+### Actual for R-1.0.4 Version
 
 > This document covers the parts of **IceBoxEngine** that live *below* the editor and
 > *beside* the scripting API: how the runtime is put together, how **multiplayer** works
@@ -50,7 +50,7 @@
    - 3.6 [Joints at runtime, targets & breaking](#36-joints-at-runtime-targets--breaking)
    - 3.7 [Ragdolls & bone physics](#37-ragdolls--bone-physics)
    - 3.8 [Interpolation, teleports & threading](#38-interpolation-teleports--threading)
-   - 3.9 [Live edits: collision groups & flipping](#39-live-edits-collision-groups--flipping)
+   - 3.9 [Live edits: collision groups, flipping & scale](#39-live-edits-collision-groups-flipping--scale)
    - 3.10 [Physics quick reference](#310-physics-quick-reference)
 4. [Local multiplayer & split-screen](#4-local-multiplayer--split-screen)
    - 4.1 [Local players & input devices](#41-local-players--input-devices)
@@ -96,8 +96,10 @@ explains a lot of behaviour:
 | **Windowing, input, audio devices** | **SDL3** | One event pump feeds keyboard, mouse, gamepads, joysticks, touch, pen, sensors and haptics on all seven platforms. |
 | **Entities** | **EnTT** registry | Entities are integer handles; components are stored in packed arrays and iterated as views. |
 | **Physics** | **Box2D v3** | Fixed-step solving, shape-level events, multithreaded solve. |
+| **Polygon clipping** | **Clipper2** | Boolean operations and offsets of the [`Geometry`](LuaAPI-EN-DOC.md#80-geometry--polygons-clipping-offsets-and-contours) module run on exact integer coordinates. |
 | **Audio** | **miniaudio** | One engine object with multiple listeners, node-graph effects and streaming decoders. |
 | **Online transport** | **ENet** (native) / **WebSocket** (Web) | Reliable and unreliable delivery over UDP, with a WebSocket path for browsers. |
+| **Web requests** | **WinHTTP**, **libcurl**, **NSURLSession**, the Android HTTP stack, the browser, **XCurl** | The [`Http`](LuaAPI-EN-DOC.md#81-http--web-requests-and-rest-apis) module sends its requests through the HTTP stack of each platform, with its proxy and certificate settings, behind one API. |
 | **Crypto** | **libsodium** | Packet AEAD, password hashing, nonces and secure random. |
 | **Voice** | **Opus** (when compiled in) | Encoded voice frames instead of raw PCM. |
 
@@ -130,8 +132,9 @@ One iteration of the main loop, in order:
 
 1. **Frame mark & profiler start** — the Tracy frame boundary is emitted and the scope
    profiler starts a new frame.
-2. **`ProcessInput()`** — the SDL event queue is drained into the [input state](#7-the-input-stack)
-   and window events (resize, focus, close) are applied.
+2. **`ProcessInput()`** — the SDL event queue is drained into the [input state](#7-the-input-stack),
+   the mouse movement of the frame is measured, and window events (resize, focus, close) are
+   applied.
 3. **Suspend check** — if the app is suspended ([2.6](#26-time-pause--suspend)) the loop
    waits on an event with a 100 ms timeout and starts over, so a backgrounded game costs
    nothing.
@@ -146,8 +149,10 @@ One iteration of the main loop, in order:
 7. **Pending texture flush** — textures decoded on worker threads are uploaded to the GPU
    on the main thread, where a GPU context exists.
 8. **`Render()`** — the render graphs execute ([Graphics → 3.2](Graphics-EN-DOC.md#32-the-frame-step-by-step)).
-   In headless mode this step is replaced by an FX-only update so particle lifetimes still
-   expire.
+   In headless mode this step is replaced by an FX-only update: the emitters of FX components
+   follow their entities and simulate as in a drawn game, so particle lifetimes still expire
+   and the FX events that gameplay can use (sensor overlaps, fluids pushing bodies) still
+   happen.
 9. **Level change** — a pending level change — `LoadLevel`, `ReloadLevel`, or
    `ApplyAsyncLevel` / an async load set to apply itself once its level is ready — is carried
    out here, after the render step: the old level ends (`OnDestroy`, `OnLevelEnd`), the new
@@ -158,8 +163,11 @@ One iteration of the main loop, in order:
    camera. It is never shown in its raw, as-saved state. Input roll-over and networking run
    after this step, so they already belong to the new level. The step shows up in the
    [Profiler](Profiling-And-Building-EN-DOC.md#43-cpu-tab) as `LevelChange`.
-10. **Input roll-over** — per-frame edge state (*just pressed* / *just released*), scroll
-    and touch deltas are rolled over for the next frame.
+10. **Input roll-over** — per-frame edge state (*just pressed* / *just released*) and the
+    mouse and touch deltas are cleared for the next frame; the wheel scroll is cleared when
+    the next frame's events are read. The edges and amounts kept for the fixed step stay for
+    the next frame's steps while the game runs and is not paused, and are dropped otherwise
+    ([7](#7-the-input-stack)).
 11. **Counters** — entity/component statistics and the profiler are updated.
 12. **Networking** — `Network.*`, `Rollback.*` and LAN discovery are ticked, in that
     order, followed by the network profiler in the editor and in Debug builds.
@@ -180,17 +188,21 @@ One iteration of the main loop, in order:
 
 `Update()` in Play mode does, in order:
 
-1. **Resolve the game delta** — the real frame delta is multiplied by the accessibility
-   **Game Speed**, the script **Time Scale** and an active **hit stop**
-   ([2.6](#26-time-pause--suspend)). Widgets get their own delta — the same one without the
-   Time Scale — so pause menus keep running in a pause and the HUD keeps its pace in slow
-   motion; a widget with **Pauses With Game** on stops during a pause instead. The unscaled
-   delta is kept separately for debug text and timers that must ignore slow-motion.
+1. **Resolve the game delta** — the real frame delta is cut to the project's **Max Delta
+   Time** and multiplied by the accessibility **Game Speed**, the script **Time Scale** and an
+   active **hit stop** ([2.6](#26-time-pause--suspend)). Widgets get their own delta — the same
+   one without the Time Scale — so pause menus keep running in a pause and the HUD keeps its
+   pace in slow motion; a widget with **Pauses With Game** on stops during a pause instead.
+   The unscaled delta — the cut frame delta without any multiplier — is kept separately for
+   timers, tweens and coroutines that must ignore slow motion.
 2. **Pause requests** — a pause requested from script or by `F5` in the editor is
    consumed, and the resulting state is published so every subsystem sees the same flag.
+   Then the built-in on-screen keyboard handles the gamepad and the taps it received, so
+   the text, Enter or Esc it types reaches scripts and widgets in this same frame — paused
+   or not ([Lua API → Screen keyboard](LuaAPI-EN-DOC.md#screen-keyboard)).
 3. **Scene simulation** — run on the game delta; detailed below.
 4. **Replication** — replication runs *after* the simulation, on the
-   **unscaled** delta, so slow-motion never changes network rates
+   **real** frame delta, so neither slow motion nor Max Delta Time changes network rates
    ([5.7](#57-automatic-replication)).
 5. **Pixel world** — when the game has a [pixel world](LuaAPI-EN-DOC.md#78-pixelworld--cell-simulation-pixel-bodies-and-per-pixel-light), it is updated
    on the game delta (`Update.PixelWorld`): chunks are streamed around the camera and the
@@ -226,16 +238,17 @@ The scene simulation itself runs these stages, each of which appears by name in 
 
 | Stage | What happens |
 | ----- | ------------ |
-| *(collision groups)* | If the collision matrix changed since last frame, every live shape's filter is rewritten ([3.9](#39-live-edits-collision-groups--flipping)). |
+| *(collision groups)* | If the collision matrix changed since last frame, every live shape's filter is rewritten ([3.9](#39-live-edits-collision-groups-flipping--scale)). |
 | **`Update.Physics`** | The fixed-timestep loop: the forces of effectors, ropes, platformer controllers and a pixel world's buoyancy and drag, `b2World_Step`, contact/sensor/hit event dispatch, transform read-back, part-body sync, interpolation bookkeeping, joint-break checks, and `OnFixedUpdate` — repeated until the accumulator is drained, then render interpolation is applied. |
-| **`Update.TilemapAnimColliders`** | Animated tiles advance and their collider shapes are rebuilt when the visible frame changes. |
+| **`Update.TilemapAnimColliders`** | Animated tiles advance and their collider shapes are rebuilt when the visible frame has another collider. |
 | **`Update.Scripts`** | `OnUpdate` for every scripted entity and the level script. |
 | **`Update.BehaviorTree`** | AI behavior trees tick. |
+| **`Update.Avoidance`** | AI agents with avoidance are moved together (RVO/ORCA) — parallelized across worker threads at 64 or more agents. It does nothing after `Nav.SetAvoidanceAutoStep(false)`, when the game steps avoidance itself with `Nav.StepAvoidance`. |
 | **`Update.Perception`** | AI perception (sight/hearing) updates — parallelized across worker threads at 8 or more perceiving agents. |
 | **`Update.Cinema`** | Cinemas advance: event keys and markers fire, actors are posed, dialogue, audio and nested shots update, and cinema hooks are delivered to scripts. It runs after scripts and physics interpolation, so an actor ends the frame exactly where its keys put it. |
 | **`Update.Hierarchy`** | Parent→child transforms are propagated. |
 | **`Update.Audio`** | Listener position(s) and every spatial audio source position — the entity transform combined with the instance's local offset — are pushed to the audio engine ([4.3](#43-cameras-ui--audio-per-player), [6](#6-the-audio-engine)). |
-| **`Update.Video`** | Video players advance. On the FFmpeg platforms and the Xbox consoles a video with sound follows its own sound, so picture and sound stay together through long frames; a video without sound advances on the real (unscaled) frame delta. While the game is paused, while a script is stopped in the Lua debugger and while the app is suspended, videos pause — picture and sound. |
+| **`Update.Video`** | Video players advance. On the FFmpeg platforms and the Xbox consoles a video with sound follows its own sound, so picture and sound stay together through long frames; a video without sound advances on the unscaled frame delta, cut to Max Delta Time like the rest of the game. While the game is paused, while a script is stopped in the Lua debugger and while the app is suspended, videos pause — picture and sound. |
 | **`Update.CinemaTriggers`** | Placed cinemas with **Trigger On Overlap** check their trigger boxes and start when a matching entity enters. |
 | **`Update.Debris`** | Destructible entities spawned during play with **Destruct On Start** break, destruction fragments age, fade and expire (permanent debris is kept), and the live debris cap is enforced. |
 | *(animation)* | Flipbooks, animators and skeletons advance and resolve their frames. Skeletons also simulate their dynamic bones, hair and cloth here ([3.7](#37-ragdolls--bone-physics)). |
@@ -260,6 +273,12 @@ world; everything about it lives in components:
   several joints without extra entities.
 * **Destroy signals** clean up non-registry resources automatically: destroying an entity
   releases its FX emitters, stops its sounds and detaches its children.
+* **Enabled.** An entity is active while it and all its parents are enabled. In Play a
+  disabled entity (`SetEnabled(false)`, the **Enabled** checkbox of its Transform) leaves the
+  game with its children: its bodies leave the physics world, its scripts, animations, FX and
+  sounds stand, nothing of it is drawn or casts a shadow, AI does not perceive it, and its
+  widgets take no input — see
+  [Lua API → Disabling an entity](LuaAPI-EN-DOC.md#disabling-an-entity).
 * The set of components an entity has is defined by its **class** (`.ice_class`), which is
   why the Properties panel edits components but never adds them — see
   [Editor → Components](Editor-EN-DOC.md#72-components) and
@@ -285,19 +304,21 @@ back to a plain serial loop below it, so small scenes never pay for synchronizat
 | AI perception | ≥ 8 perceiving agents |
 | Particle simulation | ≥ 256 particles (per emitter) |
 | Emitter updates | ≥ 4 emitters |
-| Fluid (SPH) neighbour/force passes | ≥ 512 particles |
-| Fluid (SPH) movement and collision | ≥ 512 particles, unless the fluid affects rigid bodies |
+| Fluid (SPH) neighbour/force passes | ≥ 512 awake particles |
+| Fluid (SPH) movement and collision | ≥ 512 awake particles, unless the fluid affects rigid bodies |
 | Sprite culling & sort | chunked across all workers |
 | CPU shadow ray casts, edge collection | chunked across all workers |
 | Pixel world: chunk simulation (four checkerboard passes per tick), heat, air, collider outlines, chunk generation | ≥ 2 chunks in a pass |
 | Pixel world particles | > 1024 particles (blocks of 1024) |
 | Pixel world gameplay light map | always (via `Submit`), a few times per second |
 | Texture decode / async asset loads | always (via `Submit`) |
+| Script file requests (`ReadFileAsync`, `WriteFileAsync`, `Content.ReadAsync`) | always (via `Submit`) |
 
-Fluid passes stay on the calling thread below 512 particles: every pass handed to the pool
-waits for the workers to wake up, which costs about as much as simulating a few hundred
-particles, so a smaller fluid is cheaper on one thread. From 512 particles a pass is split
-across all workers.
+Fluid passes stay on the calling thread below 512 awake particles: every pass handed to the
+pool waits for the workers to wake up, which costs about as much as simulating a few hundred
+particles, so a smaller fluid is cheaper on one thread. From 512 awake particles a pass is split
+across all workers. Particles in the sleeping areas of a fluid are not simulated and do not
+count ([Lua API, Fluid sleep](LuaAPI-EN-DOC.md#fluid-sleep)).
 
 On Web the pool exists but has **zero workers** unless the build enables pthreads, in
 which case it is capped at 4; every call site therefore has to work single-threaded, and
@@ -309,19 +330,33 @@ does.
 
 ### 2.6 Time, pause & suspend
 
-Four independent multipliers sit between the wall clock and gameplay:
+A limit and three independent multipliers sit between the wall clock and gameplay:
 
 | Layer | Set by | Affects |
 | ----- | ------ | ------- |
-| **Real frame delta** | The frame loop | The editor, debug overlays, the developer console, network timing. Never scaled. |
+| **Real frame delta** | The frame loop | The editor camera, debug overlays, the developer console, networking and rollback, the profiler, Adaptive Quality, audio housekeeping, `GetFPS()` and `GetFrameTime()`. Never scaled or cut. |
+| **Max Delta Time** | [Preferences → Engine](Editor-EN-DOC.md#101-engine) (0.01–1 s, 0.1 s by default) | Cuts the real frame delta before anything below applies, so no frame hands the game more time than this. The scene, widgets and the unscaled script clock — `GetUnscaledDeltaTime()`, `GetRealTime()` and timers, tweens and coroutines on real time — all get the cut delta. |
 | **Game Speed** | [Preferences → Accessibility](Editor-EN-DOC.md#108-accessibility) (0.25×–2×) | The delta handed to the scene simulation and to widgets in Play mode. A player-facing accessibility setting. |
 | **Time Scale** | Gameplay script | Multiplies the scene delta once, together with Game Speed and Hit stop, for slow motion and pause. Physics, scripts, animations, FX and game clocks share this delta. Widgets ignore it, so a pause menu keeps working and animating after `PauseGame()` and the HUD keeps its pace in slow motion. A widget with **Pauses With Game** on stops during a pause instead: its animations, flipbooks and throbbers hold and its `OnUpdate` gets `dt = 0`. |
 | **Hit stop** | Gameplay script (`HitStop`) | Multiplies the delta handed to the scene simulation and to widgets for a moment of real time — a freeze or a slow-down on impact. While the game is paused (`PauseGame()`, a time scale of 0 or the editor's Pause button) it leaves widgets alone, so a pause menu opened during the freeze works at once. |
+| **Entity time scale** | Gameplay script (`SetEntityTimeScale`) | Multiplies the scene delta for one entity and its children on top of all of the above: their physics bodies, scripts, animations, FX, sounds that follow the time scale, and the timers, tweens and coroutines of their scripts ([Lua API → Per-entity time scale](LuaAPI-EN-DOC.md#per-entity-time-scale)). A [disabled](LuaAPI-EN-DOC.md#disabling-an-entity) entity stands as at 0. |
 
 When the effective scale reaches zero the engine broadcasts **`OnPause`** to scripts, and
 **`OnResume`** when it leaves zero — so systems can stop and restart cleanly instead of
 polling. A hit stop is the exception: it can stop the scene for a moment without `OnPause`, and
 sounds keep playing through it ([Lua API → HitStop](LuaAPI-EN-DOC.md#hitstop--freeze-frames-on-impact)).
+
+Script timers, tweens, coroutines and auto-updated timelines run on the scene delta by default. Started with
+`unscaledTime = true` they run on the unscaled frame delta instead — the clock of
+`GetUnscaledDeltaTime()` and `GetRealTime()`, the real frame delta cut to Max Delta Time — so
+Time Scale, Game Speed and Hit stop leave their pace alone and they keep running while the game
+is paused (`PauseGame()`, a time scale of 0 or the editor's Pause), which is what a pause menu
+needs; `pausesWithGame = true` holds them during a pause while they still ignore slow motion
+([Lua API → Real time](LuaAPI-EN-DOC.md#real-time--unscaledtime-and-pauseswithgame)).
+`GetRealTime()`, `GetUnscaledDeltaTime()`, `GetFrameTime()` and `GetFPS()` keep counting during a
+pause as well, while `GetDeltaTime()` returns `0` then, as at a time scale of 0. Input device
+events — `OnInputDeviceChanged`, `OnGamepadConnected` and `OnGamepadDisconnected` — reach scripts
+during a pause too, so a pause menu can swap its button prompts or ask for a gamepad.
 
 **Suspend** is a different thing: with **Is Suspended** on (the default, in
 [Preferences → Optimization](Editor-EN-DOC.md#106-optimization)) the app stops updating,
@@ -333,12 +368,33 @@ first — the moment to save, because a phone may close a background app without
 and **`OnAppForeground`** when it comes back. When the window loses or gets the keyboard
 focus, scripts get **`OnWindowFocusChanged(focused)`**; with Suspend on it, too, comes before
 the app stops.
+Changes of the window have events of their own: **`OnWindowStateChanged(state)`** when it is
+minimized, maximized, restored or switched to or from fullscreen, **`OnWindowMoved(x, y, display)`**
+when it moves and **`OnScreenResized(width, height)`** when the game area changes size
+([Lua API → Script lifecycle](LuaAPI-EN-DOC.md#3-script-lifecycle)).
+
+A **message box** (`System.ShowMessageBox`) stops the game as well, until the player answers it.
+On desktop and mobile the system dialog holds the frame; on the Web and Xbox, where the dialog
+does not block, the engine suspends the game for as long as it is open — whatever **Is
+Suspended** says — and lets the audio play again only after it closes. Everything waits, the
+network session included ([Lua API → Message box](LuaAPI-EN-DOC.md#message-box)).
 
 A **debugger stop** is different again: when the
 [Lua Script Debugger](LuaAPI-EN-DOC.md#lua-script-debugger-text-and-visual) pauses a
 script in the editor, the frame is frozen in the middle of that script call — nothing
 else in the frame runs until you continue — and the time spent stopped is left out of the
 frame delta, so the game does not jump ahead afterwards.
+
+A **long frame** — a hitch, a freeze while something loads, a slow device — is cut to **Max
+Delta Time** before the game sees it, so the game slows down through it instead of jumping
+ahead: physics, scripts, animations, FX, tweens, timers, coroutines, widgets, the camera and
+the unscaled script clock all advance by the same cut step, on every platform, the Web
+included. The physics step also never runs more than 8 fixed steps in one frame. `GetFPS()`,
+`GetFrameTime()`, the profiler, Adaptive Quality, networking and rollback keep the real frame
+length. Sounds play in real time, so after a frame longer than the limit the game runs behind
+the sounds it started by the difference — a video with sound follows its own sound and is not
+affected. Raise Max Delta Time when exact sync with real-time sound matters more to a game than
+smoothness after a freeze.
 
 A **level start** is kept out of gameplay time in the same spirit. The frame that swaps a new
 level in spends most of its time loading it, and that time belongs to no level — the new
@@ -348,12 +404,13 @@ length of the frame that loaded the level; the same goes for the start of Play i
 and at the start of the game the first update advances by nothing. The game delta, the
 unscaled script delta, widgets, timers and the camera of the new level therefore begin with
 a normal frame — a fade-in or an intro animation starts from its first frame instead of
-jumping ahead by the loading time. From the second update on the real frame length counts
-again, including the slow first frame of the new level, so gameplay and cinemas stay in step
-with sounds and videos that started with the level and play in real time. Adaptive Quality
-skips the frame that starts the level and the level's first frame, so loading never lowers
-the quality. Outside the browser build, the profiler, the audio engine and networking still
-see the real frame delta.
+jumping ahead by the loading time; `GetFrameTime()` and `GetFPS()` leave the loading frame
+out the same way. From the second update on the real frame length counts again, including
+the slow first frame of the new level — cut to Max Delta Time like every frame — so gameplay
+and cinemas stay in step with sounds and videos that started with the level and play in real
+time as long as that frame fits the limit. Adaptive Quality skips the frame that starts the
+level and the level's first frame, so loading never lowers the quality. Outside the browser
+build, the profiler, the audio engine and networking still see the real frame delta.
 
 ### 2.7 Determinism & random streams
 
@@ -387,7 +444,12 @@ One set of rules holds on every renderer and platform, in the editor and in ever
 * **Pivots** and other normalized points run from `(0, 0)` at the bottom-left to `(1, 1)` at
   the top-right.
 * **Flip X / Flip Y** off means *as authored*; on, they mirror horizontally / vertically — the
-  same for sprites, flipbooks, skeletons, tilemaps, widget elements, FX and decals.
+  same for sprites, flipbooks, skeletons, tilemaps, widget elements, FX and decals. The entity's
+  Flip X (of its first sprite, flipbook or skeleton) also mirrors its colliders, joints and point
+  and spot lights — a true mirror of the whole layout.
+* **Negative scale** mirrors positions, images and shapes along that axis the way the art is
+  mirrored, while rotated children keep their turn as authored; for a full physical mirror use
+  Flip X.
 * **Screen pixels** (input, `Draw` screen space, screen↔world conversion) have their origin
   at the bottom-left of the game viewport.
 
@@ -415,9 +477,10 @@ explain most "why does it look like that" questions.
 
 ### 3.2 Collision modes, per shape
 
-Every collider instance — box, sphere (circle) or capsule, and every generated sprite,
-flipbook and tile collider — has a **Collision Enabled** mode in addition to its
-**Is Sensor** flag and its collision group. The mode is the master switch:
+Every collider instance — box, sphere (circle), capsule, polygon or chain, and every
+generated sprite, flipbook and tile collider — has a **Collision Enabled** mode in addition
+to its **Is Sensor** flag (chains have none) and its collision group. The mode is the master
+switch:
 
 | Mode | Physical blocking | Overlap (sensor) events | Notes |
 | ---- | ----------------- | ----------------------- | ----- |
@@ -428,27 +491,35 @@ flipbook and tile collider — has a **Collision Enabled** mode in addition to i
 
 Two consequences worth knowing:
 
-* **NoCollision is a build-time skip, not a runtime disable.** Changing it while the game
-  runs does not create the missing shape; the shapes are built when the runtime body is
-  created. Changing the *group* of an existing shape, on the other hand, is live
-  ([3.9](#39-live-edits-collision-groups--flipping)).
-* **Chain colliders** (tilemap outlines) support only *PhysicsOnly* and
-  *QueryAndPhysics*; a chain set to NoCollision or QueryOnly is skipped, because a Box2D
-  chain cannot be a sensor.
+* **NoCollision means no shape.** Switching a collider to NoCollision while the game runs
+  (`SetCollisionEnabled` for the whole entity, `Set…ColliderCollisionEnabled` for one collider)
+  removes its shape — a Separate Body part goes away together with its joints — and switching
+  it back builds the shape again, the part with its joints. A switch between a solid and a
+  sensor mode builds the shape again too, and every switch leaves the shape exactly as it would
+  be built in that mode. A dynamic body keeps the mass it had when no shape with density is
+  left. The collision polygons of sprites and flipbooks take the mode set for the whole entity
+  and keep it through frame changes and flips. Changing the *group* of an existing shape is
+  live as well ([3.9](#39-live-edits-collision-groups-flipping--scale)).
+* **Chains** — chain collider instances and tilemap outlines — support only *PhysicsOnly*
+  and *QueryAndPhysics*; a chain set to NoCollision or QueryOnly is skipped, because a Box2D
+  chain cannot be a sensor. A tile whose collider mode is Chain but that is a sensor (its
+  **Is Sensor** flag or QueryOnly) works as a sensor polygon of its outline instead.
 
 > **Collider shadows follow the same rule.** When the shadow system collects casters from
-> collider shapes, it skips shapes that are **NoCollision** *and* shapes that are
-> **sensors** — a trigger volume never casts a collider-shaped shadow. Contour shadows are
+> collider shapes and sprite or flipbook collision polygons, it skips shapes that are
+> **NoCollision** *and* shapes that are **sensors** — QueryOnly, or QueryAndPhysics with
+> **Is Sensor** (a PhysicsOnly shape is solid and casts) — so a trigger volume never casts a
+> collider-shaped shadow. Contour shadows are
 > unaffected, because those are traced from the artwork rather than from the collider; see
 > [Graphics → Shadow casters](Graphics-EN-DOC.md#72-shadow-casters).
 
 ### 3.3 Separate bodies — multi-body entities
 
 Normally every collider on an entity becomes a **shape on the entity's single rigidbody**.
-Ticking **Separate Body** on a collider instead gives that collider **its own dynamic
-body**, which is how one entity becomes a jointed assembly — a vehicle with wheels, a
-crane with an arm, a character built from limbs — without splitting it into several
-entities:
+Ticking **Separate Body** on a box, circle, capsule or polygon collider instead gives that
+collider **its own dynamic body** (chains have no such option), which is how one entity
+becomes a jointed assembly — a vehicle with wheels, a crane with an arm, a character built
+from limbs — without splitting it into several entities:
 
 * Each part body is created as **dynamic**, inheriting the entity Rigidbody's gravity
   scale, damping, bullet and sleep settings, positioned from the collider's local
@@ -467,9 +538,12 @@ entities:
 * **Joints** target a part by name (see below), which is what actually holds the assembly
   together.
 
-Two helpers exist because parts do not follow the entity transform automatically:
-teleporting an entity **shifts** its part bodies by the same delta and wakes them, and
-flipping an entity **rebuilds** the parts on the mirrored side.
+Parts do not follow the entity transform on their own, so the engine carries them along:
+moving or turning an entity — from a script, the editor, a cinema, a replay, a plugin or the
+network — moves every part body with the same rigid motion, so each part keeps its offset
+and turn relative to the entity, and wakes them; flipping an entity **rebuilds** the parts on
+the mirrored side; changing its scale **stretches** each part's offset with the scale and
+resizes its shape ([3.9](#39-live-edits-collision-groups-flipping--scale)).
 
 ### 3.4 Generated collision: sprites, flipbooks & tilemaps
 
@@ -478,28 +552,51 @@ Not all collision is authored as primitives. Four sources generate shapes:
 **Sprite and flipbook collision polygons.** A sprite's collision polygon (authored in the
 [Sprite Editor](Assets-EN-DOC.md#42-sprite-ice_sprite)) is normalized to the sprite's UV
 box, so it survives resizing, flipping and pivot changes. At runtime it is converted to
-body space and then made convex for Box2D:
+body space and split into convex pieces for Box2D:
 
-* Up to Box2D's maximum vertex count, the polygon becomes **one convex hull**.
-* Beyond that, it is **fanned around its centroid** into a group of overlapping hulls that
-  together cover the outline — concave silhouettes work, at the cost of several shapes.
-* The result is cached against a hash of the polygon, the flip flags and the pivot, plus a
-  second hash of the local transform and size. When only the transform changed the shapes
-  are **moved** rather than rebuilt; when the polygon itself changed they are recreated.
+* The outline is triangulated and the triangles are merged back into **convex pieces of up
+  to 8 vertices**, Box2D's limit. A convex outline stays one shape; a concave silhouette
+  becomes a few shapes that cover exactly the outline — never more of it, so a notch in a
+  sprite stays open. The split is cached per outline, so an animated flipbook reuses it on
+  every pass through its frames. [Polygon colliders](LuaAPI-EN-DOC.md#polygon-and-chain-colliders)
+  and the polygon tiles of a tilemap are split the same way.
+* In the **Sliced** and **Tiled** draw modes
+  ([Lua API → Draw mode](LuaAPI-EN-DOC.md#draw-mode-9-slice-and-tiled)) the polygon follows the drawn shape. Sliced
+  warps it with the 9-slice: the parts inside the border keep their size and the rest stretches with the art. Tiled lays
+  it on every tile, cuts it at the cut tiles and joins the copies across the tile edges into one outline before it is
+  split. Physics follows the tile density (`SetSpriteUVScale`) but not UV scroll or parallax, so a scrolling pattern
+  never drags its colliders. The mapped outline is cached as well.
+* The result is cached against a hash of the polygon, the flip flags, the pivot and the draw mode, plus a
+  second hash of the local transform and size (for sliced and tiled sprites also the border, the draw size and the tile
+  density). When only the transform changed the shapes are **moved** rather than rebuilt; when the polygon itself
+  changed they are recreated.
 
-**Tilemap collision.** Each tilemap instance gets one **static body**, and the tiles on it
-are merged so a large map does not become thousands of shapes:
+**Tilemap collision.** Each tilemap instance gets one **static body** that follows the
+instance: moving or rotating the entity or the instance moves the body, scaling or flipping
+it rebuilds the shapes. The shapes are kept in blocks of 16 × 16 cells, so editing a few
+tiles rebuilds only the blocks around them.
 
-* **Box-shaped tiles** with identical settings are **greedily merged into rectangles** —
-  each run is extended as far right as it can go, then as far down as whole rows allow —
-  and every merged rectangle becomes a single polygon shape.
-* **Polygon-shaped tiles** are merged topologically: every tile edge is inserted into an
-  edge table, edges shared by two adjacent tiles **cancel out**, and the surviving edges are
-  walked into closed **chain loops**. A solid block of polygon tiles therefore becomes one
-  outline instead of one shape per tile.
-* Merging only groups tiles that agree on the properties that matter — material, sensor
-  flag, one-way direction, event flags and collision group — so a single special tile in a
-  run is preserved.
+* **Seamless Collision** (on by default, a property of each instance): the solid tiles of one
+  collision group are united into one area and its boundary is traced as **one-sided chains**.
+  The boundary is split at every tile corner, each piece belongs to the tile it lies on and
+  takes that tile's friction, restitution and contact, hit and pre-solve events, and each
+  block builds the pieces of its own tiles as chains whose ghost vertices run on into the
+  neighbouring pieces — so there is no inner edge for a sliding body to catch on, across
+  blocks too. Touching instances in this mode are traced together (the boundary between
+  them disappears) when the colliders are built; an instance moved, rotated, scaled or
+  flipped during play leaves that join until it is rebuilt.
+* Inside the outline every solid tile also has a **fill shape** — box-shaped tiles merged
+  into rectangles. A world filter keeps fill shapes out of collisions, so they never push a
+  body (one that ends up inside the rock is not shoved sideways), but ray casts and overlap
+  tests find them, so the rock stays solid for queries.
+* With seamless collision off, every solid tile collides through its own shape;
+  **box-shaped tiles** with identical settings are **greedily merged into rectangles** inside
+  each block — each run is extended as far right as it can go, then as far up as whole rows
+  allow.
+* **Sensor tiles** are merged into rectangles the same way in both modes. **One-way
+  platforms**, **Chain-mode tiles** (a hollow loop of the tile's own outline) and tiles with
+  a polygon collider are never merged: each keeps a shape of its own (for a solid polygon
+  tile in seamless mode, that is its fill shape).
 * **Animated tiles** are re-evaluated every frame; when the visible frame changes and its
   collider differs, that tile's shapes are rebuilt in place.
 
@@ -526,16 +623,31 @@ Box2D reports events per **shape**; the engine turns them into per-**entity** ca
 
 | Event | Delivered as |
 | ----- | ------------ |
-| **Begin touch** | Collision-enter on both entities, with the other's tag, id and the local collider name. |
-| **End touch** | Collision-exit. The pair is remembered while touching, so the exit still carries the right tags and collider names even if a shape was destroyed in between. |
-| **Hit** | A collision whose approach speed exceeds the world's **Hit Event Threshold**, with the speed converted back to world units. This is also what feeds impact-triggered [destruction](Graphics-EN-DOC.md#137-joints-queries--destruction). |
-| **Sensor begin/end** | Sensor-enter/exit, dispatched to the sensor and to the visitor. |
-| **Stay** | Recomputed each step by walking the set of currently-touching pairs — **only for entities whose script actually implements a stay callback**. If nobody wants them, the whole pass is skipped. |
+| **Begin touch** | Collision-enter on both entities, with the other's tag, id and the local collider name. The contact data — the other collider's name, the contact points and normal, and the approach speed — comes from the pair's manifold after the step, when the solver has measured how fast the bodies met. |
+| **End touch** | Collision-exit. The pair is remembered while touching, so the exit still carries the right tags and collider names even if a shape was destroyed in between. Box2D reports no geometry here, so the contact data holds only the other collider's name. |
+| **Hit** | A collision whose approach speed exceeds the world's **Hit Event Threshold**, with the speed converted back to world units and the hit point and normal of the event. This is also what feeds impact-triggered [destruction](Graphics-EN-DOC.md#137-joints-queries--destruction). |
+| **Sensor begin/end** | Sensor-enter/exit, dispatched to the sensor and to the visitor, with the other side's collider name. |
+| **Stay** | Recomputed each step by walking the set of currently-touching pairs — **only for entities whose script actually implements a stay callback**. If nobody wants them, the whole pass is skipped. The pair's current manifold is read only for a stay callback that declares the contact parameter. |
 | **Pre-solve** | Used internally to cancel contacts for [one-way platforms](Graphics-EN-DOC.md#136-one-way-platforms). |
 
 Each shape independently enables the event kinds it wants (contact / sensor / hit /
 pre-solve), so you only pay for what you use — and a shape flagged **one-way** gets
 pre-solve enabled automatically even if you left the flag off.
+
+The contact data is a table the engine builds only for a callback whose Lua function declares
+the parameter for it, which keeps old scripts unchanged and leaves stay callbacks without it
+free of extra work. Normals are turned to point from the other entity toward the one being told.
+
+**Ignored pairs.** Two entities can be told to ignore each other at runtime. The engine joins
+every body of one with every body of the other by a Box2D **filter joint**, so the broad phase
+never pairs them; it drops a contact that already exists at that moment (the bodies then get
+the collision-exit), and before every step it re-creates the joints for bodies that were rebuilt
+or added since — a ragdoll switching on, a rebuilt tilemap. Box2D's sensors ignore joints, so
+the engine filters the sensor events of such a pair itself: it keeps the overlap aside while the
+pair is ignored and reports it as an exit when the ignore starts, or as an enter when it ends
+during the overlap. The engine's own ground, wall and ceiling probes and the platformer
+controller skip the other entity as well. The pairs are runtime state: they are part of scene
+snapshots and of network replication, not of the level file.
 
 The script-side signatures are in the [Lua API](LuaAPI-EN-DOC.md#14-collision--collisions-aabb).
 
@@ -545,7 +657,9 @@ A **Joint** instance names its second body in one of three ways, resolved in thi
 
 1. **Target Part** — a named **Separate Body** collider on the *same* entity
    ([3.3](#33-separate-bodies--multi-body-entities)). If the part does not exist or has no
-   body, the joint is skipped with an explicit warning naming the part.
+   body, the joint is skipped with an explicit warning naming the part. A part switched off
+   with the NoCollision mode has no body on purpose: its joints are skipped without a warning
+   and come back with the part.
 2. **Target entity UUID** — an exact entity, stable across renames. It is not a field in the
    Properties panel: the engine stores it once a tag has resolved (below), and an editor
    Python script can set it directly.
@@ -565,7 +679,11 @@ name and target tag — after the whole pass, so destroying things inside the ca
 safe.
 
 Anchors and axes are mirrored when the owning or the target entity is flipped, so a jointed
-assembly behaves identically facing left or right.
+assembly behaves identically facing left or right. An anchor is measured in pixels from the
+origin of its body and scaled with its entity: anchor A with the owner, anchor B with the
+target entity or, for a Target Part, with the owner and from the part body. The **Joints**
+debug overlay draws them where the joint holds them — from the component data in Edit mode,
+and from the live Box2D joints in Play.
 
 ### 3.7 Ragdolls & bone physics
 
@@ -638,8 +756,12 @@ mechanism matter in practice:
 * **Teleport detection.** After each step, the distance a body actually moved is compared
   against what its velocity could plausibly have produced in one step (plus a one-metre
   slack). A body that moved further is treated as **teleported**: its previous transform is
-  set equal to its new one, so it snaps instead of smearing across the screen. This is why
-  `SetPosition`-style moves look instant instead of sliding.
+  set equal to its new one, so it snaps instead of smearing across the screen.
+* **Moves from scripts and the editor.** Setting a position or rotation — `SetPosition`,
+  `TeleportTo`, `SetEntityPosition`, the hierarchy setters, a Python or plugin transform
+  write, a gizmo drag or a Properties edit in Play — moves the body there directly and drops
+  its interpolation state, so it is drawn at the new place from the next frame however short
+  the move was. Its velocity is kept.
 * **Body generation tracking.** Interpolation state is keyed by body index *and*
   generation. When a body is destroyed and its slot reused, the stale state is discarded
   instead of interpolating the new body from the old one's position.
@@ -650,24 +772,37 @@ that. The read-back is safe to parallelize because each entity writes only its o
 transform. Everything else in the physics stage — event dispatch, part sync, joint checks —
 runs on the main thread.
 
-### 3.9 Live edits: collision groups & flipping
+### 3.9 Live edits: collision groups, flipping & scale
 
-Two kinds of change are applied to a *running* world instead of requiring a restart:
+Three kinds of change are applied to a *running* world instead of requiring a restart:
 
 **Collision groups.** The collision-group manager carries a **generation counter**. When
 you edit groups or the matrix in [Preferences → Collision](Editor-EN-DOC.md#103-collision),
 the counter bumps, and on the next scene update every live shape — collider shapes, sprite
 and flipbook polygon shapes, and skeleton bone shapes — has its category and mask bits
-rewritten from the new configuration. A shape whose mode is **NoCollision** gets an empty
-mask, so it stays inert.
+rewritten from the new configuration, and the colliders of every tilemap are rebuilt with
+the new groups. Sprite and flipbook polygons keep the group and mode set for their whole
+entity with `SetCollisionGroupByName` and `SetCollisionEnabled`.
 
 **Flipping.** Flipping an entity horizontally mirrors its collision: the collider set is
-rebuilt on the mirrored side, part bodies are recreated, and joint anchors and axes are
-mirrored to match. The engine tracks the last flip sign it built for, so this happens
-exactly once per flip rather than every frame. Hand-placed collider primitives and joints
+rebuilt on the mirrored side, part bodies are moved and turned to the mirrored side, the
+sides of one-way colliders swap (Left ↔ Right), and joint anchors and axes are mirrored to match. The body's mass is computed again from the mirrored shapes, so an
+off-centre collider moves the centre of mass with it. The engine tracks the last flip sign
+it built for, so this happens exactly once per flip rather than every frame. Hand-placed collider primitives and joints
 follow this horizontal *facing* only; a vertical flip (Flip Y) mirrors the visuals and the
 collision generated from them — sprite and flipbook polygons, tilemap tiles and skeleton
-bone colliders — but not the collider primitives.
+bone colliders, and the sides of their one-way shapes — but not the collider primitives.
+
+**Scale.** Changing an entity's scale while the game runs — from a script, an animation, a
+cinema, the editor, a plugin or the network — rebuilds its collision for the new size before
+the next physics step: collider shapes are resized and moved, part bodies get their offsets
+stretched and their shapes resized, joints on the entity are recreated, and the mass is
+computed again from the new shapes (the density stays). A crouching body stays crouched. No
+shape gets smaller than Box2D's linear slop (0.005 m): at a scale of 0 boxes, circles and
+capsules shrink to that size, a capsule shorter than that becomes a circle, and a polygon or
+chain that cannot be built that small keeps its previous shape until the scale grows back.
+A tilemap is rebuilt for its new scale — a negative one mirrors it exactly like Flip — and
+has no shapes while either axis of the scale is 0.
 
 ### 3.10 Physics quick reference
 
@@ -683,6 +818,7 @@ bone colliders — but not the collider primitives.
 | Dynamics (dynamic bones, hair, cloth) | Skeleton asset + Skeleton component | Not physics bodies; cosmetic, frozen offscreen by default |
 | Parallel transform read-back | Automatic | ≥ 64 rigidbodies |
 | Teleport snap threshold | Automatic | Velocity × step × 4 + 1 metre |
+| Scale in Play | Transform scale | Collision rebuilt for the new size; shapes no smaller than 0.005 m ([3.9](#39-live-edits-collision-groups-flipping--scale)) |
 
 ---
 
@@ -711,7 +847,10 @@ layout that matches the resulting player count.
 Because a slot stores *which device* it owns, gameplay code asks "what is player 2's stick
 doing" rather than "what is gamepad 1 doing", and a lookup in the other direction
 (`device → player`) exists for join screens: poll for any button press on an unassigned
-device and register it as the next player. The scripting API for all of this is
+device and register it as the next player. The same lookup tells scripts whose gamepad came or
+went: a player stays registered when their pad is unplugged, the gamepad events carry that
+player's number, and a pad that takes the slot again brings the player back. The scripting API
+for all of this is
 [Lua API → LocalPlayer](LuaAPI-EN-DOC.md#55-localplayer--local-multiplayer-and-split-screen).
 
 > **Slots are sparse, layout positions are not.** If players occupy slots 0 and 2, they
@@ -1027,7 +1166,7 @@ component is off by default, so a singleplayer project is completely unaffected.
 | ------- | ------ |
 | **Replicate** | Master switch. |
 | **Owner** | **Server** (the host simulates it) or **Player** + an **Owner Player ID** (that client owns it — the setup for a predicted character). |
-| **Transform / Velocity / Visuals / Full State** | Which groups are synchronized. Transform, velocity and visuals go every tick. Full state covers every other component setting — lights, tilemap, AI, the body's runtime physics settings, collider settings, and components removed on the host — and is compared periodically, so only what actually changed is sent. |
+| **Transform / Velocity / Visuals / Full State** | Which groups are synchronized. Transform, velocity and visuals go every tick. Full state covers every other component setting — lights, tilemap, AI, the body's runtime physics settings, collider settings, the entities it ignores collisions with (when they are replicated too), and components removed on the host — and is compared periodically, so only what actually changed is sent. |
 | **Full State Rate** | How often, in Hz, full state is re-checked (`0` = use the global rate, 8 Hz by default; the field is shown while **Full State** is ticked). |
 | **Scripts On Replicas** | **Auto** (follow the global gating setting), **Always Run** or **Never Run** — whether Lua callbacks execute on clients for an entity somebody else owns. |
 | **Relevancy** | **Area Of Interest** (sent only to nearby players) or **Always Relevant** (sent to everyone — bosses, objectives). Feeds directly into [5.5](#55-delta-compression--area-of-interest). |
@@ -1500,13 +1639,21 @@ is rolled over once per frame. That rollover is why the API can offer three tens
 every button — *is pressed*, *just pressed*, *just released* — without you tracking previous
 frames.
 
+The engine keeps the edges and amounts twice: once for the frame and once for the fixed
+physics step. Inside the step — `OnFixedUpdate` and the callbacks the step sends — *just
+pressed*, *just released*, the mouse, scroll and touch deltas, pinch and swipes count since
+the previous fixed step, so a frame with several steps reports a press on one of them and a
+frame without steps loses nothing; everywhere else they count in this frame. While the game
+is paused nothing is carried to the steps after the pause. The rules are in
+[Lua API → Input in OnFixedUpdate](LuaAPI-EN-DOC.md#input-in-onfixedupdate).
+
 | Device | What the engine tracks |
 | ------ | ---------------------- |
-| **Keyboard** | Full scancode state, plus text input (with IME/on-screen keyboard support where the platform has one). |
-| **Mouse** | Buttons, position, per-frame delta, both scroll axes, and a **relative mode** for FPS-style look. |
-| **Gamepads** | Up to **4** pads: every standard button (including paddles, misc and touchpad), six axes with a configurable **deadzone**, rumble and trigger rumble, LED colour, power state, touchpad fingers, and motion **sensors** (accelerometer/gyroscope) where the pad has them. |
+| **Keyboard** | Full scancode state, plus text input with IME support: the system on-screen keyboard where the platform has one, and the engine's built-in on-screen keyboard — typed with a gamepad or touch — elsewhere ([Lua API → Screen keyboard](LuaAPI-EN-DOC.md#screen-keyboard)). The pad that types on the built-in keyboard is held back from the game while the keyboard is open and, after it closes, until all its buttons, sticks and triggers are let go. |
+| **Mouse** | Buttons, position, per-frame delta, both scroll axes, a **relative mode** for FPS-style look, and **confinement** of the pointer to the game window. |
+| **Gamepads** | Up to **4** pads: every standard button (including paddles, misc and touchpad), six axes with a configurable **deadzone**, rumble and trigger rumble, LED colour, power state, touchpad fingers, and motion **sensors** (accelerometer/gyroscope) where the pad has them. A pad keeps its slot while connected, a new one takes the lowest free slot and a fifth waits for one to free up; plugging and unplugging reach scripts as events. |
 | **Joysticks** | Up to **8** raw HID devices — wheels, HOTAS, flight sticks, arcade sticks — with buttons, axes, hats, balls, rumble and LED, identified by name and GUID. |
-| **Touch** | Up to **10** simultaneous fingers with pressure and deltas, **pinch** (scale and rotation), and **swipe** recognition with configurable minimum distance and maximum duration. |
+| **Touch** | Up to **16** simultaneous fingers, each with an id of its own that follows it until it is lifted, with pressure and deltas, **pinch** (scale and rotation), and **swipe** recognition with configurable minimum distance and maximum duration. |
 | **Pen / stylus** | Position, pressure, tilt, distance, rotation, eraser flag and barrel buttons. |
 | **Device sensors** | Accelerometer and gyroscope, plus compass heading and barometric altitude on mobile. |
 | **Haptics** | Simple rumble, plus full force-feedback effects (constant, sine, triangle, sawtooth, ramp, left/right) with duration, delay, magnitude envelope, period, direction, attack and fade — created, run, updated and destroyed as objects. |
@@ -1538,14 +1685,19 @@ underneath.
 | ------- | ------------ |
 | **Async level loading** | Loads a level without stalling the frame: the level JSON is parsed on a **worker thread**, then its textures are preloaded on the main thread in phases (*Parsing → Preloading Assets → Ready → Complete*), each with a progress fraction and a status string you can drive a loading screen from. The finished level is applied either automatically or when you ask for it, so you control the exact frame the world swaps. |
 | **Scene state snapshots** | Capture and restore the whole scene as data — the mechanism behind checkpoints, save-states and rollback's save/load callbacks. |
+| **Game data files** | Scripts read the files a game ships with — JSON tables, texts, binary data — through the same virtual file system that loads assets ([Assets → 2.4](Assets-EN-DOC.md#24-the-virtual-file-system-icevfs)): loose files, the game's paks (encrypted ones too), the APK assets on Android and the page's file system on the Web. Reads run on the main thread, on the job system's worker pool or inside a Lua worker; listings merge disk and paks into one sorted list. Code is handed out from mod folders, the game's own code only when the project allows it and never from an encrypted pak; otherwise levels, classes, widgets and effects give their data without the code ([Lua API → Content](LuaAPI-EN-DOC.md#content--reading-the-games-own-files)). |
 | **Replay system** | Samples tracked entities (transform, velocity, visibility) at a fixed rate into frames, plus arbitrary named numbers and strings you record per frame. It runs in two modes: **recording** to a growing buffer you save to disk, and a **circular buffer** of the last N seconds that can be captured on demand — which is how killcams work. Playback applies samples back onto entities with optional interpolation, looping and speed control. |
 | **Destruction** | Fractures sprites, flipbooks, skeletons and tiles into real physics debris — rectangles, triangles, shards or splinters — on impact, on damage or from script, and lets debris break into smaller debris for several generations; the fragment settings are in [Graphics → 13.7](Graphics-EN-DOC.md#137-joints-queries--destruction). The engine ages, fades and reaps debris in the `Update.Debris` stage and enforces the debris cap. |
-| **Navigation** | Nav grids are built from **view volumes** ([Assets → View](Assets-EN-DOC.md#414-view--post-process-volume-ice_view)): each volume owns its own grid with its own cell size, agent radius, diagonal flag and mode (top-view or side-view, the latter with jump/fall limits). Several grids can coexist; a path query picks the grid that contains the endpoints, runs A\* and can smooth the result. A level without volumes gets one grid from `Nav.RebuildGrid`, with cells as large as the level's tiles and every volume setting available as an option ([Lua API → Navigation](LuaAPI-EN-DOC.md#33-navigation--navigation-and-pathfinding)). |
-| **Behavior trees** | AI assets are ticked per entity in the `Update.BehaviorTree` stage, with blackboards, services and EQS queries; the node reference is in [Assets → AI](Assets-EN-DOC.md#416-ai--behavior-tree-ice_ai). |
+| **Pixel picking** | Finds the entity drawn at a point by the pixels of its image ([Lua API → Picking by pixels](LuaAPI-EN-DOC.md#picking-by-pixels--sprites-flipbooks-and-skeletons-under-a-point)). It rebuilds the quads and meshes of sprites, flipbooks and skeletons the way the sprite shader places them — vertex effects included, with the time and camera of the last rendered frame — and reads the alpha of the texel under the point from a CPU copy of the image: an image file is decoded once, an atlas region is traced back to its file, and textures made in code use their own copy. The alpha copies are shared with destruction in one cache of up to 256 MB that is emptied when Play stops. Stencil masks written by sprites, flipbooks and skeletons are evaluated the way the draw passes write and test them — a masked entity is clipped by every such mask, whatever kind wrote it; masks written by tilemaps and particles are not taken into account. |
+| **Navigation** | Nav grids are built from **view volumes** ([Assets → View](Assets-EN-DOC.md#414-view--post-process-volume-ice_view)): each volume owns its own grid with its own cell size, agent radius, diagonal flag and mode (top-view or side-view, the latter with jump/fall limits). Several grids can coexist; a path query picks the grid that contains the endpoints, runs A\* and can smooth the result. A level without volumes gets one grid from `Nav.RebuildGrid`, with cells as large as the level's tiles and every volume setting available as an option ([Lua API → Navigation](LuaAPI-EN-DOC.md#33-navigation--navigation-and-pathfinding)). Grids are built only from what stays in place; agents get around each other and around moving things with avoidance (RVO/ORCA) in the `Update.Avoidance` stage, and `Crowd` moves crowds without AI Brains the same way ([Lua API → Avoidance](LuaAPI-EN-DOC.md#avoidance-rvo--orca)). |
+| **Behavior trees** | AI assets are ticked per entity in the `Update.BehaviorTree` stage, with blackboards, services and EQS queries; the node reference is in [Assets → AI](Assets-EN-DOC.md#416-ai--behavior-tree-ice_ai). The `Utility` node picks a child by score, and scripts score their own options with `UtilityAI` ([Lua API → Utility AI](LuaAPI-EN-DOC.md#utility-ai)). |
 | **Command system & CVars** | Named commands and console variables — the engine's own plus those your scripts register from Lua — executed by the [developer console](Profiling-And-Building-EN-DOC.md#52-developer-console) or from script. |
-| **Crash reporter** | Installed by every IceBoxEngine application; it records the active renderer, GPU and driver at startup so a crash report always names them. Reporting options are set per build in [Profiling & Building → Crash Reporter](Profiling-And-Building-EN-DOC.md#73-crash-reporter). |
+| **Crash reporter** | Installed by every IceBoxEngine application; it records the active renderer, GPU and driver at startup so a crash report always names them. Reporting options are set per build in [Profiling & Building → Crash Reporter](Profiling-And-Building-EN-DOC.md#73-crash-reporter). Games add their own keys and breadcrumbs to the reports and write reports about errors they survive with [`CrashReport`](LuaAPI-EN-DOC.md#79-crashreport--crash-report-context-and-non-fatal-errors); those are sent only after the game allows it, and never from the editor. |
+| **Rich text** | Text markup ([Lua API → RichText](LuaAPI-EN-DOC.md#83-richtext--text-markup)) is parsed once per distinct string and kept in a cache, and so is the layout of a string at a size, width and spacing: shaping, right-to-left runs and line breaks are worked out across the tags once, then reused every frame. Named icons and button glyphs are looked up again when the registry, the icon folder, the content or the active input device changes; the bold and italic files of a font are opened on first use. The typewriter of a widget advances only while its element is drawn, and text-to-speech reads the text without its tags. |
+| **Game window** | Scripts set the title, position, state, always-on-top, minimum size and resizability of the window and can hold the pointer inside it. Positions count from the bottom-left corner of a monitor, like every engine coordinate. The starting values of a built game are in [Editor → Preferences → Engine](Editor-EN-DOC.md#101-engine), `Settings.Save` remembers where the player left the window, and during Play in the editor the functions act on the editor window, which gets everything back at Stop ([Lua API → System](LuaAPI-EN-DOC.md#77-system--operating-system-and-window)). |
+| **System information & message boxes** | `System.GetInfo` reads the operating system, processor, memory, GPU, driver, renderer, device model and locale once, with fast system calls only. `System.ShowMessageBox` shows a native message box — an HTML dialog on the Web, the console's dialog on Xbox — and the game waits for the answer. |
 | **Video playback** | An FFmpeg-based player (AVFoundation on iOS, the browser's `<video>` element on Web, Media Foundation on the Xbox consoles) that decodes video into a texture the game can draw and streams the audio track alongside it, keeping the picture in sync with the sound, with play/pause/resume/stop, a **skippable** flag, volume, looping of the whole video or of a chosen part, frame-accurate seeking, playback speed from 0.25× to 4× with or without pitch correction, progress and duration, and a completion event. Several videos play at once in named **channels**: the main channel is shown full screen, and every channel's texture (`video:<channel>`) can be put on sprites, `Draw` geometry, materials and decals, so a video can play on a TV in the world. The video asset's **Is Post Processed** and **Is Lit** settings decide whether the full-screen picture receives post-processing and scene lighting. |
-| **Localization** | The editor UI and game text are separate: the editor reads `Config/Languages/*.json` ([Editor → 2.5](Editor-EN-DOC.md#25-language-fonts--rtl-layout)), while your game reads a `.ice_localization` asset ([Assets → 4.18](Assets-EN-DOC.md#418-localization-ice_localization)), which hot-reloads when it changes on disk. |
+| **Localization** | The editor UI and game text are separate: the editor reads `Config/Languages/*.json` ([Editor → 2.5](Editor-EN-DOC.md#25-language-fonts--rtl-layout)), while your game gets every `.ice_localization` table of `Content`, which the engine loads by itself when the game starts and at every Play in the editor, on every platform ([Assets → 4.18](Assets-EN-DOC.md#418-localization-ice_localization)); in the editor the tables hot-reload when they change on disk. |
 | **Platform services** | Ads, in-app purchases, Play Games, saved games, analytics, notifications, consent, reviews, deep links, permissions, Bluetooth and Web3 are bridged per platform and exposed to script; see the [Lua API](LuaAPI-EN-DOC.md). |
 
 ---

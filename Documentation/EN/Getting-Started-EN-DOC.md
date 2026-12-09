@@ -2,7 +2,7 @@
 
 ## Full documentation in English
 
-### Actual for R-1.0.3 Version
+### Actual for R-1.0.4 Version
 
 > This is the **first stop** for anyone who has just installed **IceBoxEngine**.
 > Before you ever open the editor you meet two small companion applications, and
@@ -131,14 +131,14 @@ Engine installers are named after the version, configuration, OS and CPU
 architecture they were built for:
 
 ```
-IceBoxEngine-1.0.3-Release-Windows-x64-Setup.exe
-IceBoxEngine-1.0.3-Release-Windows-x86-Setup.exe
-IceBoxEngine-1.0.3-Release-Windows-arm64-Setup.exe
-IceBoxEngine-1.0.3-Release-Linux-x64-Setup.deb
-IceBoxEngine-1.0.3-Release-Linux-x86-Setup.deb
-IceBoxEngine-1.0.3-Release-Linux-arm64-Setup.deb
-IceBoxEngine-1.0.3-Release-macOS-arm64-Setup.pkg
-IceBoxEngine-1.0.3-Release-macOS-x64-Setup.pkg
+IceBoxEngine-1.0.4-Release-Windows-x64-Setup.exe
+IceBoxEngine-1.0.4-Release-Windows-x86-Setup.exe
+IceBoxEngine-1.0.4-Release-Windows-arm64-Setup.exe
+IceBoxEngine-1.0.4-Release-Linux-x64-Setup.deb
+IceBoxEngine-1.0.4-Release-Linux-x86-Setup.deb
+IceBoxEngine-1.0.4-Release-Linux-arm64-Setup.deb
+IceBoxEngine-1.0.4-Release-macOS-arm64-Setup.pkg
+IceBoxEngine-1.0.4-Release-macOS-x64-Setup.pkg
 ```
 
 **Windows.** The `…-Setup.exe` is an **NSIS** installer and requires
@@ -242,10 +242,10 @@ one that matches your device:
 
 | File | For |
 | ---- | --- |
-| `IceBoxEngine-1.0.3-Release-Android-arm64-v8a.apk` | Every phone and tablet made in roughly the last eight years. **Take this one if you are not sure.** |
-| `IceBoxEngine-1.0.3-Release-Android-armeabi-v7a.apk` | Older 32-bit ARM devices |
-| `IceBoxEngine-1.0.3-Release-Android-x86_64.apk` | Android emulators on a PC, Chromebooks, x86 tablets |
-| `IceBoxEngine-1.0.3-Release-Android-x86.apk` | 32-bit x86 emulators and very old x86 tablets |
+| `IceBoxEngine-1.0.4-Release-Android-arm64-v8a.apk` | Every phone and tablet made in roughly the last eight years. **Take this one if you are not sure.** |
+| `IceBoxEngine-1.0.4-Release-Android-armeabi-v7a.apk` | Older 32-bit ARM devices |
+| `IceBoxEngine-1.0.4-Release-Android-x86_64.apk` | Android emulators on a PC, Chromebooks, x86 tablets |
+| `IceBoxEngine-1.0.4-Release-Android-x86.apk` | 32-bit x86 emulators and very old x86 tablets |
 
 Each file holds one architecture only, which is what keeps it small; the wrong one simply
 refuses to install with `INSTALL_FAILED_NO_MATCHING_ABIS`, so nothing breaks if you guess wrong
@@ -553,7 +553,7 @@ The launcher is a project hub: a fixed **sidebar** of tabs on the left and a wid
 ┌───────────────────┬──────────────────────────────────────────────┐
 │   🧊 logo          │                                              │
 │ IceBoxEngine™     │            Active tab content                │
-│ Release 1.0.3     │   (My Projects / New Project / Plugins &     │
+│ Release 1.0.4     │   (My Projects / New Project / Plugins &     │
 │ ───────────────── │    Mods / Settings / About)                  │
 │ My Projects       │                                              │
 │ New Project       │                                              │
@@ -885,7 +885,7 @@ The manifest the launcher writes looks like this:
 ```json
 {
     "Name": "MyNewGame",
-    "EngineVersion": "1.0.3",
+    "EngineVersion": "1.0.4",
     "StartScene": "Content/Levels/L_Frost_Title.icemap",
     "UseCurrentLevelAsStartScene": false,
     "ScriptingMode": "Code",
@@ -956,7 +956,7 @@ sits directly inside `Content/Examples/`:
 
 Both `Scripting` and `Platforms` accept generous spellings, so a catalog written by
 hand rarely needs fixing: `lua`, `script`, `text`, `cpp` all mean *Code*;
-`visual`, `graph`, `nodes`, `nodegraph`, `blueprint` all mean *Visual*; `any`,
+`visual`, `graph`, `nodes`, `nodegraph` all mean *Visual*; `any`,
 `both`, `all`, `either`, `mixed`, `*` mean both. Platforms understand `win`,
 `win64`, `pc`, `osx`, `darwin`, `mac`, `html5`, `wasm`, `webgl`, `emscripten` and
 friends.

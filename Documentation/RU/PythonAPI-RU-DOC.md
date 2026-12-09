@@ -2,7 +2,7 @@
 
 ## Полная документация на русском языке
 
-### Актуальная для версии R-1.0.3
+### Актуальная для версии R-1.0.4
 
 > **IceBoxEngine** интегрирует **Python** через библиотеку **pybind11** для скриптинга редактора.
 > Python API позволяет автоматизировать работу в редакторе, управлять сценами, сущностями,
@@ -113,7 +113,7 @@
    - 11.1 [Раскладка](#111-раскладка)
    - 11.2 [Файлы конфигурации](#112-файлы-конфигурации)
    - 11.3 [Плагины и моды](#113-плагины-и-моды)
-   - 11.4 [Настройки сборки](#114-настройки-сборки)
+   - 11.4 [Настройки сборки и сборка игры](#114-настройки-сборки-и-сборка-игры)
 12. [Модуль `assets` — Создание, инспекция и проверка ассетов](#12-модуль-assets--создание-инспекция-и-проверка-ассетов)
    - 12.1 [Типы](#121-типы)
    - 12.2 [Создание ассетов](#122-создание-ассетов)
@@ -130,17 +130,25 @@
    - 13.6 [Импорт только что установленного](#136-импорт-только-что-установленного)
    - 13.7 [Прямой доступ к pip](#137-прямой-доступ-к-pip)
    - 13.8 [Что важно знать](#138-что-важно-знать)
-14. [Модуль `icebox.log` — Системное логирование](#14-модуль-iceboxlog--системное-логирование)
-15. [Типы компонентов — Полный справочник](#15-типы-компонентов--полный-справочник)
-16. [Поддерживаемые типы ассетов](#16-поддерживаемые-типы-ассетов)
-17. [Командная строка и автоматизация](#17-командная-строка-и-автоматизация)
-   - 17.1 [Флаги](#171-флаги)
-   - 17.2 [Код возврата](#172-код-возврата)
-   - 17.3 [Примеры](#173-примеры)
-   - 17.4 [Стартовые скрипты против командной строки](#174-стартовые-скрипты-против-командной-строки)
-   - 17.5 [Замечания по безопасности](#175-замечания-по-безопасности)
-18. [Практические примеры](#18-практические-примеры)
-19. [FAQ и решение проблем](#19-faq-и-решение-проблем)
+14. [Модуль `inputsim` — Подача ввода в запущенную игру](#14-модуль-inputsim--подача-ввода-в-запущенную-игру)
+   - 14.1 [Когда работает и как идёт время](#141-когда-работает-и-как-идёт-время)
+   - 14.2 [Клавиатура и текст](#142-клавиатура-и-текст)
+   - 14.3 [Мышь](#143-мышь)
+   - 14.4 [Геймпады](#144-геймпады)
+   - 14.5 [Касания](#145-касания)
+   - 14.6 [Действия](#146-действия)
+   - 14.7 [Что редактор делает с поданным вводом](#147-что-редактор-делает-с-поданным-вводом)
+15. [Модуль `icebox.log` — Системное логирование](#15-модуль-iceboxlog--системное-логирование)
+16. [Типы компонентов — Полный справочник](#16-типы-компонентов--полный-справочник)
+17. [Поддерживаемые типы ассетов](#17-поддерживаемые-типы-ассетов)
+18. [Командная строка и автоматизация](#18-командная-строка-и-автоматизация)
+   - 18.1 [Флаги](#181-флаги)
+   - 18.2 [Код возврата](#182-код-возврата)
+   - 18.3 [Примеры](#183-примеры)
+   - 18.4 [Стартовые скрипты против командной строки](#184-стартовые-скрипты-против-командной-строки)
+   - 18.5 [Замечания по безопасности](#185-замечания-по-безопасности)
+19. [Практические примеры](#19-практические-примеры)
+20. [FAQ и решение проблем](#20-faq-и-решение-проблем)
 
 ---
 
@@ -185,24 +193,26 @@
 │  │ editor │  │  engine   │  │ browser │      │
 │  │ scene  │  │  console  │  │ assets  │      │
 │  │ lua    │  │  project  │  │ packages│      │
+│  │        │  │           │  │ inputsim│      │
 │  └────────┘  └──────────┘  └─────────┘      │
 │   Сущности    Движок       Файлы            │
 │   Компоненты  Ресурсы      Ассеты           │
 │   Папки       Аудио        Навигация        │
 │   Панели      Статистика   Операции         │
+│                            Ввод в игру      │
 └─────────────────────────────────────────────┘
 ```
 
 Тот же API доступен и без интерфейса: `IceBoxEngine --python script.py --quit-after-python`
 выполняет скрипт после запуска редактора и завершается с осмысленным кодом возврата — см.
-[17. Командная строка и автоматизация](#17-командная-строка-и-автоматизация).
+[18. Командная строка и автоматизация](#18-командная-строка-и-автоматизация).
 
 ### Ключевые технологии
 
 | Технология | Описание |
 |-----------|----------|
 | **pybind11** | C++ ↔ Python привязки, позволяющие вызывать C++ функции из Python |
-| **Модульная система** | API разделён на модули: `editor`, `scene`, `engine`, `browser`, `console`, `lua`, `project`, `assets`, `packages` |
+| **Модульная система** | API разделён на модули: `editor`, `scene`, `engine`, `browser`, `console`, `lua`, `project`, `assets`, `packages`, `inputsim` |
 | **Полный CPython 3.12** | С редактором поставляется вся стандартная библиотека — `socket`, `ssl`, `ctypes`, `sqlite3`, `zlib` — поэтому работают pip и любые пакеты с PyPI |
 | **ECS (EnTT)** | Entity Component System — данные сущностей хранятся в компонентах |
 
@@ -218,6 +228,7 @@
 | **Пакетные операции** | ✅ Batch-функции | Нет |
 | **Чтение лога редактора** | ✅ Модуль `console` | Нет |
 | **Управление другим языком** | ✅ Модуль `lua` выполняет Lua | Нет |
+| **Проходит игру за тест** | ✅ `inputsim` нажимает клавиши, кнопки и касается экрана в Play | ✅ `InputSim` |
 | **Автономный запуск** | ✅ Командная строка + код возврата | Нет |
 | **Сторонние библиотеки** | ✅ pip / PyPI через `packages` | Нет |
 
@@ -326,6 +337,8 @@
 - `Tools/PythonScripts/` — ваши тул-скрипты. Каждая подпапка становится подменю-категорией.
 - `Tools/PythonScripts/Startup/` — скрипты, выполняющиеся один раз автоматически при запуске редактора.
 - `Tools/PythonScripts/Lib/` и `Tools/PythonScripts/Modules/` — импортируемые вспомогательные модули. Обе папки с самого старта находятся в `sys.path`, поэтому `import my_helpers` работает сразу.
+
+Каждый модуль движка — `editor`, `lua`, `engine`, `console`, `browser` и остальные — доступен любому скрипту как глобальное имя и, кроме того, импортируется по имени, поэтому вспомогательный модуль начинается с `import editor, lua`, как любой другой модуль Python, а не добирается до них через `__main__`.
 
 Соответствующий API (`run_user_script`, `rediscover_user_scripts`, `execute_file`, …) см. в разделе [5.22 Пользовательские скрипты и запуск файлов](#522-пользовательские-скрипты-и-запуск-файлов).
 
@@ -1240,13 +1253,14 @@ f-строки:   f'текст {переменная} текст {выражен
 | `browser` | Браузер контента, файлы, папки, JSON, контрольные суммы | `browser.list_files()` |
 | `console` | Лог консоли редактора — чтение, поиск, фильтры, сохранение, запись | `console.get_errors()` |
 | `lua` | Мост в игровую ВМ Lua — выполнение, вычисление, проверка компиляции | `lua.compile_all()` |
-| `project` | Файлы конфигурации, плагины, моды, настройки сборки, раскладка проекта | `project.get_config('Engine')` |
+| `project` | Файлы конфигурации, плагины, моды, настройки сборки и сборка игры, раскладка проекта | `project.get_config('Engine')` |
 | `assets` | Создание ассетов, граф зависимостей, проверка | `assets.find_missing()` |
 | `packages` | Установка сторонних Python-библиотек через pip | `packages.install('requests')` |
+| `inputsim` | Подача клавиш, текста, мыши, геймпадов, касаний и действий в игру в Play | `inputsim.key('space')` |
 | `icebox.log` | Системное логирование в консоль движка | `icebox.log.info('Hello')` |
 
 Каждый модуль отвечает и сам за себя: `editor.api()`, `scene.api()`, `engine.api()`, `browser.api()`,
-`console.api()`, `lua.api()`, `project.api()`, `assets.api()` и `packages.api()` печатают
+`console.api()`, `lua.api()`, `project.api()`, `assets.api()`, `packages.api()` и `inputsim.api()` печатают
 сгруппированный список функций этого модуля, всегда соответствующий вашей сборке.
 
 ---
@@ -1522,7 +1536,7 @@ editor.set_position(uuid, 100, 200, 5)    # с указанием z (слой)
 editor.translate(uuid, 50, 0)
 
 # Сдвинуть вверх и поднять слой
-editor.translate(uuid, 0, -100, 1)
+editor.translate(uuid, 0, 100, 1)
 ```
 
 #### `editor.get_scale(uuid)` → `tuple(x, y)`
@@ -1558,6 +1572,12 @@ angle = editor.get_rotation(uuid)
 editor.set_rotation(uuid, 45.0)   # Повернуть на 45°
 editor.set_rotation(uuid, 0.0)    # Сбросить поворот
 ```
+
+> **Во время Play.** `set_position`, `translate`, `set_scale`, `set_rotation`, их версии `batch_*`,
+> `set_transform`, `set_component(uuid, 'Transform', ...)`, `align_entities`, `distribute_entities` и
+> `snap_entities_to_grid` переносят вместе с сущностью её физическое тело — вместе с отдельными телами коллайдеров и
+> без сглаживания физической интерполяции, — а новый масштаб пересобирает её коллайдеры, как и сеттеры Lua
+> ([Lua API → Трансформ и физические тела](LuaAPI-RU-DOC.md#трансформ-и-физические-тела)).
 
 ---
 
@@ -1666,13 +1686,15 @@ data = editor.get_component(uuid, 'Transform')
 #     'position': (100.0, 200.0, 0.0),
 #     'scale': (1.0, 1.0),
 #     'rotation': 0.0,
-#     'enabled': True,          # сущность активна вообще
+#     'enabled': True,          # её собственный флаг Enabled: вся сущность включена
 #     'visible': True,          # рисуется во вьюпорте редактора
 #     'render_in_game': True    # рисуется в режиме игры / в собранной игре
 # }
 ```
 
-> Все шесть полей доступны для записи. `enabled` — главный переключатель всей сущности; `visible` и `render_in_game` управляют отрисовкой в редакторе и в игре независимо.
+> Все шесть полей доступны для записи. `enabled` — главный переключатель всей сущности, а через неё и её детей
+> ([Lua API → Отключение сущности](LuaAPI-RU-DOC.md#отключение-сущности)); `visible` и `render_in_game` управляют
+> отрисовкой в редакторе и в игре независимо.
 
 ```python
 # Скрыть сущность в редакторе, но оставить в игре
@@ -1684,7 +1706,7 @@ editor.set_component(uuid, 'Transform', {'visible': False, 'render_in_game': Tru
 cam = editor.get_component(uuid, 'Camera')
 # {
 #     'primary': True,
-#     'ortho_width': 1920.0,
+#     'ortho_width': 1.0,               # зум: мировых единиц на пиксель экрана, больше = видно больше мира
 #     'offset': (0.0, 0.0),
 #     'background_color': (0.1, 0.1, 0.15),
 #     'near_plane': -1.0,
@@ -1692,11 +1714,23 @@ cam = editor.get_component(uuid, 'Camera')
 #     'player_index': -1,              # -1 = все игроки, 0..3 = слот сплит-скрина
 #     'viewport_rect': (0.0, 0.0, 1.0, 1.0),   # x, y, ширина, высота в диапазоне 0..1
 #     'shake_intensity': 0.0,
-#     'shake_duration': 0.0
+#     'shake_duration': 0.0,
+#     'render_layers': 4294967295,      # слои, которые рисует камера (по умолчанию все)
+#     'render_target': '',              # имя текстуры, в которую рисовать ('' = экран)
+#     'target_size': (256, 256),        # размер текстуры в пикселях
+#     'target_filter': 0,               # 0 Linear, 1 Nearest
+#     'background_alpha': 1.0,
+#     'update_rate': 0.0,               # перерисовок в секунду, 0 = каждый кадр
+#     'manual_update': False,           # рисовать только по запросу скрипта
+#     'render_order': 0,                # меньший порядок рисует раньше
+#     'lighting': True,
+#     'post_process': False
 # }
 ```
 
-> Все перечисленные поля доступны для записи. Запись `shake_intensity` + `shake_duration` запускает тряску камеры; `player_index` ограничивается диапазоном `-1..3`.
+> Все перечисленные поля доступны для записи. Запись `shake_intensity` + `shake_duration` запускает тряску камеры; `player_index` ограничивается диапазоном `-1..3`. `target_size` ограничивается `1..8192` по каждой стороне, `target_filter` и `background_alpha` — `0..1`, а `update_rate` не опускается ниже `0`. Камера с `render_target` в Play рисует в эту текстуру вместо экрана (Lua API → Камера → *Слои рендера и рендер в текстуру*).
+
+> **`render_layers`** — у камеры и у каждого спрайта, флипбука, скелета, тайлмапа, FX, виджета, декали и источника света (компонента и инстанса) — это маска: бит N — слой N, `1` = только `Default`. При записи принимает маску, имя слоя или список имён и индексов слоёв (имена без учёта регистра, как заданы в Настройки → Рендеринг); неизвестное имя или индекс вне `0..31` вызывает `ValueError`.
 
 **Пример для Rigidbody:**
 ```python
@@ -1722,21 +1756,25 @@ col = editor.get_component(uuid, 'Collider')
 #     'box_count': 1,
 #     'sphere_count': 0,
 #     'capsule_count': 1,
+#     'polygon_count': 1,
+#     'chain_count': 0,
 #     'boxes':    [ { ...общие поля..., 'size': (50.0, 50.0) } ],
 #     'spheres':  [ ],
-#     'capsules': [ { ...общие поля..., 'radius': 10.0, 'length': 40.0 } ]
+#     'capsules': [ { ...общие поля..., 'radius': 10.0, 'length': 40.0 } ],
+#     'polygons': [ { ...общие поля..., 'points': [(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)] } ],
+#     'chains':   [ ]
 # }
 ```
 
-Каждый элемент в `boxes` / `spheres` / `capsules` содержит одинаковый **общий набор полей** плюс поля размера, специфичные для формы:
+Каждый элемент в `boxes` / `spheres` / `capsules` / `polygons` / `chains` содержит одинаковый **общий набор полей** плюс поля, специфичные для формы:
 
 | Поле | Тип | Описание |
 |------|-----|----------|
 | `name` | `str` | Имя коллайдера |
-| `density` | `float` | Плотность массы |
+| `density` | `float` | Плотность массы — кроме цепей |
 | `friction` | `float` | Трение поверхности |
 | `restitution` | `float` | Упругость (отскок) |
-| `is_sensor` | `bool` | Сенсор (без физического отклика, но сообщает о перекрытии) |
+| `is_sensor` | `bool` | Сенсор (без физического отклика, но сообщает о перекрытии) — кроме цепей |
 | `is_one_way` | `bool` | Поведение односторонней платформы |
 | `one_way_dir` | `int` | `0` None, `1` Up, `2` Down, `3` Left, `4` Right |
 | `enable_contact_events` | `bool` | Сообщать о начале/конце контакта |
@@ -1744,19 +1782,22 @@ col = editor.get_component(uuid, 'Collider')
 | `enable_hit_events` | `bool` | Сообщать о сильных ударах |
 | `enable_presolve_events` | `bool` | Сообщать о pre-solve колбэках |
 | `cast_shadow` | `bool` | Коллайдер отбрасывает тень |
-| `shadow_origin` | `int` | Режим начала тени |
+| `shadow_origin` | `int` | Режим начала тени — кроме цепей |
 | `shadow_edge_fade` | `float` | Затухание края тени |
 | `shadow_z_order` | `float` | Z-порядок тени |
 | `dont_block_shadows` | `bool` | Не перекрывать чужие тени |
 | `collision_group` | `int` | Индекс группы столкновений |
 | `collision_enabled` | `int` | Биты маски столкновений, `0..3` |
-| `separate_body` | `bool` | Выдать коллайдеру собственное физическое тело |
+| `separate_body` | `bool` | Выдать коллайдеру собственное физическое тело — кроме цепей |
 | `position` | `(x, y, z)` | Локальное смещение от сущности |
 | `scale` | `(x, y)` | Локальный масштаб |
 | `rotation` | `float` | Локальный поворот в градусах |
-| `size` | `(w, h)` | **только box** |
-| `radius` | `float` | **только sphere и capsule** |
-| `length` | `float` | **только capsule** |
+| `size` | `(w, h)` | **только box** — ширина и высота в единицах спрайта (1 = 64 px); коробка отходит вправо и вверх от `position` — своего левого нижнего угла |
+| `radius` | `float` | **только sphere и capsule** — в единицах спрайта (1 = 64 px) |
+| `length` | `float` | **только capsule** — прямая часть в единицах спрайта (1 = 64 px) |
+| `points` | `[(x, y), ...]` | **только polygon и chain** — контур в единицах спрайта (1 = 64 px) вокруг `position`; не меньше 3 точек у полигона и 2 у цепи, до 4096. Список не из пар конечных чисел, короче или длиннее пропускается с предупреждением |
+| `loop` | `bool` | **только chain** — последняя точка соединяется с первой |
+| `reverse_side` | `bool` | **только chain** — сталкиваться с другой стороны (открытая цепь обычно сталкивается слева от направления рисования, замкнутая — снаружи) |
 
 ```python
 # Прочитать один box-коллайдер полностью
@@ -1777,8 +1818,15 @@ sr = editor.get_component(uuid, 'SpriteRenderer')
 #     'color': (1.0, 1.0, 1.0, 1.0),
 #     'flip_x': False,
 #     'flip_y': False,
+#     'ysort': False,
+#     'ysort_bias': 0.0,
 #     'visible': True,
-#     'render_in_game': True
+#     'render_in_game': True,
+#     'texture': '',                    # текстура по имени вместо спрайта ('' = спрайт)
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
+#     'draw_mode': 0,              # 0 Simple, 1 Sliced (9-slice), 2 Tiled (плитка)
+#     'draw_size': (0.0, 0.0),     # пиксели до масштаба, 0 = размер региона по этой оси
+#     'tile_mode': 0               # 0 Continuous, 1 Adaptive
 # }
 ```
 
@@ -1815,7 +1863,13 @@ fb = editor.get_component(uuid, 'Flipbook')
 #     'color': (1.0, 1.0, 1.0, 1.0),
 #     'flip_x': False,
 #     'flip_y': False,
-#     'visible': True
+#     'ysort': False,
+#     'ysort_bias': 0.0,
+#     'visible': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
+#     'draw_mode': 0,
+#     'draw_size': (0.0, 0.0),
+#     'tile_mode': 0
 # }
 ```
 
@@ -1849,6 +1903,7 @@ sk = editor.get_component(uuid, 'Skeleton')
 #     'flip_y': False,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
 #     'cast_shadow': False,
 #     'dont_block_shadows': False,
 #     'cast_shadow_mode': 0,          # 0 Colliders, 1 Contour
@@ -1884,7 +1939,8 @@ light = editor.get_component(uuid, 'PointLight')
 #     'radius': 300.0,
 #     'falloff': 2.0,
 #     'cast_shadows': True,
-#     'enabled': True
+#     'enabled': True,
+#     'render_layers': 1               # маска слоёв рендера, 1 = Default
 # }
 ```
 
@@ -1901,7 +1957,8 @@ spot = editor.get_component(uuid, 'SpotLight')
 #     'inner_angle': 15.0,
 #     'outer_angle': 30.0,
 #     'cast_shadows': True,
-#     'enabled': True
+#     'enabled': True,
+#     'render_layers': 1               # маска слоёв рендера, 1 = Default
 # }
 ```
 
@@ -1962,6 +2019,13 @@ ai = editor.get_component(uuid, 'AI')
 #     'perception_awareness_radius': 0.0,
 #     'perception_use_facing_x': False,
 #     'facing_x': 1.0,
+#     'avoidance_enabled': False,
+#     'avoidance_radius': 32.0,
+#     'avoidance_priority': 1.0,
+#     'avoidance_neighbor_distance': 200.0,
+#     'avoidance_max_neighbors': 10,
+#     'avoidance_time_horizon': 1.0,
+#     'avoidance_obstacle_time_horizon': 0.5,
 #     'perception_target_tags': ['Player'],
 #     'patrol_points': [(100.0, 200.0), (300.0, 200.0)],
 #     'current_patrol_index': 0
@@ -1981,7 +2045,7 @@ editor.set_component(uuid, 'AI', {
 })
 ```
 
-> Запись `patrol_points` заменяет весь маршрут целиком и сбрасывает `current_patrol_index` в `0`. Запись `perception_target_tags` заменяет весь список тегов. Значение `movement_mode` ограничивается диапазоном `0..2`.
+> Запись `patrol_points` заменяет весь маршрут целиком и сбрасывает `current_patrol_index` в `0`. Запись `perception_target_tags` заменяет весь список тегов. Значение `movement_mode` ограничивается диапазоном `0..2`, а значения обхода — диапазонами полей [AI Brain](Assets-RU-DOC.md#logic): радиус `0..1000`, приоритет `0..100`, дальность соседей `0..5000`, максимум соседей `0..64`, оба горизонта `0.05..10`.
 
 **Пример для FX:**
 ```python
@@ -1993,7 +2057,8 @@ fx = editor.get_component(uuid, 'FX')
 #     'loop': False,
 #     'speed': 1.0,
 #     'play_on_wake': False,
-#     'visible': True
+#     'visible': True,
+#     'render_layers': 1               # маска слоёв рендера, 1 = Default
 # }
 ```
 
@@ -2005,6 +2070,7 @@ widget = editor.get_component(uuid, 'Widget')
 #     'widget_path': 'Content/UI/health_bar.ice_widget',
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # слои рендера виджета в мире
 #     'screen_space': True,
 #     'scale': 1.0,
 #     'render_order': 0,
@@ -2020,8 +2086,10 @@ tm = editor.get_component(uuid, 'Tilemap')
 #     'instance_count': 1,
 #     'tilemap_path': 'Content/Maps/forest.ice_tm',
 #     'visible': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
 #     'flip_x': False,
-#     'flip_y': False
+#     'flip_y': False,
+#     'seamless_collision': True
 # }
 ```
 
@@ -2044,7 +2112,8 @@ dc = editor.get_component(uuid, 'Decal')
 #     'instance_count': 1,
 #     'decal_path': 'Content/Decals/DC_Crack.ice_decal',
 #     'color': (1.0, 1.0, 1.0, 1.0),
-#     'visible': True
+#     'visible': True,
+#     'render_layers': 1               # маска слоёв рендера, 1 = Default
 # }
 ```
 
@@ -2317,7 +2386,7 @@ lights = editor.find_entities_by_component('PointLight')
 
 `get_component` / `set_component` работают с компонентом `Collider` как с единым блоком и не могут изменить количество коллайдеров у сущности. Эти пять функций работают с одним коллайдером за раз и умеют их добавлять и удалять.
 
-Аргумент `shape` — это `'box'`, `'sphere'` или `'capsule'` (регистр не важен). Неизвестная форма пишет предупреждение в лог и возвращает `0` / `{}` / `False`.
+Аргумент `shape` — это `'box'`, `'sphere'`, `'capsule'`, `'polygon'` или `'chain'` (регистр не важен). Неизвестная форма пишет предупреждение в лог и возвращает `0` / `{}` / `False`.
 
 #### `editor.get_collider_count(uuid, shape)` → `int`
 
@@ -2361,12 +2430,18 @@ editor.set_collider(uuid, 'capsule', 0, {
 
 #### `editor.add_collider(uuid, shape, name='')` → `bool`
 
-Добавляет новый коллайдер этой формы в конец списка. **Создаёт компонент `Collider`, если его у сущности нет.** Без имени используется значение по умолчанию из движка (`Box Collider`, `Sphere Collider`, `Capsule Collider`).
+Добавляет новый коллайдер этой формы в конец списка. **Создаёт компонент `Collider`, если его у сущности нет.** Без имени используется значение по умолчанию из движка (`Box Collider`, `Sphere Collider`, `Capsule Collider`, `Polygon Collider`, `Chain Collider`). Новый полигон начинается квадратом 1 × 1, новая цепь — прямой из 3 точек.
 
 ```python
 editor.add_collider(uuid, 'box', 'Feet')
 editor.add_collider(uuid, 'capsule', 'Body')
 editor.add_collider(uuid, 'sphere')
+
+# Треугольный клин и линия земли
+editor.add_collider(uuid, 'polygon', 'Wedge')
+editor.set_collider(uuid, 'polygon', 0, {'points': [(0, 0), (2, 0), (0, 1)]})
+editor.add_collider(uuid, 'chain', 'Ground')
+editor.set_collider(uuid, 'chain', 0, {'points': [(0, 0), (4, 0.5), (8, 0)], 'loop': False})
 ```
 
 #### `editor.remove_collider(uuid, shape, index)` → `bool`
@@ -2799,7 +2874,9 @@ editor.screenshot('D:/captures/frame.png')
 ```
 
 Одновременно в очереди только один захват. Второй запрос в том же кадре вернёт
-`''` и напишет предупреждение, а не подменит первый.
+`''` и напишет предупреждение, а не подменит первый. У свёрнутого или скрытого
+окна редактора снимать нечего, поэтому такой запрос тоже отклоняется с `''`
+(см. [5.27 Скриншоты](#527-скриншоты)).
 
 #### `editor.is_screenshot_pending()` → `bool`
 
@@ -2992,6 +3069,9 @@ editor.set_timer(1.0, lambda: editor.set_editor_cursor(True))   # полазит
 
 `'editor'` или `'game'`. То же значение лежит в `editor.get_stats()['cursor_owner']`.
 
+Нажимать клавиши, кнопки и касаться экрана в запущенной игре — для теста, который её проходит, — позволяет
+[модуль `inputsim`](#14-модуль-inputsim--подача-ввода-в-запущенную-игру).
+
 ---
 
 ### 5.11 Undo / Redo
@@ -3096,6 +3176,7 @@ sprite_data = editor.get_instance(uuid, 'SpriteRenderer', 1)
 # {
 #     'name': 'Shadow',
 #     'sprite_path': 'Content/Textures/shadow.png',
+#     'texture': '',                    # текстура по имени вместо спрайта ('' = спрайт)
 #     'attach_to_collider': '',
 #     'attach_to_socket': '',           # имя сокета, за которым следует инстанс ('' = нет)
 #     'attach_socket_source': 0,        # 0=Авто, 1=Спрайт, 2=Флипбук, 3=Скелет
@@ -3106,8 +3187,11 @@ sprite_data = editor.get_instance(uuid, 'SpriteRenderer', 1)
 #     'color': (0.0, 0.0, 0.0, 0.5),
 #     'flip_x': False,
 #     'flip_y': False,
+#     'ysort': False,
+#     'ysort_bias': 0.0,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
 #     'cast_shadow': False,
 #     'cast_shadow_mode': 0,
 #     'shadow_origin': 0,
@@ -3115,6 +3199,9 @@ sprite_data = editor.get_instance(uuid, 'SpriteRenderer', 1)
 #     'shadow_z_order': 0.0,
 #     'dont_block_shadows': True,
 #     'vertex_effects': {...},          # см. «Vertex-эффекты» ниже
+#     'draw_mode': 1,                   # 0 Simple, 1 Sliced (9-slice), 2 Tiled (плитка)
+#     'draw_size': (240.0, 96.0),       # пиксели до масштаба, 0 = размер региона по этой оси
+#     'tile_mode': 0,                   # 0 Continuous, 1 Adaptive
 #     'position': (0.0, -10.0, 0.0),
 #     'scale': (1.2, 0.3),
 #     'rotation': 0.0
@@ -3139,8 +3226,11 @@ fb_data = editor.get_instance(uuid, 'Flipbook', 0)
 #     'color': (1.0, 1.0, 1.0, 1.0),
 #     'flip_x': False,
 #     'flip_y': False,
+#     'ysort': False,
+#     'ysort_bias': 0.0,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
 #     'cast_shadow': False,
 #     'cast_shadow_mode': 0,
 #     'shadow_origin': 0,
@@ -3148,6 +3238,9 @@ fb_data = editor.get_instance(uuid, 'Flipbook', 0)
 #     'shadow_z_order': 0.0,
 #     'dont_block_shadows': True,
 #     'vertex_effects': {...},          # см. «Vertex-эффекты» ниже
+#     'draw_mode': 0,
+#     'draw_size': (0.0, 0.0),
+#     'tile_mode': 0,
 #     'current_frame': 0,
 #     'position': (0.0, 0.0, 0.0),
 #     'scale': (1.0, 1.0),
@@ -3221,6 +3314,7 @@ fx_data = editor.get_instance(uuid, 'FX', 0)
 #     'flip_y': False,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
 #     'cast_shadow': False,
 #     'shadow_origin': 0,
 #     'shadow_edge_fade': 0.0,
@@ -3232,6 +3326,9 @@ fx_data = editor.get_instance(uuid, 'FX', 0)
 # }
 ```
 
+> Запись другого `fx_path` (здесь или через `set_component`) освобождает эмиттеры инстанса; в Play новые создаются
+> сразу, в редакторе — когда эффект в следующий раз рисуется. `remove_instance` освобождает эмиттеры удалённого FX.
+
 **Widget:**
 ```python
 widget_data = editor.get_instance(uuid, 'Widget', 0)
@@ -3240,6 +3337,7 @@ widget_data = editor.get_instance(uuid, 'Widget', 0)
 #     'widget_path': 'Content/UI/health_bar.ice_widget',
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # слои рендера виджета в мире
 #     'screen_space': True,
 #     'scale': 1.0,
 #     'render_order': 0,
@@ -3260,6 +3358,7 @@ light_data = editor.get_instance(uuid, 'PointLight', 0)
 #     'falloff': 2.0,
 #     'cast_shadows': True,
 #     'enabled': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
 #     'cookie_texture': '',
 #     'cookie_intensity': 1.0,
 #     'cookie_rotation': 0.0,
@@ -3283,12 +3382,17 @@ spot_data = editor.get_instance(uuid, 'SpotLight', 0)
 #     'outer_angle': 30.0,
 #     'cast_shadows': True,
 #     'enabled': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
 #     'cookie_texture': '',
 #     'cookie_intensity': 1.0,
 #     'cookie_rotation': 0.0,
 #     'position': (0.0, 0.0, 0.0)
 # }
 ```
+
+> ℹ️ `position` света задаётся относительно сущности, а `direction` прожектора — в осях самого света: свет
+> поворачивается вместе с сущностью и своим поворотом, а Flip X сущности отражает его позицию, направление и куки
+> ([Ассеты → Lighting](Assets-RU-DOC.md#lighting)).
 
 **PointMarker:**
 ```python
@@ -3323,6 +3427,7 @@ decal_data = editor.get_instance(uuid, 'Decal', 0)
 #     'flip_y': False,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
 #     'position': (0.0, 0.0, 0.0),
 #     'scale': (1.0, 1.0),
 #     'rotation': 0.0
@@ -3337,13 +3442,19 @@ tm_data = editor.get_instance(uuid, 'Tilemap', 0)
 #     'tilemap_path': 'Content/Maps/forest.ice_tm',
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # маска слоёв рендера, 1 = Default
 #     'flip_x': False,
 #     'flip_y': False,
+#     'seamless_collision': True,
 #     'position': (0.0, 0.0, 0.0),
 #     'scale': (1.0, 1.0),
 #     'rotation': 0.0
 # }
 ```
+
+`seamless_collision` — **Бесшовная коллизия** экземпляра: сплошные тайлы сталкиваются через один гладкий контур,
+сшитый с соприкасающимися тайлмапами (см. *Коллайдеры тайлов* в Lua API). `set_instance` принимает все поля выше; новый
+`tilemap_path` загружает эту карту. Во время Play коллайдеры экземпляра сразу следуют за изменением.
 
 **Joint:**
 ```python
@@ -4314,8 +4425,9 @@ editor.set_transform(uuid, {
 |---------|-----------|----------|
 | `editor.set_visible(uuid, visible)` | `bool` | Показать/скрыть сущность во **вьюпорте редактора** |
 | `editor.is_visible(uuid)` | `bool` | Видна ли она в редакторе? |
-| `editor.set_enabled(uuid, enabled)` | `bool` | Включить/выключить сущность целиком |
-| `editor.is_enabled(uuid)` | `bool` | Включена ли она? |
+| `editor.set_enabled(uuid, enabled)` | `bool` | Включить/выключить сущность целиком — галочка **Enabled** её Transform. В режиме игры она выключается или включается сразу, вместе с детьми, как от `SetEnabled` в Lua |
+| `editor.is_enabled(uuid)` | `bool` | Включён ли её собственный флаг Enabled? |
+| `editor.is_active_in_hierarchy(uuid)` | `bool` | Включена ли она вместе со всеми родителями? |
 | `editor.set_render_in_game(uuid, render)` | `bool` | Отрисовывать ли её в режиме игры? |
 | `editor.get_render_in_game(uuid)` | `bool` | Отрисовывается ли она в режиме игры? |
 
@@ -4324,6 +4436,28 @@ editor.set_transform(uuid, {
 for uuid in editor.find_entities('Marker_.*'):
     editor.set_visible(uuid, False)
 ```
+
+Что делает выключенная сущность в игре, описано в
+[Lua API → Отключение сущности](LuaAPI-RU-DOC.md#отключение-сущности). `set_transform` и
+`set_component(uuid, 'Transform', ...)` с ключом `enabled` работают так же, как `set_enabled`.
+
+#### Своё время сущности
+
+| Функция | Возвращает | Описание |
+|---------|-----------|----------|
+| `editor.set_time_scale(uuid, scale)` | `bool` | Только в режиме игры: собственный масштаб времени сущности, число от 0 и больше — в этом темпе идут её физика, анимации, FX, скрипты и таймеры, и его наследуют её дети. `False` с предупреждением вне режима игры или при неверном масштабе |
+| `editor.get_time_scale(uuid)` | `float` | Её собственный масштаб времени; `1.0` вне режима игры |
+
+```python
+# В режиме игры: посмотреть на выбранного врага в замедлении, пока остальная игра идёт как обычно
+if editor.is_play_mode():
+    for uuid in editor.get_selected_uuids():
+        editor.set_time_scale(uuid, 0.25)
+```
+
+Это тот же масштаб, что у `SetEntityTimeScale` в Lua — см.
+[Lua API → Индивидуальный масштаб времени сущности](LuaAPI-RU-DOC.md#индивидуальный-масштаб-времени-сущности). В уровень
+он не сохраняется, а Stop сбрасывает его.
 
 #### Помощники раскладки
 
@@ -4444,12 +4578,19 @@ editor.set_outliner_filter('')        # очистить
 
 Закрывает редактор. `save=True` сначала сохраняет текущий уровень, иначе несохранённые изменения отбрасываются без диалога.
 Лаунчер после этого не открывается — это делает только **Файл → Выход**.
-Именно это делает возможными автономные запуски — см. [17. Командная строка и автоматизация](#17-командная-строка-и-автоматизация).
+Именно это делает возможными автономные запуски — см. [18. Командная строка и автоматизация](#18-командная-строка-и-автоматизация).
 
 ```python
 editor.quit()            # закрыть сейчас, изменения отбросить
 editor.quit(save=True)   # сохранить уровень и закрыть
 ```
+
+Редактор открывается развёрнутым и видимым, какое бы окно ни просила запускающая программа: свёрнутый или скрытый
+запуск (`Start-Process -WindowStyle Minimized`, `-WindowStyle Hidden`) тоже открывает его развёрнутым, поэтому
+автоматический прогон не может его спрятать. На Windows, если редактор запущен обычным окном — PowerShell
+`Start-Process -WindowStyle Normal`, ярлык с режимом «Обычный размер окна», — и к уходу заставки запуска всё ещё
+остаётся в обычном размере, он разворачивается в этот момент, поэтому автоматический прогон всегда получает
+полноразмерный вьюпорт для снимков.
 
 | Функция | Возвращает | Описание |
 |---------|-----------|----------|
@@ -4506,6 +4647,8 @@ print(editor.screenshot_window('Screenshots/ui.png'))      # явный путь
 Папка по умолчанию для `editor.screenshot()` и `editor.screenshot_window()`.
 
 > Оба снимка ставятся в очередь и выполняются при рендере следующего кадра, поэтому `editor.is_screenshot_pending()` на мгновение становится `True`, а `editor.get_last_screenshot()` затем возвращает готовый путь. За один кадр можно поставить в очередь только один снимок.
+
+> У свёрнутого или скрытого окна редактора нет картинки для снимка: `editor.screenshot()` и `editor.screenshot_window()` отклоняют запрос и возвращают `''`, а снимок, поставленный в очередь перед самым сворачиванием окна, пропускается с предупреждением в консоли и без файла — вместо крошечного изображения свёрнутого окна. Пока скрипт делает снимки, держите окно открытым и видимым.
 
 ```python
 # Снять и подтвердить, что файл записан
@@ -4649,11 +4792,11 @@ len([f for f in dir(editor) if not f.startswith('_')])
 | `editor.set_debug_flags(data)` | `bool` | Применить сразу несколько из словаря |
 | `editor.clear_debug_flags()` | `bool` | Выключить все оверлеи |
 
-Имена флагов (23): `ShowColliders`, `ShowNavGrid`, `ShowEntityMarkers`, `ShowLightRadius`,
+Имена флагов (24): `ShowColliders`, `ShowNavGrid`, `ShowEntityMarkers`, `ShowLightRadius`,
 `ShowAudioRange`, `ShowCameraFrustum`, `ShowJoints`, `ShowPhysicsContacts`, `ShowSleepingBodies`,
 `ShowVelocityVectors`, `ShowTilemapGrid`, `ShowFXBounds`, `ShowWidgetBounds`, `ShowZDepthColor`,
 `WireframeMode`, `FreezeCulling`, `ShowShadowMaps`, `ShowShadowEdges`, `ShowLightHeatmap`,
-`ShowNavGridHeatmap`, `ShowAIStateOverlay`, `ShowAIPerception`, `ShowAIPaths`.
+`ShowNavGridHeatmap`, `ShowAIStateOverlay`, `ShowAIPerception`, `ShowAIPaths`, `ShowAIAvoidance`.
 
 ```python
 # Показать коллайдеры и джойнты, затем снять редактор
@@ -5175,7 +5318,7 @@ engine.stop_all_sounds()
 ```python
 info = engine.audio_info()
 # {
-#     'device_name': 'Speakers (Realtek)',
+#     'device_name': 'Speakers (High Definition Audio Device)',
 #     'sample_rate': 44100,
 #     'channels': 2,
 #     'master_volume': 1.0,
@@ -6079,7 +6222,7 @@ console.error('Уровень ссылается на отсутствующий
 ```
 
 > `console.write()` и `editor.log()` пишут в одно и то же место; `icebox.log.*` пишет в лог **движка**
-> (см. [13. Модуль `icebox.log`](#14-модуль-iceboxlog--системное-логирование)).
+> (см. [15. Модуль `icebox.log`](#15-модуль-iceboxlog--системное-логирование)).
 
 ---
 
@@ -6166,6 +6309,36 @@ if not r['ok']:
 print(lua.eval('_VERSION'))
 print(lua.eval('GetDeltaTime()'))
 ```
+
+#### `lua.run(code)` → `None`
+
+Выполняет Lua-код там же, где `lua.exec`, но при ошибке не возвращает словарь, а выбрасывает `lua.LuaError` с
+сообщением Lua, поэтому тест падает на той строке, где что-то сломалось.
+
+#### `lua.value(expression)` → значение
+
+Вычисляет Lua-выражение там же, где `lua.eval`, и возвращает **само значение**, а не строку: `nil` — это `None`,
+логические, целые и дробные числа сохраняют свой тип, строка — `str` (`bytes`, если это не UTF-8, например двоичные
+данные, упакованные `string.pack`), а таблица следует [правилам JSON](LuaAPI-RU-DOC.md#json) `Json.Encode`: ровно
+`1..n` становится `list`, любая другая таблица — `dict` со строковыми ключами (числа записываются текстом, ключи
+других типов пропускаются). Таблица, которая содержит саму себя, таблица глубже 64 уровней, функция и бесконечное
+или нечисловое число приходят как `None`. Ошибка выражения выбрасывает `lua.LuaError`.
+
+```python
+lua.run('_G.probe = { name = "Terra", year = 1960, regions = { 4, 8, 15 } }')
+probe = lua.value('_G.probe')
+print(probe['name'], probe['year'], sum(probe['regions']))   # Terra 1960 27
+
+try:
+    lua.value('nothing.here')
+except lua.LuaError as error:
+    print('Ошибка Lua:', error)
+```
+
+`lua.LuaError` — это `RuntimeError`. Обе функции выбрасывают его и тогда, когда отладчик Lua стоит на точке
+останова, — в тот же момент, когда отказывает `lua.exec`, — поэтому скрипт никогда случайно не выполнит код внутри
+остановленной функции; чтобы посмотреть на остановленный кадр, используйте `lua.eval`, `lua.get_locals` и
+`lua.get_table`.
 
 #### `lua.call_global(function_name)` → `bool`
 
@@ -6277,7 +6450,7 @@ print('Скрипты Lua в порядке' if not broken else f'{len(broken)} 
 ## 11. Модуль `project` — Проект, конфигурация, плагины и моды
 
 Модуль `project` читает и пишет файлы, описывающие сам проект: `Config/*.json`, реестры плагинов и модов,
-настройки сборки и раскладку проекта.
+настройки сборки и раскладку проекта. Он же собирает игру так же, как панель **Build Game**.
 
 ---
 
@@ -6325,9 +6498,12 @@ project.merge_config('Engine', {'Physics': {'GravityY': -20.0}})
 print(project.get_config('Engine')['Physics']['GravityY'])
 ```
 
-> ⚠️ Редактор переписывает `Config/Editor.json` при закрытии. Правка из Python в **запущенном** редакторе
-> сохранится; правка файла руками за спиной редактора будет перезаписана при выходе. `merge_config` —
-> безопасный способ изменить один ключ.
+> ⚠️ Редактор держит `Config/Editor.json` в памяти и записывает его каждые 5 секунд и при закрытии
+> ([Редактор → Сохранение состояния панелей](Editor-RU-DOC.md#23-сохранение-состояния-панелей)), поэтому
+> правку этого файла через `set_config` или `merge_config` в запущенном редакторе он перезапишет через
+> несколько секунд. Настройки сборки меняйте через `set_build_settings()` ([11.4](#114-настройки-сборки-и-сборка-игры)),
+> панели и остальное состояние редактора — их собственными функциями, а сам файл — при закрытом
+> редакторе.
 
 ---
 
@@ -6354,7 +6530,8 @@ for p in project.get_plugins():
 > сразу показывает новое `enabled`, а новое `loaded` — кадром позже. Зависящие от него плагины следуют за
 > ним — выгружаются раньше него и загружаются снова, когда он вернётся. `reload_plugin_config()` отложен
 > так же: на следующем кадре выгружаются все плагины и моды, обе папки сканируются заново и включённые
-> плагины загружаются снова — а включённые моды тоже, если игра запущена.
+> плагины загружаются снова — а включённые моды тоже, если игра запущена и не запускает моды сама
+> ([Плагины и моды → 4.4](Plugins-And-Mods-RU-DOC.md#моды-запускает-игра)).
 
 **Настройки плагинов.** Плагин может добавить свой раздел в **Правка → Настройки → Плагины**
 ([Плагины и моды → Настройки движка](Plugins-And-Mods-RU-DOC.md#3143-настройки-движка)); эти две
@@ -6378,21 +6555,112 @@ project.set_plugin_settings('MyPlugin', {'quality': 2}, save=True)   # и в Con
 
 ---
 
-### 11.4 Настройки сборки
+### 11.4 Настройки сборки и сборка игры
+
+Python запускает ту же сборку, что и кнопка **Build** панели **Build Game**: с теми же настройками,
+теми же шагами ([Профайлинг и сборка → Что происходит при нажатии Build](Profiling-And-Building-RU-DOC.md#11-что-происходит-при-нажатии-build))
+и в ту же папку вывода. Сборка игры идёт одна за раз.
 
 | Функция | Возвращает | Описание |
 |---------|-----------|----------|
-| `project.get_build_settings()` | `dict` | Конфигурация сборки из `Config/Editor.json` |
+| `project.get_build_settings()` | `dict` | Все настройки панели под именами ключей секции `BuildSettings` в `Config/Editor.json` |
+| `project.set_build_settings(settings)` | `bool` | Изменить часть из них, как если бы их ввели в панели, и сохранить |
+| `project.build_game(timeout=0.0)` | `dict` | Собрать игру и дождаться конца; возвращает `build_status()` |
+| `project.start_build()` | `bool` | Запустить сборку в фоне, как кнопка **Build** |
+| `project.build_status()` | `dict` | Состояние идущей или последней сборки |
+| `project.wait_build(timeout=0.0)` | `dict` | Ждать, пока идущая сборка не закончится или не пройдёт `timeout` секунд (`0`: без предела); возвращает `build_status()` |
+| `project.cancel_build()` | `bool` | Остановить идущую сборку, как кнопка **Stop** |
 | `project.open_build_panel()` | `bool` | Открыть панель **Build Game** |
+
+#### Настройки
+
+`get_build_settings()` возвращает значения, которые панель держит прямо сейчас. У каждого поля
+панели свой ключ — напечатайте словарь, чтобы увидеть все. Самые нужные:
+
+| Ключ | Поле панели и значения |
+|------|------------------------|
+| `BuildName`, `BuildVersion`, `BuildVersionCode`, `BuildPublisher` | **Название игры**, **Version Name**, **Version Code**, **Издатель** |
+| `BuildPath` | **Путь вывода**; собственная папка сборки создаётся внутри него |
+| `BuildIconPath` | **Путь к иконке** |
+| `BuildPlatform` | **Целевая платформа**: `0` Windows, `1` Linux, `2` Android, `3` Web, `4` macOS, `5` iOS, `6` Xbox |
+| `BuildConfig` | **Configuration**: `0` Debug, `1` Release |
+| `BuildArch` | **Архитектура** на Windows и Linux: `0` x64, `1` x86, `2` arm64 |
+| `BuildBackend` | **Графический API** на Windows и Linux: `0` OpenGL 4.6, `1` OpenGL 3.3, `2` Vulkan, `3` Direct3D 12 |
+| `IncludePlugins`, `IncludeMods` | **Включить плагины**, **Включить моды** |
+| `CookAssets`, `PackContent`, `GenerateManifest`, `CreateInstaller` | **Cook Assets**, **Pack Content**, **Generate Manifest**, **Создать установщик** |
+| `PlayerDataInUserFolder` | **Хранить данные игрока в папке пользователя** (Windows и Linux) |
+| `ProtectContent` | **Защитить содержимое** (Windows, Linux и macOS; нужен `PackContent`). Значение `True` создаёт ключ содержимого `Config/ContentKey.json`, если у проекта его нет, как и галочка; если ключ создать нельзя, ничего не меняется и функция возвращает `False`. Сам ключ настройкой сборки не бывает ([Профайлинг и сборка → Защита содержимого](Profiling-And-Building-RU-DOC.md#защита-содержимого)) |
+| `WindowsPackageFormat`, `LinuxPackageFormat` | Формат установщика: `0`, `1` или `2`, по порядку списка в панели |
+
+`set_build_settings(settings)` меняет только переданные ключи. Значение должно быть того же типа,
+что у ключа сейчас (`bool`, `int` или `str`), и таким, какое панель может принять: неизвестный ключ,
+неверный тип, выбор вне списка или текст длиннее своего поля ничего не меняют — функция возвращает
+`False`, а консоль пишет причину. `BuildPath`, `BuildIconPath` и пути файлов iOS хранятся с
+разделителем `/`, как их сохраняет панель. Пока идёт сборка, настройки не меняются.
+
+Пароли хранилища ключей Android никогда не сохраняются: `AndroidKeystorePassword` и
+`AndroidKeyPassword` задают их только на этот сеанс редактора, как поля паролей в панели, и
+`get_build_settings()` их не возвращает.
 
 ```python
 b = project.get_build_settings()
-print(b.get('BuildName'), b.get('BuildVersion'), b.get('BuildPlatform'))
-project.open_build_panel()
+print(b['BuildName'], b['BuildVersion'], b['BuildPlatform'])
+project.set_build_settings({'BuildPath': 'D:/Builds', 'BuildConfig': 1, 'CreateInstaller': False})
 ```
 
-> Сама сборка намеренно **не** скриптуется: она выполняется асинхронно, стримит вывод в панель и может
-> запрашивать данные для подписи. Python настраивает её и открывает панель; запускает человек.
+#### Сборка
+
+`build_game()` запускает сборку и возвращается, только когда она закончилась, — это вызов для
+прогонов без человека и CI. Пока он ждёт, редактор не рисует своё окно; вывод скрипта всё равно
+идёт в консоль с префиксом `[build]`. `start_build()` возвращается сразу, и редактор работает, пока
+идёт сборка; следите за ней через `build_status()` из таймера, так же как за `packages.start()`
+([13.4](#134-долгие-установки-без-зависания-редактора)). `wait_build()` ждёт уже идущую сборку.
+
+Сборка всегда доходит до конца, открыта панель **Build Game** или нет, и панель показывает её —
+вместе с полосой прогресса и кнопкой **Stop**, — когда вы её открываете. `start_build()` возвращает
+`False`, а `build_game()` — словарь с `ok`, равным `False`, когда идёт другая сборка игры, упаковка
+DLC или создание хранилища ключей Android, или когда сборка останавливается до запуска скрипта
+(пустые **Название игры** или **Путь вывода**, нет стартового уровня): причину пишет `status`.
+
+| Ключ словаря состояния | Значение |
+|------------------------|----------|
+| `running` | Сборка ещё идёт |
+| `ok` | Последняя сборка закончилась успехом |
+| `cancelled` | Последнюю сборку остановили |
+| `status` | Строка состояния панели: `Success! …`, `Error: …` или причина, по которой сборка не началась |
+| `platform`, `config` | `'Windows'` … `'Xbox'`; `'Debug'` или `'Release'` |
+| `output_dir` | Собственная папка сборки, `<BuildPath>/<Name>-<version>-<Config>-<Platform>-<arch>` |
+| `game_file` | Собранная игра в этой папке после успешной сборки (`<Name>.exe`, бандл `.app`, …); `''`, когда её там нет: после неудачи или когда её место занял установщик |
+| `packages` | Установщики и пакеты, которые сделала сборка (`.exe` и `.msi`, `.deb` и `.AppImage`, `.dmg` и `.pkg`, `.msixvc` и `.xvc`) |
+| `seconds` | Сколько сборка идёт сейчас или сколько шла |
+
+```python
+result = project.build_game()
+print(result['status'])
+if not result['ok']:
+    raise SystemExit('сборка игры не удалась')
+print('игра:', result['game_file'])
+```
+
+```python
+if project.start_build():
+    def watch():
+        state = project.build_status()
+        if state['running']:
+            editor.set_timer(2.0, watch)
+        else:
+            print('собрано' if state['ok'] else 'ошибка', f"за {state['seconds']:.0f} с:", state['status'])
+    editor.set_timer(2.0, watch)
+```
+
+> С `timeout` вызовы `build_game()` и `wait_build()` возвращаются, когда он прошёл, а сборка идёт
+> дальше в фоне (`running` остаётся `True`). Предел времени скрипта из `editor.set_script_timeout()`
+> ([5.28](#528-управление-рантаймом-python)) так же прерывает ожидание, и скрипт заканчивается своей
+> ошибкой тайм-аута. С `--quit-after-python` редактор закрывается, как только скрипты вернулись,
+> поэтому там ждите сборку без тайм-аута ([18.3](#183-примеры)). Сборка печатает много строк, а
+> консоль держит только самые новые, до своего предела буфера ([9.4](#94-управление-буфером-и-панелью)):
+> поднимите его через `console.set_buffer_limit()` перед сборкой и запишите лог через
+> `console.save()` после неё.
 
 ---
 
@@ -6757,7 +7025,232 @@ packages.install_requirements('Tools/PythonScripts/requirements.txt')
 
 ---
 
-## 14. Модуль `icebox.log` — Системное логирование
+## 14. Модуль `inputsim` — Подача ввода в запущенную игру
+
+Модуль `inputsim` нажимает клавиши, печатает текст, двигает мышь и щёлкает ею, подключает геймпады, касается экрана
+и нажимает действия в игре, запущенной в Play, — ввод игрока для автотестов. Это Python-сторона Lua-таблицы
+`InputSim` ([Lua API → Подача ввода](LuaAPI-RU-DOC.md#подача-ввода--автотесты-inputsim)), и ввод идёт тем же путём,
+что у игрока: клавиши, действия и их привязки, `DetectInputBinding`, виджеты, виртуальные элементы управления, курсор
+геймпада и `OnGamepadConnected` видят его так же, как настоящие устройства. Вместе с `editor.play()`,
+[таймерами](#520-таймеры-timers) и модулем [`lua`](#10-модуль-lua--мост-в-игровую-виртуальную-машину-lua) он превращает редактор в стенд,
+который проходит меню и управление и проверяет результат.
+
+```python
+editor.play()
+
+def press_start():
+    inputsim.key('enter')                      # стартовый экран отвечает на Enter
+    editor.set_timer(1.0, check_level)
+
+def check_level():
+    print('уровень:', lua.value('GetCurrentLevel()'))
+    inputsim.key('right', 1.5)                 # полторы секунды идти вправо
+    editor.set_timer(2.0, editor.stop)
+
+editor.set_timer(1.0, press_start)
+```
+
+---
+
+### 14.1 Когда работает и как идёт время
+
+Поданный ввод принимается только **во время Play**: это говорит `inputsim.is_available()`. Вне Play каждая функция
+возвращает `False` (`connect_gamepad` — `-1`) и пишет предупреждение в лог.
+
+Вызов возвращается сразу, а его ввод доходит до игры **в начале следующего кадра**, как событие настоящего
+устройства. `key('space')` нажимает клавишу на один кадр и отпускает в следующем; `seconds` держит её столько,
+считая в реальном времени от кадра, в котором нажатие дошло до игры, поэтому замедление и пауза это время не
+растягивают. Вызовы для одной клавиши, мыши, кнопки геймпада, стика, курка или пальца идут друг за другом — два
+вызова `key('a')` подряд дают двойное нажатие, — а разные клавиши идут одновременно. `key_down` / `key_up` и другие
+функции `…_down` / `…_up` отменяют ещё ждущее автоматическое отпускание той же клавиши от вызова со временем. Python
+работает между кадрами, поэтому, чтобы увидеть, что сделал ввод, ждите через `editor.set_timer(...)` или
+`editor.defer(...)`; `inputsim.is_busy()` равно `True`, пока ещё идут удержания, плавные перемещения,
+перетаскивания или свайпы.
+
+#### `inputsim.is_available()` → `bool`
+
+`True`, пока игра идёт (режим Play).
+
+#### `inputsim.is_busy()` → `bool`
+
+`True`, пока поданный ввод ещё ждёт своего кадра.
+
+#### `inputsim.reset()` → `bool`
+
+Отменяет всё ждущее, в следующем кадре отпускает все поданные клавиши, кнопки мыши и пальцы и отключает поданные
+геймпады и сенсорный экран. Остановка Play сбрасывает весь поданный ввод сразу.
+
+---
+
+### 14.2 Клавиатура и текст
+
+Клавиши называются как в Lua API (`'space'`, `'a'`, `'enter'`, `'escape'`, `'left'`, `'shift'`, `'f1'`, `'numpad0'` …).
+
+#### `inputsim.key_down(key)` → `bool` / `inputsim.key_up(key)` → `bool`
+
+Нажимает клавишу и держит её / отпускает.
+
+#### `inputsim.key(key, seconds=0.0)` → `bool`
+
+Нажимает клавишу и отпускает через `seconds` (`0` — один кадр).
+
+#### `inputsim.text(text)` → `bool`
+
+Печатает текст в поле ввода виджета, у которого фокус, или в скриптовый ввод текста игры — так, как это делает
+экранная клавиатура или метод ввода. Enter, Backspace и стрелки подаются через `key()`.
+
+```python
+inputsim.key_down('shift')
+inputsim.key('right', 1.0)       # бежать вправо с зажатым Shift
+editor.set_timer(1.2, lambda: inputsim.key_up('shift'))
+
+inputsim.text('Terra')           # поле имени нового сохранения
+inputsim.key('enter')
+```
+
+---
+
+### 14.3 Мышь
+
+Позиции — **экранные пиксели**, пространство Lua-функции `GetMousePosition`: начало в левом нижнем углу вьюпорта
+игры, Y вверх. После первого поданного движения игра читает поданный указатель вместо настоящей мыши до `reset()`
+или конца Play; кнопки и колесо складываются с настоящими. Вызовы мыши идут в порядке вызовов, а щелчок сразу после
+движения приходится на новое место в том же кадре.
+
+Как и настоящая, поданная мышь доходит до игры только **пока указатель у игры**: после `editor.play()` так и есть;
+после `Shift+F1` или `editor.set_editor_cursor(True)` указатель у редактора, и `editor.set_editor_cursor(False)`
+возвращает его игре. Клавиши, текст, касания и геймпады доходят до игры в любом случае.
+
+#### `inputsim.mouse_move(x, y, seconds=0.0)` → `bool`
+
+Двигает указатель, плавно за `seconds`.
+
+#### `inputsim.mouse_down(button=1)` → `bool` / `inputsim.mouse_up(button=1)` → `bool`
+
+`1` — левая, `2` — средняя, `3` — правая, `4`, `5`.
+
+#### `inputsim.click(x=None, y=None, button=1, seconds=0.0)` → `bool`
+
+Щелчок в `(x, y)` или там, где указатель, если оба `None`; кнопка держится `seconds`.
+
+#### `inputsim.drag(from_x, from_y, to_x, to_y, seconds=0.2, button=1)` → `bool`
+
+Нажимает в начале, плавно ведёт к концу за `seconds` и отпускает.
+
+#### `inputsim.scroll(y, x=0.0)` → `bool`
+
+Крутит колесо: `y > 0` — от игрока, `x > 0` — вправо.
+
+```python
+view = lua.value('GetViewportSize()')             # экранное пространство игры: {'width': ..., 'height': ...}
+inputsim.click(view['width'] * 0.5, view['height'] * 0.4)   # кнопка посередине меню
+inputsim.drag(100, 100, 400, 100, seconds=0.5)    # перетащить предмет в инвентаре
+```
+
+---
+
+### 14.4 Геймпады
+
+#### `inputsim.connect_gamepad(type='xboxone')` → `int`
+
+Подключает поданный геймпад в наименьший свободный слот `0`-`3` и возвращает слот или `-1`, если четыре геймпада уже
+подключены. `type` — `'xboxone'`, `'xbox360'`, `'ps3'`, `'ps4'`, `'ps5'`, `'switch_pro'` или `'standard'`, значения
+Lua-функции `GetGamepadType`: игра получает `OnGamepadConnected`, а подписи кнопок и значки следуют типу. У поданного
+геймпада нет вибрации, световой полосы, тачпада и датчиков движения. Пока он подключён, геймпады работают и тогда,
+когда окно редактора теряет фокус. Если система не может создать виртуальный геймпад, тоже возвращается `-1`, а в логе
+сказано почему.
+
+#### `inputsim.disconnect_gamepad(index=-1)` → `bool`
+
+Отключает его; игра получает `OnGamepadDisconnected`.
+
+#### `inputsim.gamepad_button_down(button, index=-1)` → `bool` / `inputsim.gamepad_button_up(button, index=-1)` → `bool`
+
+Кнопки называются как в Lua-функции `IsGamepadButtonPressed`: `'a'`, `'b'`, `'x'`, `'y'`, `'cross'`, `'circle'`,
+`'start'`, `'back'`, `'lb'`, `'rb'`, `'dpadup'` …
+
+#### `inputsim.gamepad_button(button, seconds=0.0, index=-1)` → `bool`
+
+Нажимает кнопку и отпускает через `seconds` (`0` — один кадр).
+
+#### `inputsim.gamepad_stick(stick, x, y, seconds=0.0, index=-1)` → `bool`
+
+Отклоняет стик `'left'` или `'right'` в `(x, y)`, каждое — `-1`..`1`, Y вверх. При `seconds = 0` стик остаётся там;
+иначе через это время возвращается в покой. Мёртвая зона действует как у настоящего стика.
+
+#### `inputsim.gamepad_trigger(trigger, value, seconds=0.0, index=-1)` → `bool`
+
+Нажимает курок `'left'` или `'right'` на `0`..`1`.
+
+`index=-1` — наименьший слот, где подключён поданный геймпад.
+
+```python
+pad = inputsim.connect_gamepad('ps5')
+inputsim.gamepad_stick('left', 1.0, 0.0, seconds=2.0)
+inputsim.gamepad_button('cross', 0.2, pad)
+```
+
+---
+
+### 14.5 Касания
+
+Пальцы нумеруются `0`-`15`; позиции — от `0` до `1` по вьюпорту игры, начало в левом нижнем углу, Y вверх
+(пространство Lua-функции `GetTouchPosition`). Первое поданное касание даёт игре сенсорный экран
+(`IsTouchSupported()` равно `true`) до `disconnect_touch_screen()`, `reset()` или конца Play.
+
+#### `inputsim.connect_touch_screen()` → `bool` / `inputsim.disconnect_touch_screen()` → `bool`
+
+Даёт игре сенсорный экран до первого касания / поднимает все поданные пальцы и убирает экран.
+
+#### `inputsim.touch_down(finger, x, y)` → `bool` / `inputsim.touch_up(finger)` → `bool`
+
+Прижимает палец / поднимает его.
+
+#### `inputsim.touch_move(finger, x, y, seconds=0.0)` → `bool`
+
+Двигает прижатый палец, плавно за `seconds`.
+
+#### `inputsim.tap(x, y, seconds=0.0)` → `bool`
+
+Касание наименьшим пальцем, который не прижат; два касания подряд — двойное касание.
+
+#### `inputsim.swipe(from_x, from_y, to_x, to_y, seconds=0.2)` → `bool`
+
+Прижимает палец, проводит его за `seconds` и поднимает.
+
+```python
+inputsim.tap(0.85, 0.15)                     # кнопка прыжка экранного управления
+inputsim.swipe(0.2, 0.5, 0.8, 0.5)           # свайп вправо
+```
+
+---
+
+### 14.6 Действия
+
+#### `inputsim.action(name, seconds=0.0)` → `bool`
+#### `inputsim.action_down(name)` → `bool` / `inputsim.action_up(name)` → `bool`
+
+Нажимают первый источник из привязок действия, который можно нажать, — клавишу, иначе кнопку мыши, иначе кнопку
+поданного геймпада (привязки к касаниям пропускаются), — поэтому заодно проверяется и привязка. Для действия без
+такого источника функция возвращает `False` и пишет предупреждение. `action_up` отпускает то, что нажал `action_down`.
+
+```python
+inputsim.action('Jump')
+inputsim.action('Attack', 0.5)               # заряженная атака
+```
+
+---
+
+### 14.7 Что редактор делает с поданным вводом
+
+Сам редактор его не замечает: его горячие клавиши (`F2`, `F5`), свободная камера и панели читают только настоящие
+устройства, а текст из `inputsim.text()` попадает в поля ввода игры, даже когда клавиатурный фокус у этого окна
+скриптов. Гейт игрового ввода самой игры — `SetGameInputEnabled(false)`, кинематика с *Block Gameplay Input*,
+«выброшенная» камера — закрывает поданный ввод так же, как настоящий.
+
+---
+
+## 15. Модуль `icebox.log` — Системное логирование
 
 Модуль `icebox.log` пишет сообщения напрямую в лог движка (output window), а не в Python-консоль редактора.
 
@@ -6797,7 +7290,7 @@ icebox.log.trace('вход в цикл импорта')
 
 ---
 
-## 15. Типы компонентов — Полный справочник
+## 16. Типы компонентов — Полный справочник
 
 ### Таблица всех компонентов
 
@@ -6895,6 +7388,18 @@ icebox.log.trace('вход в цикл импорта')
 
 **Sprite / Flipbook / Skeleton `cast_shadow_mode`** — `0` Colliders, `1` Contour.
 
+**Sprite / Flipbook `draw_mode`** — `0` Simple, `1` Sliced (9-slice по границе спрайт-ассета), `2` Tiled (плитка).
+**Sprite / Flipbook `tile_mode`** — `0` Continuous, `1` Adaptive (используется только при `draw_mode` `2`). Значения
+вне диапазона обоих полей зажимаются.
+**Sprite / Flipbook `draw_size`** — `(ширина, высота)` в пикселях до масштаба; `0` по оси — размер региона,
+отрицательные значения сохраняются как `0`. При `draw_mode` `0` не используется. Режимы описаны в
+[Lua API](LuaAPI-RU-DOC.md#режим-отрисовки-9-slice-и-плитка).
+
+**Sprite / Flipbook `ysort` / `ysort_bias`** — автоматическая Y-сортировка (`bool`) и смещение (`float`), добавляемое к
+вычисленному порядку, — те же настройки, что `SetSpriteYSort` / `SetSpriteYSortBias` в
+[Lua API](LuaAPI-RU-DOC.md#порядок-отрисовки-и-прочее). Их читают и пишут и `get_component` / `set_component` (первый
+экземпляр), и `get_instance` / `set_instance`.
+
 **Skeleton `shadow_origin`** — `0` Bottom, `1` Center, `2` Top.
 **Skeleton `shading_mode`** — `0` Lit, `1` Unlit.
 **Skeleton `blend_mode`** — `0` Masked, `1` Additive, `2` Translucent, `3` Opaque.
@@ -6940,7 +7445,7 @@ icebox.log.trace('вход в цикл импорта')
 | `size_override` | Decal | Размер в пикселях `(w, h)`; `(0, 0)` — размер берётся из ассета декали |
 | `variant_index` | Decal | Индекс варианта текстуры; `-1` выбирает автоматически |
 | `use_sort_order_override` | Decal | Использовать `sort_order` инстанса вместо значения из ассета декали |
-| `sort_order` | Decal | Порядок отрисовки среди декалей; большее значение рисуется поверх |
+| `sort_order` | Decal | Порядок отрисовки среди декалей на одном Z; большее значение рисуется поверх |
 | `cookie_texture` | PointLight, SpotLight | Путь к текстуре-маске света (cookie/гобо) |
 | `cookie_intensity` | PointLight, SpotLight | Интенсивность маски света |
 | `cookie_rotation` | PointLight, SpotLight | Поворот маски света в градусах |
@@ -6965,7 +7470,7 @@ icebox.log.trace('вход в цикл импорта')
 
 ---
 
-## 16. Поддерживаемые типы ассетов
+## 17. Поддерживаемые типы ассетов
 
 | Тип | Расширение | Описание |
 |-----|-----------|----------|
@@ -7003,14 +7508,14 @@ icebox.log.trace('вход в цикл импорта')
 
 ---
 
-## 17. Командная строка и автоматизация
+## 18. Командная строка и автоматизация
 
 Редактор умеет выполнять Python без участия человека в интерфейсе. Именно это делает Python API пригодным
 для сборочного сервера, bat-файла, git-хука — или помощника, которому нужно что-то для вас проверить.
 
 ---
 
-### 17.1 Флаги
+### 18.1 Флаги
 
 ```
 IceBoxEngine[.exe] [<путь проекта>] [флаги]
@@ -7033,7 +7538,7 @@ IceBoxEngine[.exe] [<путь проекта>] [флаги]
 
 ---
 
-### 17.2 Код возврата
+### 18.2 Код возврата
 
 С `--quit-after-python` процесс завершается со следующим кодом:
 
@@ -7051,7 +7556,7 @@ IceBoxEngine.exe . --python Tools/PythonScripts/CI/check_content.py --quit-after
 
 ---
 
-### 17.3 Примеры
+### 18.3 Примеры
 
 **Снять скриншот уровня без участия человека:**
 
@@ -7085,6 +7590,49 @@ IceBoxEngine.exe MyGame --python Tools/PythonScripts/CI/check_content.py --quit-
 echo код возврата: %ERRORLEVEL%
 ```
 
+**Собрать игру без участия человека** с настройками панели **Build Game**
+([11.4](#114-настройки-сборки-и-сборка-игры)):
+
+```python
+# Tools/PythonScripts/CI/build_game.py
+console.set_buffer_limit(50000)
+result = project.build_game()
+console.save('Saved/build_game.log')
+print(result['status'])
+if not result['ok']:
+    raise SystemExit('сборка игры не удалась')
+```
+
+```bash
+IceBoxEngine.exe MyGame --python Tools/PythonScripts/CI/build_game.py --quit-after-python
+echo код возврата: %ERRORLEVEL%
+```
+
+**Пройти меню поданным вводом.** Сценарий, который ждёт кадров, запускается **без** `--quit-after-python` — этот
+флаг закрывает редактор, как только скрипт возвращается, — заканчивается `editor.quit()` и отчитывается через свой
+файл:
+
+```python
+# Tools/PythonScripts/CI/pause_menu.py
+import json
+
+def press_escape():
+    inputsim.key('escape')
+    editor.set_timer(0.5, check)
+
+def check():
+    with open('Saved/pause_menu.json', 'w') as stream:
+        json.dump({'pause_opens': lua.value('IsPaused()')}, stream)
+    editor.quit()
+
+editor.play()
+editor.set_timer(1.0, press_escape)
+```
+
+```bash
+IceBoxEngine.exe MyGame --python Tools/PythonScripts/CI/pause_menu.py
+```
+
 **Передать аргументы скрипту:**
 
 ```bash
@@ -7101,7 +7649,7 @@ print('экспортирую', folder, '(вхолостую)' if dry_run else '
 
 ---
 
-### 17.4 Стартовые скрипты против командной строки
+### 18.4 Стартовые скрипты против командной строки
 
 | | Стартовые скрипты | Командная строка |
 |---|---|---|
@@ -7121,7 +7669,7 @@ editor.on('scene_saved', on_saved)
 
 ---
 
-### 17.5 Замечания по безопасности
+### 18.5 Замечания по безопасности
 
 - `--quit-after-python` закрывает редактор **без сохранения**. Вызывайте `scene.save(...)` или
   `editor.quit(save=True)` сами, если скрипт должен сохранить свою работу.
@@ -7132,7 +7680,7 @@ editor.on('scene_saved', on_saved)
 
 ---
 
-## 18. Практические примеры
+## 19. Практические примеры
 
 ### Пример 1: Массовое создание сущностей
 
@@ -7390,7 +7938,7 @@ print(f'Player импортирован: {new_uuid}')
 
 ---
 
-## 19. FAQ и решение проблем
+## 20. FAQ и решение проблем
 
 ### Часто задаваемые вопросы
 

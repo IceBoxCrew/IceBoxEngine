@@ -2,7 +2,7 @@
 
 ## Full documentation in English
 
-### Actual for R-1.0.3 Version
+### Actual for R-1.0.4 Version
 
 > **IceBoxEngine** integrates **Python** via **pybind11** for editor scripting.
 > The Python API lets you automate work in the editor, manage scenes, entities,
@@ -113,7 +113,7 @@
    - 11.1 [Layout](#111-layout)
    - 11.2 [Configuration files](#112-configuration-files)
    - 11.3 [Plugins and mods](#113-plugins-and-mods)
-   - 11.4 [Build settings](#114-build-settings)
+   - 11.4 [Build settings and game builds](#114-build-settings-and-game-builds)
 12. [`assets` module — Creating, inspecting and validating assets](#12-assets-module--creating-inspecting-and-validating-assets)
    - 12.1 [Types](#121-types)
    - 12.2 [Creating assets](#122-creating-assets)
@@ -130,17 +130,25 @@
    - 13.6 [Importing what you just installed](#136-importing-what-you-just-installed)
    - 13.7 [Raw pip access](#137-raw-pip-access)
    - 13.8 [Things worth knowing](#138-things-worth-knowing)
-14. [`icebox.log` module — System logging](#14-iceboxlog-module--system-logging)
-15. [Component types — Full reference](#15-component-types--full-reference)
-16. [Supported asset types](#16-supported-asset-types)
-17. [Command line & automation](#17-command-line--automation)
-   - 17.1 [Flags](#171-flags)
-   - 17.2 [Exit code](#172-exit-code)
-   - 17.3 [Examples](#173-examples)
-   - 17.4 [Startup scripts vs. the command line](#174-startup-scripts-vs-the-command-line)
-   - 17.5 [Safety notes](#175-safety-notes)
-18. [Practical examples](#18-practical-examples)
-19. [FAQ and troubleshooting](#19-faq-and-troubleshooting)
+14. [`inputsim` module — Simulated input for the running game](#14-inputsim-module--simulated-input-for-the-running-game)
+   - 14.1 [Availability and timing](#141-availability-and-timing)
+   - 14.2 [Keyboard and text](#142-keyboard-and-text)
+   - 14.3 [Mouse](#143-mouse)
+   - 14.4 [Gamepads](#144-gamepads)
+   - 14.5 [Touch](#145-touch)
+   - 14.6 [Actions](#146-actions)
+   - 14.7 [What the editor does with simulated input](#147-what-the-editor-does-with-simulated-input)
+15. [`icebox.log` module — System logging](#15-iceboxlog-module--system-logging)
+16. [Component types — Full reference](#16-component-types--full-reference)
+17. [Supported asset types](#17-supported-asset-types)
+18. [Command line & automation](#18-command-line--automation)
+   - 18.1 [Flags](#181-flags)
+   - 18.2 [Exit code](#182-exit-code)
+   - 18.3 [Examples](#183-examples)
+   - 18.4 [Startup scripts vs. the command line](#184-startup-scripts-vs-the-command-line)
+   - 18.5 [Safety notes](#185-safety-notes)
+19. [Practical examples](#19-practical-examples)
+20. [FAQ and troubleshooting](#20-faq-and-troubleshooting)
 
 ---
 
@@ -185,6 +193,7 @@
 │  │ editor │  │  engine   │  │ browser │      │
 │  │ scene  │  │  console  │  │ assets  │      │
 │  │ lua    │  │  project  │  │ packages│      │
+│  │        │  │           │  │ inputsim│      │
 │  └────────┘  └──────────┘  └─────────┘      │
 │   Entities    Engine       Files            │
 │   Components  Resources    Assets           │
@@ -193,19 +202,20 @@
 │   Levels      Console log  Validation       │
 │   Lua bridge  Config       Creation         │
 │   Undo/Redo   Window       pip packages     │
+│                            Game input       │
 └─────────────────────────────────────────────┘
 ```
 
 The same API is reachable without the UI: `IceBoxEngine --python script.py --quit-after-python`
 runs a script after the editor is up and exits with a meaningful status code — see
-[17. Command line & automation](#17-command-line--automation).
+[18. Command line & automation](#18-command-line--automation).
 
 ### Key technologies
 
 | Technology | Description |
 |-----------|-------------|
 | **pybind11** | C++ ↔ Python bindings that allow calling C++ functions from Python |
-| **Modular system** | API split into modules: `editor`, `scene`, `engine`, `browser`, `console`, `lua`, `project`, `assets`, `packages` |
+| **Modular system** | API split into modules: `editor`, `scene`, `engine`, `browser`, `console`, `lua`, `project`, `assets`, `packages`, `inputsim` |
 | **Full CPython 3.12** | The complete standard library ships with the editor — `socket`, `ssl`, `ctypes`, `sqlite3`, `zlib` — so pip and any PyPI package work |
 | **ECS (EnTT)** | Entity Component System — entity data stored in components |
 
@@ -221,6 +231,7 @@ runs a script after the editor is up and exits with a meaningful status code —
 | **Batch operations** | ✅ Batch functions | No |
 | **Reads the editor log** | ✅ `console` module | No |
 | **Drives the other language** | ✅ `lua` module runs Lua | No |
+| **Plays the game for a test** | ✅ `inputsim` presses keys, buttons and touches in Play | ✅ `InputSim` |
 | **Runs unattended** | ✅ Command line + exit code | No |
 | **Third-party libraries** | ✅ pip / PyPI via `packages` | No |
 
@@ -329,6 +340,8 @@ Two editor-only folders back this window. They are tooling, **not** game content
 - `Tools/PythonScripts/` — your tool scripts. Each subfolder becomes a category submenu.
 - `Tools/PythonScripts/Startup/` — scripts that run once automatically when the editor starts.
 - `Tools/PythonScripts/Lib/` and `Tools/PythonScripts/Modules/` — importable helper modules. Both are on `sys.path` from startup, so `import my_helpers` just works.
+
+Every engine module — `editor`, `lua`, `engine`, `console`, `browser` and the rest — is a global of every script and can be imported by name as well, so a helper module begins with `import editor, lua` like any other Python module instead of reaching through `__main__`.
 
 See [5.22 User scripts & script execution](#522-user-scripts--script-execution) for the matching API (`run_user_script`, `rediscover_user_scripts`, `execute_file`, …).
 
@@ -1243,13 +1256,14 @@ Lists:       [item for item in iterable if condition]
 | `browser` | Content browser, files, folders, JSON, checksums | `browser.list_files()` |
 | `console` | Editor console log — read, search, filter, save, write | `console.get_errors()` |
 | `lua` | Bridge into the game Lua VM — run, evaluate, compile-check | `lua.compile_all()` |
-| `project` | Config files, plugins, mods, build settings, project layout | `project.get_config('Engine')` |
+| `project` | Config files, plugins, mods, build settings and game builds, project layout | `project.get_config('Engine')` |
 | `assets` | Asset creation, dependency graph, validation | `assets.find_missing()` |
 | `packages` | Install third-party Python libraries with pip | `packages.install('requests')` |
+| `inputsim` | Simulated keys, text, mouse, gamepads, touches and actions for the game in Play | `inputsim.key('space')` |
 | `icebox.log` | System logging to engine console | `icebox.log.info('Hello')` |
 
 Every module also answers for itself: `editor.api()`, `scene.api()`, `engine.api()`, `browser.api()`,
-`console.api()`, `lua.api()`, `project.api()`, `assets.api()` and `packages.api()` each print a grouped
+`console.api()`, `lua.api()`, `project.api()`, `assets.api()`, `packages.api()` and `inputsim.api()` each print a grouped
 listing of that module's functions, always matching the build you are running.
 
 ---
@@ -1525,7 +1539,7 @@ Moves entity by the specified delta (relative move).
 editor.translate(uuid, 50, 0)
 
 # Move up and raise layer
-editor.translate(uuid, 0, -100, 1)
+editor.translate(uuid, 0, 100, 1)
 ```
 
 #### `editor.get_scale(uuid)` → `tuple(x, y)`
@@ -1561,6 +1575,12 @@ Sets rotation in degrees.
 editor.set_rotation(uuid, 45.0)   # Rotate 45°
 editor.set_rotation(uuid, 0.0)    # Reset rotation
 ```
+
+> **In Play.** `set_position`, `translate`, `set_scale`, `set_rotation`, their `batch_*` versions,
+> `set_transform`, `set_component(uuid, 'Transform', ...)`, `align_entities`, `distribute_entities` and
+> `snap_entities_to_grid` move the entity's physics body with it, together with its separate collider bodies and
+> without the smoothing of physics interpolation, and a new scale rebuilds its colliders — the same as the Lua
+> setters ([Lua API → Transform and physics bodies](LuaAPI-EN-DOC.md#transform-and-physics-bodies)).
 
 ---
 
@@ -1669,13 +1689,15 @@ data = editor.get_component(uuid, 'Transform')
 #     'position': (100.0, 200.0, 0.0),
 #     'scale': (1.0, 1.0),
 #     'rotation': 0.0,
-#     'enabled': True,          # entity is active at all
+#     'enabled': True,          # its own Enabled flag: the whole entity is on
 #     'visible': True,          # drawn in the editor viewport
 #     'render_in_game': True    # drawn in play mode / the shipped game
 # }
 ```
 
-> All six fields are writable. `enabled` is the master switch for the whole entity; `visible` and `render_in_game` control editor and game rendering independently.
+> All six fields are writable. `enabled` is the master switch for the whole entity — and, through it, for its children
+> ([Lua API → Disabling an entity](LuaAPI-EN-DOC.md#disabling-an-entity)); `visible` and `render_in_game` control
+> editor and game rendering independently.
 
 ```python
 # Hide an entity in the editor but keep it in the game
@@ -1687,7 +1709,7 @@ editor.set_component(uuid, 'Transform', {'visible': False, 'render_in_game': Tru
 cam = editor.get_component(uuid, 'Camera')
 # {
 #     'primary': True,
-#     'ortho_width': 1920.0,
+#     'ortho_width': 1.0,               # zoom: world units per screen pixel, larger = more of the world
 #     'offset': (0.0, 0.0),
 #     'background_color': (0.1, 0.1, 0.15),
 #     'near_plane': -1.0,
@@ -1695,11 +1717,23 @@ cam = editor.get_component(uuid, 'Camera')
 #     'player_index': -1,              # -1 = all players, 0..3 = split-screen slot
 #     'viewport_rect': (0.0, 0.0, 1.0, 1.0),   # x, y, width, height in 0..1
 #     'shake_intensity': 0.0,
-#     'shake_duration': 0.0
+#     'shake_duration': 0.0,
+#     'render_layers': 4294967295,      # layers this camera draws (all by default)
+#     'render_target': '',              # texture name to render into ('' = the screen)
+#     'target_size': (256, 256),        # texture size in pixels
+#     'target_filter': 0,               # 0 Linear, 1 Nearest
+#     'background_alpha': 1.0,
+#     'update_rate': 0.0,               # redraws per second, 0 = every frame
+#     'manual_update': False,           # draw only when a script asks
+#     'render_order': 0,                # lower orders draw first
+#     'lighting': True,
+#     'post_process': False
 # }
 ```
 
-> All of the above are writable. Writing `shake_intensity` + `shake_duration` arms a camera shake; `player_index` is clamped to `-1..3`.
+> All of the above are writable. Writing `shake_intensity` + `shake_duration` arms a camera shake; `player_index` is clamped to `-1..3`. `target_size` is clamped to `1..8192` per side, `target_filter` and `background_alpha` to `0..1`, and `update_rate` cannot go below `0`. A camera with a `render_target` draws into that texture in Play instead of on the screen (Lua API → Camera → *Render layers and render to texture*).
+
+> **`render_layers`** — of a camera and of every sprite, flipbook, skeleton, tilemap, FX, widget, decal and light (component and instance) — is a mask: bit N is layer N, `1` = `Default` only. Writing it accepts a mask, a layer name or a list of layer names and indices (names ignore letter case and are the ones set in Preferences → Rendering); an unknown name or an index outside `0..31` raises `ValueError`.
 
 **Example for Rigidbody:**
 ```python
@@ -1725,21 +1759,25 @@ col = editor.get_component(uuid, 'Collider')
 #     'box_count': 1,
 #     'sphere_count': 0,
 #     'capsule_count': 1,
+#     'polygon_count': 1,
+#     'chain_count': 0,
 #     'boxes':    [ { ...shared fields..., 'size': (50.0, 50.0) } ],
 #     'spheres':  [ ],
-#     'capsules': [ { ...shared fields..., 'radius': 10.0, 'length': 40.0 } ]
+#     'capsules': [ { ...shared fields..., 'radius': 10.0, 'length': 40.0 } ],
+#     'polygons': [ { ...shared fields..., 'points': [(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)] } ],
+#     'chains':   [ ]
 # }
 ```
 
-Every entry in `boxes` / `spheres` / `capsules` carries the same **shared field set**, plus its shape-specific size fields:
+Every entry in `boxes` / `spheres` / `capsules` / `polygons` / `chains` carries the same **shared field set**, plus its shape-specific fields:
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `name` | `str` | Collider name |
-| `density` | `float` | Mass density |
+| `density` | `float` | Mass density — not on chains |
 | `friction` | `float` | Surface friction |
 | `restitution` | `float` | Bounciness |
-| `is_sensor` | `bool` | Sensor (no collision response, still reports overlap) |
+| `is_sensor` | `bool` | Sensor (no collision response, still reports overlap) — not on chains |
 | `is_one_way` | `bool` | One-way platform behaviour |
 | `one_way_dir` | `int` | `0` None, `1` Up, `2` Down, `3` Left, `4` Right |
 | `enable_contact_events` | `bool` | Report begin/end contact |
@@ -1747,19 +1785,22 @@ Every entry in `boxes` / `spheres` / `capsules` carries the same **shared field 
 | `enable_hit_events` | `bool` | Report hard hits |
 | `enable_presolve_events` | `bool` | Report pre-solve callbacks |
 | `cast_shadow` | `bool` | Collider casts a shadow |
-| `shadow_origin` | `int` | Shadow origin mode |
+| `shadow_origin` | `int` | Shadow origin mode — not on chains |
 | `shadow_edge_fade` | `float` | Shadow edge fade |
 | `shadow_z_order` | `float` | Shadow Z order |
 | `dont_block_shadows` | `bool` | Do not occlude other shadows |
 | `collision_group` | `int` | Collision group index |
 | `collision_enabled` | `int` | Collision mask bits, `0..3` |
-| `separate_body` | `bool` | Give this collider its own physics body |
+| `separate_body` | `bool` | Give this collider its own physics body — not on chains |
 | `position` | `(x, y, z)` | Local offset from the entity |
 | `scale` | `(x, y)` | Local scale |
 | `rotation` | `float` | Local rotation in degrees |
-| `size` | `(w, h)` | **box only** |
-| `radius` | `float` | **sphere and capsule only** |
-| `length` | `float` | **capsule only** |
+| `size` | `(w, h)` | **box only** — width and height in sprite units (1 = 64 px); the box grows right and up from `position`, its bottom-left corner |
+| `radius` | `float` | **sphere and capsule only** — in sprite units (1 = 64 px) |
+| `length` | `float` | **capsule only** — the straight section in sprite units (1 = 64 px) |
+| `points` | `[(x, y), ...]` | **polygon and chain only** — the outline in sprite units (1 = 64 px) around `position`; at least 3 points for a polygon and 2 for a chain, up to 4096. A list that is not pairs of finite numbers, or is shorter or longer, is skipped with a warning |
+| `loop` | `bool` | **chain only** — the last point connects back to the first |
+| `reverse_side` | `bool` | **chain only** — collide from the other side (an open chain normally collides from the left of its drawing direction, a loop from outside) |
 
 ```python
 # Read one box collider in full
@@ -1780,8 +1821,15 @@ sr = editor.get_component(uuid, 'SpriteRenderer')
 #     'color': (1.0, 1.0, 1.0, 1.0),
 #     'flip_x': False,
 #     'flip_y': False,
+#     'ysort': False,
+#     'ysort_bias': 0.0,
 #     'visible': True,
-#     'render_in_game': True
+#     'render_in_game': True,
+#     'texture': '',                    # texture by name instead of the sprite ('' = the sprite)
+#     'render_layers': 1,               # render layers mask, 1 = Default
+#     'draw_mode': 0,              # 0 Simple, 1 Sliced (9-slice), 2 Tiled
+#     'draw_size': (0.0, 0.0),     # pixels before scale, 0 = region size on that axis
+#     'tile_mode': 0               # 0 Continuous, 1 Adaptive
 # }
 ```
 
@@ -1818,7 +1866,13 @@ fb = editor.get_component(uuid, 'Flipbook')
 #     'color': (1.0, 1.0, 1.0, 1.0),
 #     'flip_x': False,
 #     'flip_y': False,
-#     'visible': True
+#     'ysort': False,
+#     'ysort_bias': 0.0,
+#     'visible': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
+#     'draw_mode': 0,
+#     'draw_size': (0.0, 0.0),
+#     'tile_mode': 0
 # }
 ```
 
@@ -1852,6 +1906,7 @@ sk = editor.get_component(uuid, 'Skeleton')
 #     'flip_y': False,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
 #     'cast_shadow': False,
 #     'dont_block_shadows': False,
 #     'cast_shadow_mode': 0,          # 0 Colliders, 1 Contour
@@ -1887,7 +1942,8 @@ light = editor.get_component(uuid, 'PointLight')
 #     'radius': 300.0,
 #     'falloff': 2.0,
 #     'cast_shadows': True,
-#     'enabled': True
+#     'enabled': True,
+#     'render_layers': 1               # render layers mask, 1 = Default
 # }
 ```
 
@@ -1904,7 +1960,8 @@ spot = editor.get_component(uuid, 'SpotLight')
 #     'inner_angle': 15.0,
 #     'outer_angle': 30.0,
 #     'cast_shadows': True,
-#     'enabled': True
+#     'enabled': True,
+#     'render_layers': 1               # render layers mask, 1 = Default
 # }
 ```
 
@@ -1965,6 +2022,13 @@ ai = editor.get_component(uuid, 'AI')
 #     'perception_awareness_radius': 0.0,
 #     'perception_use_facing_x': False,
 #     'facing_x': 1.0,
+#     'avoidance_enabled': False,
+#     'avoidance_radius': 32.0,
+#     'avoidance_priority': 1.0,
+#     'avoidance_neighbor_distance': 200.0,
+#     'avoidance_max_neighbors': 10,
+#     'avoidance_time_horizon': 1.0,
+#     'avoidance_obstacle_time_horizon': 0.5,
 #     'perception_target_tags': ['Player'],
 #     'patrol_points': [(100.0, 200.0), (300.0, 200.0)],
 #     'current_patrol_index': 0
@@ -1984,7 +2048,7 @@ editor.set_component(uuid, 'AI', {
 })
 ```
 
-> Writing `patrol_points` replaces the whole route and resets `current_patrol_index` to `0`. Writing `perception_target_tags` replaces the whole tag list. `movement_mode` is clamped to `0..2`.
+> Writing `patrol_points` replaces the whole route and resets `current_patrol_index` to `0`. Writing `perception_target_tags` replaces the whole tag list. `movement_mode` is clamped to `0..2`, and the avoidance values to the ranges of the [AI Brain](Assets-EN-DOC.md#logic) fields: radius `0..1000`, priority `0..100`, neighbor distance `0..5000`, max neighbors `0..64`, both time horizons `0.05..10`.
 
 **Example for FX:**
 ```python
@@ -1996,7 +2060,8 @@ fx = editor.get_component(uuid, 'FX')
 #     'loop': False,
 #     'speed': 1.0,
 #     'play_on_wake': False,
-#     'visible': True
+#     'visible': True,
+#     'render_layers': 1               # render layers mask, 1 = Default
 # }
 ```
 
@@ -2008,6 +2073,7 @@ widget = editor.get_component(uuid, 'Widget')
 #     'widget_path': 'Content/UI/health_bar.ice_widget',
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # render layers of a widget in the world
 #     'screen_space': True,
 #     'scale': 1.0,
 #     'render_order': 0,
@@ -2023,8 +2089,10 @@ tm = editor.get_component(uuid, 'Tilemap')
 #     'instance_count': 1,
 #     'tilemap_path': 'Content/Maps/forest.ice_tm',
 #     'visible': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
 #     'flip_x': False,
-#     'flip_y': False
+#     'flip_y': False,
+#     'seamless_collision': True
 # }
 ```
 
@@ -2047,7 +2115,8 @@ dc = editor.get_component(uuid, 'Decal')
 #     'instance_count': 1,
 #     'decal_path': 'Content/Decals/DC_Crack.ice_decal',
 #     'color': (1.0, 1.0, 1.0, 1.0),
-#     'visible': True
+#     'visible': True,
+#     'render_layers': 1               # render layers mask, 1 = Default
 # }
 ```
 
@@ -2320,7 +2389,7 @@ lights = editor.find_entities_by_component('PointLight')
 
 `get_component` / `set_component` treat the `Collider` component as one blob and cannot change how many colliders an entity has. These five functions work on a single collider at a time and can add and remove them.
 
-The `shape` argument is `'box'`, `'sphere'`, or `'capsule'` (case-insensitive). An unknown shape logs a warning and returns `0` / `{}` / `False`.
+The `shape` argument is `'box'`, `'sphere'`, `'capsule'`, `'polygon'` or `'chain'` (case-insensitive). An unknown shape logs a warning and returns `0` / `{}` / `False`.
 
 #### `editor.get_collider_count(uuid, shape)` → `int`
 
@@ -2364,12 +2433,18 @@ editor.set_collider(uuid, 'capsule', 0, {
 
 #### `editor.add_collider(uuid, shape, name='')` → `bool`
 
-Appends a new collider of that shape. **Creates the `Collider` component if the entity does not have one.** With no name, the engine default is used (`Box Collider`, `Sphere Collider`, `Capsule Collider`).
+Appends a new collider of that shape. **Creates the `Collider` component if the entity does not have one.** With no name, the engine default is used (`Box Collider`, `Sphere Collider`, `Capsule Collider`, `Polygon Collider`, `Chain Collider`). A new polygon starts as a 1 × 1 square, a new chain as a straight line of 3 points.
 
 ```python
 editor.add_collider(uuid, 'box', 'Feet')
 editor.add_collider(uuid, 'capsule', 'Body')
 editor.add_collider(uuid, 'sphere')
+
+# A triangular wedge and a ground line
+editor.add_collider(uuid, 'polygon', 'Wedge')
+editor.set_collider(uuid, 'polygon', 0, {'points': [(0, 0), (2, 0), (0, 1)]})
+editor.add_collider(uuid, 'chain', 'Ground')
+editor.set_collider(uuid, 'chain', 0, {'points': [(0, 0), (4, 0.5), (8, 0)], 'loop': False})
 ```
 
 #### `editor.remove_collider(uuid, shape, index)` → `bool`
@@ -2802,7 +2877,9 @@ editor.screenshot('D:/captures/frame.png')
 ```
 
 Only one capture can be queued at a time. Asking for a second one in the same
-frame returns `''` and logs a warning rather than replacing the first.
+frame returns `''` and logs a warning rather than replacing the first. A minimized
+or hidden editor window has nothing to capture, so the request is refused with `''`
+as well (see [5.27 Screenshots](#527-screenshots)).
 
 #### `editor.is_screenshot_pending()` → `bool`
 
@@ -2995,6 +3072,9 @@ Flips the switch and returns the new state (`True` = the editor owns the pointer
 
 `'editor'` or `'game'`. The same value is in `editor.get_stats()['cursor_owner']`.
 
+To press keys, buttons and touches in the running game — a test that plays it — use the
+[`inputsim` module](#14-inputsim-module--simulated-input-for-the-running-game).
+
 ---
 
 ### 5.11 Undo / Redo
@@ -3099,6 +3179,7 @@ sprite_data = editor.get_instance(uuid, 'SpriteRenderer', 1)
 # {
 #     'name': 'Shadow',
 #     'sprite_path': 'Content/Textures/shadow.png',
+#     'texture': '',                    # texture by name instead of the sprite ('' = the sprite)
 #     'attach_to_collider': '',
 #     'attach_to_socket': '',           # socket name this instance follows ('' = none)
 #     'attach_socket_source': 0,        # 0=Auto, 1=Sprite, 2=Flipbook, 3=Skeleton
@@ -3109,8 +3190,11 @@ sprite_data = editor.get_instance(uuid, 'SpriteRenderer', 1)
 #     'color': (0.0, 0.0, 0.0, 0.5),
 #     'flip_x': False,
 #     'flip_y': False,
+#     'ysort': False,
+#     'ysort_bias': 0.0,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
 #     'cast_shadow': False,
 #     'cast_shadow_mode': 0,
 #     'shadow_origin': 0,
@@ -3118,6 +3202,9 @@ sprite_data = editor.get_instance(uuid, 'SpriteRenderer', 1)
 #     'shadow_z_order': 0.0,
 #     'dont_block_shadows': True,
 #     'vertex_effects': {...},          # see "Vertex effects" below
+#     'draw_mode': 1,                   # 0 Simple, 1 Sliced (9-slice), 2 Tiled
+#     'draw_size': (240.0, 96.0),       # pixels before scale, 0 = region size on that axis
+#     'tile_mode': 0,                   # 0 Continuous, 1 Adaptive
 #     'position': (0.0, -10.0, 0.0),
 #     'scale': (1.2, 0.3),
 #     'rotation': 0.0
@@ -3142,8 +3229,11 @@ fb_data = editor.get_instance(uuid, 'Flipbook', 0)
 #     'color': (1.0, 1.0, 1.0, 1.0),
 #     'flip_x': False,
 #     'flip_y': False,
+#     'ysort': False,
+#     'ysort_bias': 0.0,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
 #     'cast_shadow': False,
 #     'cast_shadow_mode': 0,
 #     'shadow_origin': 0,
@@ -3151,6 +3241,9 @@ fb_data = editor.get_instance(uuid, 'Flipbook', 0)
 #     'shadow_z_order': 0.0,
 #     'dont_block_shadows': True,
 #     'vertex_effects': {...},          # see "Vertex effects" below
+#     'draw_mode': 0,
+#     'draw_size': (0.0, 0.0),
+#     'tile_mode': 0,
 #     'current_frame': 0,
 #     'position': (0.0, 0.0, 0.0),
 #     'scale': (1.0, 1.0),
@@ -3224,6 +3317,7 @@ fx_data = editor.get_instance(uuid, 'FX', 0)
 #     'flip_y': False,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
 #     'cast_shadow': False,
 #     'shadow_origin': 0,
 #     'shadow_edge_fade': 0.0,
@@ -3235,6 +3329,10 @@ fx_data = editor.get_instance(uuid, 'FX', 0)
 # }
 ```
 
+> Writing another `fx_path` (here or with `set_component`) releases the instance's emitters; in Play the new ones are
+> created right away, in the editor when the effect is next drawn. `remove_instance` releases the emitters of the
+> removed FX.
+
 **Widget:**
 ```python
 widget_data = editor.get_instance(uuid, 'Widget', 0)
@@ -3243,6 +3341,7 @@ widget_data = editor.get_instance(uuid, 'Widget', 0)
 #     'widget_path': 'Content/UI/health_bar.ice_widget',
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # render layers of a widget in the world
 #     'screen_space': True,
 #     'scale': 1.0,
 #     'render_order': 0,
@@ -3263,6 +3362,7 @@ light_data = editor.get_instance(uuid, 'PointLight', 0)
 #     'falloff': 2.0,
 #     'cast_shadows': True,
 #     'enabled': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
 #     'cookie_texture': '',
 #     'cookie_intensity': 1.0,
 #     'cookie_rotation': 0.0,
@@ -3286,12 +3386,17 @@ spot_data = editor.get_instance(uuid, 'SpotLight', 0)
 #     'outer_angle': 30.0,
 #     'cast_shadows': True,
 #     'enabled': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
 #     'cookie_texture': '',
 #     'cookie_intensity': 1.0,
 #     'cookie_rotation': 0.0,
 #     'position': (0.0, 0.0, 0.0)
 # }
 ```
+
+> ℹ️ A light's `position` is local to the entity and the spot `direction` is in the light's own axes: the light
+> turns with the entity and its own rotation, and the entity's Flip X mirrors its position, direction and cookie
+> ([Assets → Lighting](Assets-EN-DOC.md#lighting)).
 
 **PointMarker:**
 ```python
@@ -3326,6 +3431,7 @@ decal_data = editor.get_instance(uuid, 'Decal', 0)
 #     'flip_y': False,
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
 #     'position': (0.0, 0.0, 0.0),
 #     'scale': (1.0, 1.0),
 #     'rotation': 0.0
@@ -3340,13 +3446,19 @@ tm_data = editor.get_instance(uuid, 'Tilemap', 0)
 #     'tilemap_path': 'Content/Maps/forest.ice_tm',
 #     'visible': True,
 #     'render_in_game': True,
+#     'render_layers': 1,               # render layers mask, 1 = Default
 #     'flip_x': False,
 #     'flip_y': False,
+#     'seamless_collision': True,
 #     'position': (0.0, 0.0, 0.0),
 #     'scale': (1.0, 1.0),
 #     'rotation': 0.0
 # }
 ```
+
+`seamless_collision` is the **Seamless Collision** of the instance: solid tiles collide through one smooth outline,
+joined with the touching tilemaps (see *Tile colliders* in the Lua API). `set_instance` takes every field above; a new
+`tilemap_path` loads that map. During Play the colliders of the instance follow the change at once.
 
 **Joint:**
 ```python
@@ -4317,8 +4429,9 @@ editor.set_transform(uuid, {
 |----------|---------|-------------|
 | `editor.set_visible(uuid, visible)` | `bool` | Show/hide the entity in the **editor viewport** |
 | `editor.is_visible(uuid)` | `bool` | Is it visible in the editor? |
-| `editor.set_enabled(uuid, enabled)` | `bool` | Enable/disable the entity entirely |
-| `editor.is_enabled(uuid)` | `bool` | Is it enabled? |
+| `editor.set_enabled(uuid, enabled)` | `bool` | Enable/disable the entity entirely — the **Enabled** checkbox of its Transform. In Play it turns off or on at once, with its children, as `SetEnabled` in Lua does |
+| `editor.is_enabled(uuid)` | `bool` | Is its own Enabled flag on? |
+| `editor.is_active_in_hierarchy(uuid)` | `bool` | Is it enabled together with all its parents? |
 | `editor.set_render_in_game(uuid, render)` | `bool` | Should it render in play mode? |
 | `editor.get_render_in_game(uuid)` | `bool` | Does it render in play mode? |
 
@@ -4327,6 +4440,28 @@ editor.set_transform(uuid, {
 for uuid in editor.find_entities('Marker_.*'):
     editor.set_visible(uuid, False)
 ```
+
+What a disabled entity does in Play is described in
+[Lua API → Disabling an entity](LuaAPI-EN-DOC.md#disabling-an-entity). `set_transform` and
+`set_component(uuid, 'Transform', ...)` with the `enabled` key work the same way as `set_enabled`.
+
+#### Entity time scale
+
+| Function | Returns | Description |
+|----------|---------|-------------|
+| `editor.set_time_scale(uuid, scale)` | `bool` | Play only: the entity's own time scale, a number of 0 or more — its physics, animations, FX, scripts and timers run at that pace, and its children inherit it. `False` with a warning outside Play or for a bad scale |
+| `editor.get_time_scale(uuid)` | `float` | Its own time scale; `1.0` outside Play |
+
+```python
+# During Play: watch the selected enemy in slow motion while the rest of the game runs on
+if editor.is_play_mode():
+    for uuid in editor.get_selected_uuids():
+        editor.set_time_scale(uuid, 0.25)
+```
+
+The scale is the one of `SetEntityTimeScale` in Lua — see
+[Lua API → Per-entity time scale](LuaAPI-EN-DOC.md#per-entity-time-scale). It is not saved with the level, and Stop
+resets it.
 
 #### Layout helpers
 
@@ -4447,12 +4582,18 @@ editor.set_outliner_filter('')        # clear
 
 Closes the editor. `save=True` writes the current level first; otherwise unsaved changes are dropped without a dialog.
 The launcher is not opened afterwards — only **File → Exit** does that.
-This is what makes unattended runs possible — see [17. Command line & automation](#17-command-line--automation).
+This is what makes unattended runs possible — see [18. Command line & automation](#18-command-line--automation).
 
 ```python
 editor.quit()            # close now, discard changes
 editor.quit(save=True)   # save the level, then close
 ```
+
+The editor opens maximized and visible, whatever window the program that starts it asks for — a minimized or hidden
+start (`Start-Process -WindowStyle Minimized`, `-WindowStyle Hidden`) opens it maximized too, so an automated run
+cannot hide it. On Windows, when it is started as a normal window — PowerShell `Start-Process -WindowStyle Normal`, a
+shortcut set to "Normal window" — and is still in its normal size when the start-up splash is gone, the editor
+maximizes then, so an automated run always gets the full-size viewport for its screenshots.
 
 | Function | Returns | Description |
 |----------|---------|-------------|
@@ -4509,6 +4650,8 @@ print(editor.screenshot_window('Screenshots/ui.png'))      # explicit
 The default folder used by `editor.screenshot()` and `editor.screenshot_window()`.
 
 > Both captures are queued and resolved during the next frame's render, so `editor.is_screenshot_pending()` is `True` for a moment and `editor.get_last_screenshot()` returns the finished path afterwards. Only one capture can be queued per frame.
+
+> A minimized or hidden editor window has no picture to capture: `editor.screenshot()` and `editor.screenshot_window()` refuse the request and return `''`, and a capture queued just before the window was minimized is skipped with a warning in the console and no file — instead of a tiny image of the minimized window. Keep the window open and visible while a script takes screenshots.
 
 ```python
 # Capture, then confirm it landed
@@ -4652,11 +4795,11 @@ the rest — are fully scriptable. Combined with `editor.screenshot_window()` th
 | `editor.set_debug_flags(data)` | `bool` | Apply several at once from a dict |
 | `editor.clear_debug_flags()` | `bool` | Turn every overlay off |
 
-Flag names (23): `ShowColliders`, `ShowNavGrid`, `ShowEntityMarkers`, `ShowLightRadius`,
+Flag names (24): `ShowColliders`, `ShowNavGrid`, `ShowEntityMarkers`, `ShowLightRadius`,
 `ShowAudioRange`, `ShowCameraFrustum`, `ShowJoints`, `ShowPhysicsContacts`, `ShowSleepingBodies`,
 `ShowVelocityVectors`, `ShowTilemapGrid`, `ShowFXBounds`, `ShowWidgetBounds`, `ShowZDepthColor`,
 `WireframeMode`, `FreezeCulling`, `ShowShadowMaps`, `ShowShadowEdges`, `ShowLightHeatmap`,
-`ShowNavGridHeatmap`, `ShowAIStateOverlay`, `ShowAIPerception`, `ShowAIPaths`.
+`ShowNavGridHeatmap`, `ShowAIStateOverlay`, `ShowAIPerception`, `ShowAIPaths`, `ShowAIAvoidance`.
 
 ```python
 # Show colliders and joints, then capture the editor
@@ -5177,7 +5320,7 @@ Returns audio device info.
 ```python
 info = engine.audio_info()
 # {
-#     'device_name': 'Speakers (Realtek)',
+#     'device_name': 'Speakers (High Definition Audio Device)',
 #     'sample_rate': 44100,
 #     'channels': 2,
 #     'master_volume': 1.0,
@@ -6081,7 +6224,7 @@ console.error('Level references a missing tileset')
 ```
 
 > `console.write()` and `editor.log()` write to the same place; `icebox.log.*` writes to the **engine**
-> log instead (see [13. `icebox.log` module](#14-iceboxlog-module--system-logging)).
+> log instead (see [15. `icebox.log` module](#15-iceboxlog-module--system-logging)).
 
 ---
 
@@ -6168,6 +6311,36 @@ like an integer (`3`). A string comes back between double quotes exactly as it i
 print(lua.eval('_VERSION'))
 print(lua.eval('GetDeltaTime()'))
 ```
+
+#### `lua.run(code)` → `None`
+
+Runs Lua source where `lua.exec` runs it, but a failure raises `lua.LuaError` with the Lua message instead of
+returning a dict, so a test fails at the line that broke.
+
+#### `lua.value(expression)` → value
+
+Evaluates a Lua expression where `lua.eval` does and returns the **value itself** instead of a string: `nil` is
+`None`, booleans, integers and floats keep their type, a string is a `str` (`bytes` when it is not UTF-8 — binary
+data packed with `string.pack`, for example), and a table follows the [JSON rules](LuaAPI-EN-DOC.md#json) of
+`Json.Encode`: exactly `1..n` becomes a `list`, any other table a `dict` with string keys (numbers are written as
+text, keys of other types are left out). A table that contains
+itself, a table nested deeper than 64 levels, a function and a non-finite number come back as `None`. A failing
+expression raises `lua.LuaError`.
+
+```python
+lua.run('_G.probe = { name = "Terra", year = 1960, regions = { 4, 8, 15 } }')
+probe = lua.value('_G.probe')
+print(probe['name'], probe['year'], sum(probe['regions']))   # Terra 1960 27
+
+try:
+    lua.value('nothing.here')
+except lua.LuaError as error:
+    print('Lua failed:', error)
+```
+
+`lua.LuaError` is a `RuntimeError`. Both functions also raise it while the Lua debugger is paused on a breakpoint
+— the same moment `lua.exec` refuses — so a script never runs code inside a stopped function by accident; to look
+at a paused frame, use `lua.eval`, `lua.get_locals` and `lua.get_table`.
 
 #### `lua.call_global(function_name)` → `bool`
 
@@ -6279,7 +6452,8 @@ print('Lua scripts OK' if not broken else f'{len(broken)} broken script(s)')
 ## 11. `project` module — Project, configuration, plugins and mods
 
 The `project` module reads and writes the files that describe the project itself: the `Config/*.json`
-files, the plugin and mod registries, the build settings and the project layout.
+files, the plugin and mod registries, the build settings and the project layout. It also builds the
+game, the way the **Build Game** panel does.
 
 ---
 
@@ -6327,9 +6501,12 @@ project.merge_config('Engine', {'Physics': {'GravityY': -20.0}})
 print(project.get_config('Engine')['Physics']['GravityY'])
 ```
 
-> ⚠️ The editor writes `Config/Editor.json` back out when it closes. Edit it from Python while the
-> editor is **running** and your change survives; edit the file by hand behind the editor's back and it
-> is overwritten on exit. `merge_config` is the safe way to change one key.
+> ⚠️ The editor keeps `Config/Editor.json` in memory and writes it out every 5 seconds and when it
+> closes ([Editor → Panel persistence](Editor-EN-DOC.md#23-panel-persistence)), so a change that
+> `set_config` or `merge_config` makes to that file while the editor runs is overwritten within
+> seconds. Change the build settings with `set_build_settings()` ([11.4](#114-build-settings-and-game-builds)),
+> the panels and the rest of the editor state through their own functions, and the file itself while
+> the editor is closed.
 
 ---
 
@@ -6356,7 +6533,8 @@ for p in project.get_plugins():
 > `enabled` immediately and the new `loaded` one frame later. Plugins that depend on it follow — they are
 > unloaded before it goes and loaded again once it is back. `reload_plugin_config()` is deferred the same
 > way: on the next frame every plugin and mod is unloaded, both folders are rescanned and the enabled
-> plugins are loaded again — the enabled mods too if the game is running.
+> plugins are loaded again — the enabled mods too if the game is running and does not start mods itself
+> ([Plugins & Mods → 4.4](Plugins-And-Mods-EN-DOC.md#mods-started-by-the-game)).
 
 **Plugin settings.** A plugin can add its own section to **Edit → Preferences → Plugins**
 ([Plugins & Mods → Engine settings](Plugins-And-Mods-EN-DOC.md#3143-engine-settings)); these two
@@ -6379,21 +6557,113 @@ project.set_plugin_settings('MyPlugin', {'quality': 2}, save=True)   # and in Co
 
 ---
 
-### 11.4 Build settings
+### 11.4 Build settings and game builds
+
+Python runs the very build that the **Build** button of the **Build Game** panel runs: the same
+settings, the same steps ([Profiling & Building → What happens when you click Build](Profiling-And-Building-EN-DOC.md#11-what-happens-when-you-click-build))
+and the same output folder. One game build runs at a time.
 
 | Function | Returns | Description |
 |----------|---------|-------------|
-| `project.get_build_settings()` | `dict` | Build configuration stored in `Config/Editor.json` |
+| `project.get_build_settings()` | `dict` | Every setting of the panel, under the key names of `BuildSettings` in `Config/Editor.json` |
+| `project.set_build_settings(settings)` | `bool` | Change some of them, as if typed into the panel, and save them |
+| `project.build_game(timeout=0.0)` | `dict` | Build the game and wait for the end; returns `build_status()` |
+| `project.start_build()` | `bool` | Start the build in the background, as the **Build** button does |
+| `project.build_status()` | `dict` | State of the running or the last build |
+| `project.wait_build(timeout=0.0)` | `dict` | Block until the running build ends or `timeout` seconds pass (`0`: no limit); returns `build_status()` |
+| `project.cancel_build()` | `bool` | Stop the running build, as the **Stop** button does |
 | `project.open_build_panel()` | `bool` | Open the **Build Game** panel |
+
+#### Settings
+
+`get_build_settings()` returns the values the panel holds right now. Every field of the panel has its
+own key — print the dict to see them all. The ones used most:
+
+| Key | Panel field and values |
+|-----|------------------------|
+| `BuildName`, `BuildVersion`, `BuildVersionCode`, `BuildPublisher` | **Game Name**, **Version Name**, **Version Code**, **Publisher** |
+| `BuildPath` | **Output Path**; the build's own folder is created inside it |
+| `BuildIconPath` | **Icon Path** |
+| `BuildPlatform` | **Target Platform**: `0` Windows, `1` Linux, `2` Android, `3` Web, `4` macOS, `5` iOS, `6` Xbox |
+| `BuildConfig` | **Configuration**: `0` Debug, `1` Release |
+| `BuildArch` | **Architecture** on Windows and Linux: `0` x64, `1` x86, `2` arm64 |
+| `BuildBackend` | **Graphics API** on Windows and Linux: `0` OpenGL 4.6, `1` OpenGL 3.3, `2` Vulkan, `3` Direct3D 12 |
+| `IncludePlugins`, `IncludeMods` | **Include Plugins**, **Include Mods** |
+| `CookAssets`, `PackContent`, `GenerateManifest`, `CreateInstaller` | **Cook Assets**, **Pack Content**, **Generate Manifest**, **Create Installer** |
+| `PlayerDataInUserFolder` | **Keep Player Data in the User Folder** (Windows and Linux) |
+| `ProtectContent` | **Protect Content** (Windows, Linux and macOS; needs `PackContent`). Setting it to `True` creates the content key `Config/ContentKey.json` when the project has none, as ticking the checkbox does; if the key cannot be created, nothing changes and the function returns `False`. The key itself is never a build setting ([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)) |
+| `WindowsPackageFormat`, `LinuxPackageFormat` | The installer format: `0`, `1` or `2`, in the order of the panel's list |
+
+`set_build_settings(settings)` changes only the keys you pass. A value must have the type the key
+already has (`bool`, `int` or `str`) and must be one the panel can hold: an unknown key, a wrong type,
+a choice out of range or a text too long for its field changes nothing — the function returns `False`
+and the console says why. `BuildPath`, `BuildIconPath` and the iOS file paths are kept with `/`
+separators, as the panel saves them. While a build runs, the settings cannot change.
+
+The Android keystore passwords are never saved: `AndroidKeystorePassword` and `AndroidKeyPassword` set
+them for this editor session only, like the panel's password fields, and `get_build_settings()` does
+not return them.
 
 ```python
 b = project.get_build_settings()
-print(b.get('BuildName'), b.get('BuildVersion'), b.get('BuildPlatform'))
-project.open_build_panel()
+print(b['BuildName'], b['BuildVersion'], b['BuildPlatform'])
+project.set_build_settings({'BuildPath': 'D:/Builds', 'BuildConfig': 1, 'CreateInstaller': False})
 ```
 
-> The build itself is deliberately **not** scriptable: it runs asynchronously, streams output into the
-> panel and can prompt for signing credentials. Python configures it and opens the panel; a human starts it.
+#### Building
+
+`build_game()` starts the build and returns only when it has ended — the call for unattended runs and
+CI. While it waits, the editor does not draw its window; the script output still goes to the console
+with the `[build]` prefix. `start_build()` returns at once and leaves the editor working while the
+build runs; follow it with `build_status()` from a timer, the way `packages.start()` is followed
+([13.4](#134-long-installs-without-freezing-the-editor)). `wait_build()` waits for a build that is
+already running.
+
+A build always runs to its end, whether the **Build Game** panel is open or not, and the panel shows
+it — progress bar and **Stop** button included — when you open it. `start_build()` returns `False`,
+and `build_game()` a dict with `ok` set to `False`, when another game build, DLC packaging or the
+Android keystore generation is running, or when the build stops before its script starts (an empty
+**Game Name** or **Output Path**, a missing start level): `status` says why.
+
+| Key of the status dict | Meaning |
+|------------------------|---------|
+| `running` | The build is still going |
+| `ok` | The last build ended with success |
+| `cancelled` | The last build was stopped |
+| `status` | The status line of the panel: `Success! …`, `Error: …`, or why the build did not start |
+| `platform`, `config` | `'Windows'` … `'Xbox'`; `'Debug'` or `'Release'` |
+| `output_dir` | The build's own folder, `<BuildPath>/<Name>-<version>-<Config>-<Platform>-<arch>` |
+| `game_file` | The built game in that folder after a successful build (`<Name>.exe`, the `.app` bundle, …); `''` when the folder holds none — after a failure, or when an installer took its place |
+| `packages` | The installers and packages the build made (`.exe` and `.msi`, `.deb` and `.AppImage`, `.dmg` and `.pkg`, `.msixvc` and `.xvc`) |
+| `seconds` | How long the build has run so far, or took |
+
+```python
+result = project.build_game()
+print(result['status'])
+if not result['ok']:
+    raise SystemExit('the game build failed')
+print('game:', result['game_file'])
+```
+
+```python
+if project.start_build():
+    def watch():
+        state = project.build_status()
+        if state['running']:
+            editor.set_timer(2.0, watch)
+        else:
+            print('built' if state['ok'] else 'failed', f"in {state['seconds']:.0f} s:", state['status'])
+    editor.set_timer(2.0, watch)
+```
+
+> With a `timeout`, `build_game()` and `wait_build()` return when it passes, and the build goes on in
+> the background (`running` is still `True`). The script time limit of `editor.set_script_timeout()`
+> ([5.28](#528-python-runtime-control)) stops the waiting the same way, and the script ends with its
+> timeout error. With `--quit-after-python` the editor closes as soon as the scripts return, so wait
+> for the build there without a timeout ([18.3](#183-examples)). The build prints many lines, and the
+> console keeps only the newest ones up to its buffer limit ([9.4](#94-managing-the-buffer-and-the-panel)):
+> raise it with `console.set_buffer_limit()` before the build and write the log out with
+> `console.save()` after it.
 
 ---
 
@@ -6756,7 +7026,231 @@ packages.install_requirements('Tools/PythonScripts/requirements.txt')
 
 ---
 
-## 14. `icebox.log` module — System logging
+## 14. `inputsim` module — Simulated input for the running game
+
+The `inputsim` module presses keys, types text, moves and clicks the mouse, plugs in gamepads, touches the screen and
+presses actions in the game running in Play — the player's input for automated tests. It is the Python side of the Lua
+`InputSim` table ([Lua API → Input simulation](LuaAPI-EN-DOC.md#input-simulation--automated-tests-inputsim)), and the
+input takes the same path as the player's: keys, actions and their bindings, `DetectInputBinding`, widgets, virtual
+controls, the gamepad cursor and `OnGamepadConnected` see it exactly like real devices. With `editor.play()`, the
+[timers](#520-timers) and the [`lua`](#10-lua-module--bridge-into-the-game-lua-vm) module it turns the editor into a
+harness that walks through menus and controls and checks the result.
+
+```python
+editor.play()
+
+def press_start():
+    inputsim.key('enter')                      # the title screen reacts to Enter
+    editor.set_timer(1.0, check_level)
+
+def check_level():
+    print('level:', lua.value('GetCurrentLevel()'))
+    inputsim.key('right', 1.5)                 # walk right for a second and a half
+    editor.set_timer(2.0, editor.stop)
+
+editor.set_timer(1.0, press_start)
+```
+
+---
+
+### 14.1 Availability and timing
+
+Simulated input is accepted only **during Play**: `inputsim.is_available()` tells whether it is. Outside Play every
+function returns `False` (`connect_gamepad` returns `-1`) and writes a warning to the log.
+
+A call returns at once and its input reaches the game **at the start of the next frame**, like an event of a real
+device. `key('space')` presses the key for one frame and releases it on the next; `seconds` holds it for that long,
+counted in real time from the frame the press reached the game, so slow motion and a pause do not stretch it. Calls for
+the same key, mouse, gamepad button, stick, trigger or finger run one after another — two `key('a')` calls in a row are
+a double press — while different keys run side by side. `key_down` / `key_up` and the other `…_down` / `…_up` functions
+cancel the automatic release still waiting from a timed call of the same key. Python runs between the frames, so to see
+what the input did, wait with `editor.set_timer(...)` or `editor.defer(...)`; `inputsim.is_busy()` is `True` while
+holds, glides, drags or swipes are still in progress.
+
+#### `inputsim.is_available()` → `bool`
+
+`True` while the game runs (Play mode).
+
+#### `inputsim.is_busy()` → `bool`
+
+`True` while simulated input is still waiting for its frame.
+
+#### `inputsim.reset()` → `bool`
+
+Cancels everything still waiting, releases every simulated key, mouse button and finger on the next frame and unplugs
+the simulated gamepads and touch screen. Stopping Play drops all simulated input at once.
+
+---
+
+### 14.2 Keyboard and text
+
+Keys are named as in the Lua API (`'space'`, `'a'`, `'enter'`, `'escape'`, `'left'`, `'shift'`, `'f1'`, `'numpad0'` …).
+
+#### `inputsim.key_down(key)` → `bool` / `inputsim.key_up(key)` → `bool`
+
+Presses a key and holds it / releases it.
+
+#### `inputsim.key(key, seconds=0.0)` → `bool`
+
+Presses a key and releases it after `seconds` (`0` = one frame).
+
+#### `inputsim.text(text)` → `bool`
+
+Types text into the focused input field of a widget, or into the script text input of the game, the way a screen
+keyboard or an input method does. Enter, Backspace and the arrows come from `key()`.
+
+```python
+inputsim.key_down('shift')
+inputsim.key('right', 1.0)       # run right with Shift held
+editor.set_timer(1.2, lambda: inputsim.key_up('shift'))
+
+inputsim.text('Terra')           # the name field of a new save
+inputsim.key('enter')
+```
+
+---
+
+### 14.3 Mouse
+
+Positions are **screen pixels** — the space of the Lua `GetMousePosition`: origin at the bottom-left corner of the
+game viewport, Y up. After the first simulated move the game reads the simulated pointer instead of the real mouse
+until `reset()` or the end of Play; buttons and the wheel add to the real ones. Mouse calls run in the order they were
+made, and a click right after a move lands at the new place in the same frame.
+
+Like the real mouse, the simulated one reaches the game only **while the game holds the pointer**: after
+`editor.play()` it does; after `Shift+F1` or `editor.set_editor_cursor(True)` the editor holds it, and
+`editor.set_editor_cursor(False)` gives it back. Keys, text, touches and gamepads reach the game either way.
+
+#### `inputsim.mouse_move(x, y, seconds=0.0)` → `bool`
+
+Moves the pointer, gliding over `seconds`.
+
+#### `inputsim.mouse_down(button=1)` → `bool` / `inputsim.mouse_up(button=1)` → `bool`
+
+`1` left, `2` middle, `3` right, `4`, `5`.
+
+#### `inputsim.click(x=None, y=None, button=1, seconds=0.0)` → `bool`
+
+Clicks at `(x, y)`, or where the pointer is when both are `None`, holding the button for `seconds`.
+
+#### `inputsim.drag(from_x, from_y, to_x, to_y, seconds=0.2, button=1)` → `bool`
+
+Presses at the start, glides to the end over `seconds` and releases.
+
+#### `inputsim.scroll(y, x=0.0)` → `bool`
+
+Turns the wheel: `y > 0` away from the player, `x > 0` to the right.
+
+```python
+view = lua.value('GetViewportSize()')             # the game's screen space: {'width': ..., 'height': ...}
+inputsim.click(view['width'] * 0.5, view['height'] * 0.4)   # the button in the middle of the menu
+inputsim.drag(100, 100, 400, 100, seconds=0.5)    # drag an inventory item
+```
+
+---
+
+### 14.4 Gamepads
+
+#### `inputsim.connect_gamepad(type='xboxone')` → `int`
+
+Plugs a simulated gamepad into the lowest free slot `0`-`3` and returns the slot, or `-1` when four gamepads are
+connected already. `type` is `'xboxone'`, `'xbox360'`, `'ps3'`, `'ps4'`, `'ps5'`, `'switch_pro'` or `'standard'` — the
+values of the Lua `GetGamepadType`: the game gets `OnGamepadConnected`, and button labels and glyphs follow the type.
+A simulated gamepad has no rumble, light bar, touchpad or motion sensors. While one is connected, gamepads keep
+working when the editor window loses the focus. When the system cannot create a virtual gamepad, it returns `-1` too
+and the log says why.
+
+#### `inputsim.disconnect_gamepad(index=-1)` → `bool`
+
+Unplugs it; the game gets `OnGamepadDisconnected`.
+
+#### `inputsim.gamepad_button_down(button, index=-1)` → `bool` / `inputsim.gamepad_button_up(button, index=-1)` → `bool`
+
+Buttons are named as in the Lua `IsGamepadButtonPressed`: `'a'`, `'b'`, `'x'`, `'y'`, `'cross'`, `'circle'`, `'start'`,
+`'back'`, `'lb'`, `'rb'`, `'dpadup'` …
+
+#### `inputsim.gamepad_button(button, seconds=0.0, index=-1)` → `bool`
+
+Presses a button and releases it after `seconds` (`0` = one frame).
+
+#### `inputsim.gamepad_stick(stick, x, y, seconds=0.0, index=-1)` → `bool`
+
+Pushes `'left'` or `'right'` stick to `(x, y)`, each `-1`..`1`, Y up. With `seconds = 0` it stays there; otherwise it
+springs back to rest after that time. The dead zone applies as for a real stick.
+
+#### `inputsim.gamepad_trigger(trigger, value, seconds=0.0, index=-1)` → `bool`
+
+Pulls `'left'` or `'right'` trigger to `0`..`1`.
+
+`index=-1` means the lowest slot that holds a simulated gamepad.
+
+```python
+pad = inputsim.connect_gamepad('ps5')
+inputsim.gamepad_stick('left', 1.0, 0.0, seconds=2.0)
+inputsim.gamepad_button('cross', 0.2, pad)
+```
+
+---
+
+### 14.5 Touch
+
+Fingers are numbered `0`-`15`; positions run from `0` to `1` over the game viewport, origin bottom-left, Y up — the
+space of the Lua `GetTouchPosition`. The first simulated touch gives the game a touch screen (`IsTouchSupported()` is
+`true`) until `disconnect_touch_screen()`, `reset()` or the end of Play.
+
+#### `inputsim.connect_touch_screen()` → `bool` / `inputsim.disconnect_touch_screen()` → `bool`
+
+Gives the game a touch screen before the first touch / lifts every simulated finger and takes it away.
+
+#### `inputsim.touch_down(finger, x, y)` → `bool` / `inputsim.touch_up(finger)` → `bool`
+
+Puts a finger down / lifts it.
+
+#### `inputsim.touch_move(finger, x, y, seconds=0.0)` → `bool`
+
+Moves a finger that is down, gliding over `seconds`.
+
+#### `inputsim.tap(x, y, seconds=0.0)` → `bool`
+
+Taps with the lowest finger that is not held down; two taps in a row are a double tap.
+
+#### `inputsim.swipe(from_x, from_y, to_x, to_y, seconds=0.2)` → `bool`
+
+Puts a finger down, slides it over `seconds` and lifts it.
+
+```python
+inputsim.tap(0.85, 0.15)                     # the jump button of the on-screen controls
+inputsim.swipe(0.2, 0.5, 0.8, 0.5)           # swipe right
+```
+
+---
+
+### 14.6 Actions
+
+#### `inputsim.action(name, seconds=0.0)` → `bool`
+#### `inputsim.action_down(name)` → `bool` / `inputsim.action_up(name)` → `bool`
+
+Press the first source of the action's bindings that can be pressed — a key, else a mouse button, else a button of a
+simulated gamepad (touch bindings are skipped) — so the binding is tested as well. An action without such a source
+returns `False` and writes a warning. `action_up` releases what `action_down` pressed.
+
+```python
+inputsim.action('Jump')
+inputsim.action('Attack', 0.5)               # a charged attack
+```
+
+---
+
+### 14.7 What the editor does with simulated input
+
+The editor itself ignores it: its hotkeys (`F2`, `F5`), the free camera and the panels read only the real devices,
+and text typed with `inputsim.text()` reaches the game's input fields even while this script window has the keyboard
+focus. The game input gate of the game — `SetGameInputEnabled(false)`, a cinema with *Block Gameplay Input*, the
+ejected camera — blocks simulated input like real input.
+
+---
+
+## 15. `icebox.log` module — System logging
 
 The `icebox.log` module writes messages directly to the engine log (output window), not the editor Python console.
 
@@ -6796,7 +7290,7 @@ icebox.log.trace('entering import loop')
 
 ---
 
-## 15. Component types — Full reference
+## 16. Component types — Full reference
 
 ### Table of all components
 
@@ -6894,6 +7388,18 @@ All enum-valued component fields, with their integer meanings.
 
 **Sprite / Flipbook / Skeleton `cast_shadow_mode`** — `0` Colliders, `1` Contour.
 
+**Sprite / Flipbook `draw_mode`** — `0` Simple, `1` Sliced (9-slice by the border of the sprite asset), `2` Tiled.
+**Sprite / Flipbook `tile_mode`** — `0` Continuous, `1` Adaptive (used only by `draw_mode` `2`). Out-of-range values of
+both are clamped.
+**Sprite / Flipbook `draw_size`** — `(width, height)` in pixels before scale; `0` on an axis uses the region size,
+negative values are stored as `0`. Ignored by `draw_mode` `0`. The modes are described in the
+[Lua API](LuaAPI-EN-DOC.md#draw-mode-9-slice-and-tiled).
+
+**Sprite / Flipbook `ysort` / `ysort_bias`** — automatic Y sorting (`bool`) and the bias (`float`) added to the order it
+computes, the same settings as `SetSpriteYSort` / `SetSpriteYSortBias` in the
+[Lua API](LuaAPI-EN-DOC.md#draw-order-and-more). Both `get_component` / `set_component` (first instance) and
+`get_instance` / `set_instance` read and write them.
+
 **Skeleton `shadow_origin`** — `0` Bottom, `1` Center, `2` Top.
 **Skeleton `shading_mode`** — `0` Lit, `1` Unlit.
 **Skeleton `blend_mode`** — `0` Masked, `1` Additive, `2` Translucent, `3` Opaque.
@@ -6939,7 +7445,7 @@ When using `get_instance` / `set_instance` for multi-instance components, **addi
 | `size_override` | Decal | Size in pixels `(w, h)`; `(0, 0)` takes the size from the decal asset |
 | `variant_index` | Decal | Texture variant index; `-1` picks one automatically |
 | `use_sort_order_override` | Decal | Use the instance `sort_order` instead of the one from the decal asset |
-| `sort_order` | Decal | Draw order among decals; higher values draw on top |
+| `sort_order` | Decal | Draw order among decals on the same Z; higher values draw on top |
 | `cookie_texture` | PointLight, SpotLight | Light cookie (gobo) texture path |
 | `cookie_intensity` | PointLight, SpotLight | Light cookie intensity |
 | `cookie_rotation` | PointLight, SpotLight | Light cookie rotation in degrees |
@@ -6964,7 +7470,7 @@ When using `get_instance` / `set_instance` for multi-instance components, **addi
 
 ---
 
-## 16. Supported asset types
+## 17. Supported asset types
 
 | Type | Extension | Description |
 |-----|-----------|----------|
@@ -7002,14 +7508,14 @@ When using `get_instance` / `set_instance` for multi-instance components, **addi
 
 ---
 
-## 17. Command line & automation
+## 18. Command line & automation
 
 The editor can run Python without anyone touching the UI. That is what makes the Python API usable from
 a build server, a batch file, a git hook — or an assistant that needs to check something for you.
 
 ---
 
-### 17.1 Flags
+### 18.1 Flags
 
 ```
 IceBoxEngine[.exe] [<project path>] [flags]
@@ -7032,7 +7538,7 @@ Inside the script, `__file__` is the script's own path and `sys.argv` is
 
 ---
 
-### 17.2 Exit code
+### 18.2 Exit code
 
 With `--quit-after-python` the process exits with:
 
@@ -7050,7 +7556,7 @@ IceBoxEngine.exe . --python Tools/PythonScripts/CI/check_content.py --quit-after
 
 ---
 
-### 17.3 Examples
+### 18.3 Examples
 
 **Screenshot a level, unattended:**
 
@@ -7084,6 +7590,49 @@ IceBoxEngine.exe MyGame --python Tools/PythonScripts/CI/check_content.py --quit-
 echo exit code: %ERRORLEVEL%
 ```
 
+**Build the game unattended** with the settings of the **Build Game** panel
+([11.4](#114-build-settings-and-game-builds)):
+
+```python
+# Tools/PythonScripts/CI/build_game.py
+console.set_buffer_limit(50000)
+result = project.build_game()
+console.save('Saved/build_game.log')
+print(result['status'])
+if not result['ok']:
+    raise SystemExit('the game build failed')
+```
+
+```bash
+IceBoxEngine.exe MyGame --python Tools/PythonScripts/CI/build_game.py --quit-after-python
+echo exit code: %ERRORLEVEL%
+```
+
+**Play through a menu with simulated input.** A scenario that waits for frames runs **without**
+`--quit-after-python` — that flag closes the editor as soon as the script returns — ends with `editor.quit()`
+and reports through a file of its own:
+
+```python
+# Tools/PythonScripts/CI/pause_menu.py
+import json
+
+def press_escape():
+    inputsim.key('escape')
+    editor.set_timer(0.5, check)
+
+def check():
+    with open('Saved/pause_menu.json', 'w') as stream:
+        json.dump({'pause_opens': lua.value('IsPaused()')}, stream)
+    editor.quit()
+
+editor.play()
+editor.set_timer(1.0, press_escape)
+```
+
+```bash
+IceBoxEngine.exe MyGame --python Tools/PythonScripts/CI/pause_menu.py
+```
+
 **Pass arguments to a script:**
 
 ```bash
@@ -7100,7 +7649,7 @@ print('exporting', folder, '(dry run)' if dry_run else '')
 
 ---
 
-### 17.4 Startup scripts vs. the command line
+### 18.4 Startup scripts vs. the command line
 
 | | Startup scripts | Command line |
 |---|---|---|
@@ -7120,7 +7669,7 @@ editor.on('scene_saved', on_saved)
 
 ---
 
-### 17.5 Safety notes
+### 18.5 Safety notes
 
 - `--quit-after-python` closes the editor **without saving**. Call `scene.save(...)` or
   `editor.quit(save=True)` yourself when a script is supposed to persist its work.
@@ -7131,7 +7680,7 @@ editor.on('scene_saved', on_saved)
 
 ---
 
-## 18. Practical examples
+## 19. Practical examples
 
 ### Example 1: Mass entity creation
 
@@ -7389,7 +7938,7 @@ print(f'Player imported: {new_uuid}')
 
 ---
 
-## 19. FAQ and troubleshooting
+## 20. FAQ and troubleshooting
 
 ### Frequently asked questions
 

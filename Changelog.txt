@@ -2,8 +2,8 @@
                             IceBoxEngine - CHANGELOG
 ================================================================================
 
-Version:           Release 1.0.3 (R-1.0.3)
-Previous release:  Release 1.0.2 (R-1.0.2)
+Version:           Release 1.0.4 (R-1.0.4)
+Previous release:  Release 1.0.3 (R-1.0.3)
 
 This file lists what changed in this version of IceBoxEngine since the previous
 release: what was added, what was improved and what was fixed in the editor,
@@ -16,429 +16,1525 @@ under Help > Documentation.
 
 :Added:
 
-- Optional world-space pixel lighting: LightingPixelSize and LightingPixelOrigin
-  keep light falloff, soft shadows and indirect lighting on a fixed pixel grid
-  without changing geometry or textures. Project and level defaults, Lua and
-  Python world overrides are supported; size 0 preserves continuous lighting.
-  Project and world settings expose the grid size and origin with labels and
-  tooltips in all 15 editor languages. The new lighting and FogOfWar functions
-  are also included in Visual Script and Lua autocomplete.
-- FogOfWar.SetSurfaceVisibility optionally keeps exposed wall, floor and ceiling
-  faces visible at grazing angles in strict mode. SetEdgeSoftness adds spatial
-  pixel-grid feathering inside visible space without revealing hidden cells.
-- Lua API: optional strict FogOfWar line of sight uses the viewer's actual
-  world position, blocks sealed diagonal corners and leaves the first wall
-  visible. SetStrictLineOfSight and IsStrictLineOfSight select it without
-  changing the existing default. SetHideOutsideGrid and IsHideOutsideGrid
-  optionally cover the area beyond the configured grid with unseen fog.
-- Lua API: Draw.SetLayer("overlay"). Script Draw geometry on this layer is
-  drawn on top of the finished frame - after post-processing and upscaling,
-  together with the widgets that are not post-processed - so a HUD, menus and
-  touch buttons drawn with Draw are no longer touched by bloom, vignette, film
-  grain, colour grading or distortion, and stay sharp at a reduced Render
-  Scale.
-- Lua API: RebuildTilemapPhysicsRect(x, y, w, h [, instance]) rebuilds only
-  the tile colliders a rectangle of cells touches, so carving a crater or
-  chipping a few cells no longer rebuilds the colliders of the whole tilemap.
-- Lua API: Screen.GetSafeArea() returns the part of the game view that no
-  notch, rounded corner or system bar covers - its rectangle in pixels from
-  the bottom-left corner and the margin on each side - so touch controls and
-  the HUD can keep clear of them. In the editor it is the whole game view.
-- Lua API: OnAppBackground and OnAppForeground events for class and level
-  scripts and Visual Script. In Play they are called when the game goes to
-  the background or its window is minimized, and when it comes back, so a
-  game can pause, save or mute itself.
-- Lua API: GetFluidsAt(x, y) lists every fluid at a point with its density
-  and the entity it belongs to, and GetFluidDensityAt(x, y [, fx]) can now be
-  limited to one fluid effect, so water and lava can be told apart. Both are
-  global functions available to modules and widget scripts too.
-- Lua API: OnFXFluidContact reports where two fluids with Fluid Interaction
-  meet - the other effect, its entity, how many particles touch and where -
-  for reactions such as lava turning to stone in water.
-- Lua API: RemoveFXParticlesInCircle(x, y, radius) removes the particles of
-  an emitter inside a circle - water boiling away, lava hardening - without
-  death events.
-- Lua API: GetFXParticleState and SetFXParticleState save and restore the
-  particles of an emitter (position, velocity, age and lifetime), so fluids
-  can be kept in a saved game.
-- Tilesets and animated tiles: Shadow Light Depth - how lit the inside of a
-  solid area of box-shaped tiles is, from 0 to 1: the brightness at the
-  middle of the first tile under every face the light reaches, with deeper
-  tiles fading smoothly (1, the default, keeps the area fully lit, 0 keeps it
-  dark). It is set in the Tileset and Tilemap editors and the Property
-  Matrix, and from Lua with SetTileShadowLightDepth and
-  GetTileShadowLightDepth, which also have Visual Script nodes.
-- Installers: the engine's uninstaller on Windows has a Components page with
-  a User data option, unticked by default, that also deletes your
-  preferences, the launcher's project list, crash reports and the build
-  caches. Removing the Linux package asks the same question. Your projects,
-  your game builds and the license activation are always kept, and an update
-  never deletes anything.
-- Game installers: the uninstaller of a game's .exe installer offers a Player
-  data option, unticked by default, that also deletes the saved games,
-  settings, mods and downloaded content the game wrote, and removing a game's
-  .deb package asks the same question. The .msi, an .AppImage and macOS
-  always keep the player data.
-- Lua API: the Compression table packs and unpacks any string with zstd -
-  Compression.Compress(data [, level]), Compression.Decompress(data
-  [, maxSize]) and Compression.IsCompressed(data) - so large binary saves can
-  be stored several times smaller. Every compressed string carries a
-  checksum, so a save damaged on disk is reported instead of loaded wrong.
-- Lua API: Screen.GetDisplayScale() returns how much the operating system
-  scales the display the game window is on - 1 at 100 %, 1.5 at 150 %, 2 on
-  a Retina screen - so a game that draws its interface with Draw can pick a
-  fitting default size.
-- Lua API: Draw.Text takes a wrapWidth option and Draw.MeasureText a fourth
-  wrapWidth argument. The text is word-wrapped into lines no wider than that,
-  with the same line-break rules as widget text. Draw.WrapText returns those
-  lines as a table of strings, so an interface drawn with Draw can place, clip
-  or scroll the lines of a paragraph one by one.
-- Editor: Preferences > Editor > Panel Layout has Layout AutoSave, on by
-  default. Turned off, the editor still opens with the layout saved in
-  imgui.ini but no longer writes it, so automated runs and a layout you want
-  to keep leave the file untouched. It is stored as Editor.LayoutAutoSave in
-  Config/Engine.json.
-- Python API: editor.get_editor_settings() reports thumbnails_autosave and
-  layout_autosave, and editor.set_editor_settings() switches both for the
-  current session, so a tool that drives the editor can leave the project
-  thumbnails and imgui.ini as they were.
-- Lua API: GetPreciseTime() returns the seconds since the game started from
-  the system's monotonic high-resolution clock, read at the moment of the call,
-  so a script can measure its own work inside a frame and keep to a time
-  budget. Unlike GetUnixTimeMs it never jumps when the system clock changes.
-- Lua API: HitStop(duration [, timeScale]) freezes the game for a moment of
-  real time - the impact freeze of fighting and action games. Physics,
-  animations, particles, widgets, OnUpdate, timers and coroutines stop or
-  slow down while sounds keep playing and OnPause is not sent, and several
-  hit stops can overlap. IsHitStopActive, GetHitStopRemaining and
-  CancelHitStop go with it.
-- Lua API: FloatingText.Spawn(text, x, y [, options]) shows a floating
-  damage number or label that rises, arcs, pops in and fades out by itself,
-  with color, size, font, outline, spread, gravity and layer options. The
-  texts freeze during a pause and a hit stop and are removed when the level
-  changes.
-- Lua API: Json.Encode, Json.Decode, Json.Pretty and Json.IsValid convert
-  between Lua values and JSON text for save files, settings and server data,
-  can indent the text and report an error message instead of failing
-  silently. Network.JsonEncode and Network.JsonDecode use the same converter.
-- Lua API: the Crypto table hashes, signs, encodes and encrypts data with
-  libsodium - SHA-256, SHA-512, BLAKE2b, HMAC-SHA-256 and HMAC-SHA-512,
-  CRC-32, Base64, hexadecimal, secure random bytes, UUIDs, constant-time
-  comparison and authenticated encryption (XChaCha20-Poly1305) that reports a
-  wrong key or an edited save file.
-- Lua API: LocalizePlural(key, count, ...) picks the plural form of a
-  localization key for the current game language by the Unicode CLDR rules,
-  from keys named key#one, key#few, key#many, key#other and so on, and
-  GetPluralCategory tells which form a number takes. FormatNumber writes
-  numbers with the digit grouping and decimal separator of a language, and
-  FormatDuration writes times as m:ss or h:mm:ss.
-- Lua API: Rhythm(config) follows the beat of the music or of any sound - beat
-  and bar callbacks, the position inside the beat, tempo changes, and
-  judgement of the player's timing in perfect, great, good and miss windows
-  with latency calibration - for rhythm games and gameplay in time with the
-  music.
-- Lua API: Abilities(config) runs the abilities of a character: cooldowns
-  with charges, costs paid from a StatBlock, cast times and channels with
-  ticks, interrupts, required and blocking Gameplay Tags, tags held while
-  casting and StatusEffects put on the target.
-- Lua API: Crafting(config) crafts the items of an Inventory by recipes,
-  instantly or over time with a queue, with bonus outputs and locked
-  recipes. A craft whose outputs do not fit changes nothing, so no item is
-  ever lost.
-- Lua API: Deck(config) keeps the draw, hand, discard and exhaust piles of a
-  card game, with seeded shuffles, the discard pile shuffled back when the
-  draw pile runs out, a hand limit, and GetState and SetState for saves.
-- Lua API: Spline.new(points [, options]) builds Catmull-Rom, linear and
-  Bezier paths, open or closed, with even-speed positions by distance,
-  tangents, angles, the nearest point and sampling. PathFollower moves an
-  entity along a spline once, in a loop or back and forth - an entity with a
-  physics body by velocity, so a moving platform carries what stands on it.
-- Lua API: the Steering table has seek, flee, arrive, pursue, evade, wander
-  and obstacle avoidance. Flock moves groups of entities, or of agents a
-  script draws, with separation, alignment and cohesion, a target, obstacles
-  and bounds, and SpatialHash answers fast "what is near here" queries for
-  objects the scripts track themselves.
-- Lua API: Procgen builds levels from rules on a MapBuffer grid - caves,
-  dungeons of rooms and corridors with doors, mazes by five algorithms with
-  loops and rooms, drunkard-walk tunnels and wave function collapse from a
-  sample map, tiles with sockets or explicit rules. Region tools find, keep,
-  remove and connect areas; Poisson scattering spreads objects evenly with
-  density and masks; Delaunay triangulation and minimum spanning networks
-  join points into roads; NameGenerator makes up names in any alphabet. A
-  MapBuffer turns into the navigation grid or the fog of war in one call,
-  and every generator is seeded.
-- Lua API: Effector zones push physics bodies - wind with gusts and
-  turbulence, attractors and repulsors, gravity zones and small planets,
-  vortices, buoyancy with currents and drag. Zones are boxes, circles or
-  polygons, can ride on an entity, filter by collision group or tag and
-  report entities entering and leaving. Effector.SetSurfaceSpeed turns a
-  collider into a conveyor belt and SetRollingResistance slows things
-  rolling on it.
-- Lua API: Rope makes ropes, chains, vines and cables of physics links
-  between entities, bones or points - with stiffness, wind, collisions,
-  reeling in and out, cutting, tension and breaking with an onBreak
-  callback - drawn as a textured strip or link by link. Visual-only ropes
-  sway and follow their ends without colliding.
-- Lua API: physical ropes accept a points polyline for their initial shape
-  and let dynamic bodies grab any distance along them with Rope.Grab.
-  RopeGrip moves the hold, releases it, and follows its piece when a rope
-  is cut. GetPhysicsPoints and GetPoint expose current physical positions
-  and point velocity independently of the interpolated drawing points;
-  GetSegmentLengths exposes material boundaries for link-aware cutting.
-- Lua API: GetActionPrompt returns the label and the icon name of an
-  action's control for the device the player uses - keyboard and mouse, a
-  gamepad of the Xbox, PlayStation or Nintendo family, or touch - so hints
-  switch from E to A to Cross by themselves. GetActiveInputDevice,
-  GetActiveGlyphStyle, GetBindingLabel, GetBindingGlyph, GetKeyLabel (which
-  follows the keyboard layout) and SetGamepadPlayerIndex go with it.
-- Lua API: OnInputDeviceChanged(device, style) and
-  OnWindowFocusChanged(focused) events for class, level and widget scripts,
-  with Visual Script event nodes.
-- Lua API: Settings.GetDisplays, SetDisplay, GetDisplayModes,
-  SetFullscreenMode, GetFullscreenMode and GetRefreshRate, and the
-  "exclusive" window mode that switches the monitor to the chosen video
-  mode. The monitor and the mode are saved with the settings.
-- Lua API: the System table opens web and mail links (System.OpenURL),
-  reads the battery state and the system light or dark theme, tells whether
-  the window has focus, flashes the window in the taskbar and shows a
-  progress bar on its taskbar button.
-- Lua API: Audio.GetSpectrum and Audio.GetSpectrumLevel analyze what any
-  group plays into frequency bands for music visualizers and gameplay that
-  reacts to the music.
-- Lua API: Captions shows subtitles for sounds. A caption registered for a
-  sound appears every time it plays, with the speaker's name and an arrow
-  towards a sound off to the side; texts are localization keys, and the
-  captions can be styled or drawn by the game itself.
-- Lua API: CameraRig drives a camera with a dead zone, look-ahead, several
-  targets with automatic zoom, rooms the view slides between, and a trauma
-  shake that also turns the view - per camera, so every split-screen view
-  can have its own.
-- Lua API: PlatformerController moves a character with tuned jumps, coyote
-  time, a jump buffer, variable jump height, apex hang, fast fall, air
-  jumps, wall slides and wall jumps, dashes, ladders, drops through one-way
-  platforms, slopes and moving platforms, on the character's own physics
-  body.
-- Lua API: Ballistics predicts the flight of a projectile step for step
-  with the physics and where it hits, solves the launch velocity for a
-  target, a flight time or an apex height, and leads moving targets.
-- Lua API: Bullets runs thousands of bullets in native code for shoot 'em
-  ups and bullet hells - bullet types, rings, fans and aimed volleys,
-  acceleration, curving, homing, waves, piercing and wall hits with an
-  onHit callback - and BulletEmitter fires patterns on a timer, spinning
-  into spirals.
-- Lua API: BigNumber counts far past the range of Lua numbers for idle
-  games, with operators, the K, M, B ... aa, ab ... suffixes, scientific and
-  engineering notation, exact text for saves, and the price and
-  "how many can I buy" formulas of growing costs.
-- Lua API: GestureRecognizer recognizes shapes drawn with the mouse, a
-  finger or a pen - ten built-in shapes and your own templates recorded
-  from a drawing, multi-stroke, with a confidence score.
-- Lua API: PixelWorld - a native falling-sand world. Every cell is one
-  pixel of a material, simulated in C++ on all CPU cores: powders, liquids,
-  gases and fire, burning, heat, melting, freezing and boiling, electricity,
-  air pressure and wind, reactions between materials and explosions. Solid
-  cells become physics colliders, the level's bodies float and push the
-  cells aside, pieces of the world break off into pixel bodies that crumble
-  and split, light is computed per cell on the GPU with a light map for
-  gameplay, and worlds are fixed or endless - generated from layers and your
-  own code, streamed around the camera and saved.
-- Visual Script and the Lua script editor: every new function and object
-  method above has its node and its autocomplete entry.
+- Lua: MoveSaveFile moves or renames a file or a folder inside the save folder
+  in one atomic step, DeleteSaveFolder deletes a folder with everything inside
+  it, and GetSaveFolders lists the folders of the save folder or a subfolder.
+- Lua: the {0:n} and {0:n2} placeholders of LocalizeFmt and LocalizePlural
+  write a number with the digit grouping and decimal separator of the game
+  language, with automatic or exact decimals.
+- Python: lua.run runs Lua code and lua.value returns the value of a Lua
+  expression as a Python value; both raise lua.LuaError when the code fails
+  or while the Lua debugger is paused. Every engine module can be imported
+  by name (import editor, lua) from helper modules.
+- Python: project.build_game builds the game the way the Build button of the
+  Build Game panel does and waits for the result; start_build, build_status,
+  wait_build and cancel_build run the same build in the background, and
+  set_build_settings changes the settings of the panel.
+- Mods Are Started by the Game (Edit > Preferences > Engine > Scripting): the
+  engine still finds, lists, installs and enables mods but never runs one
+  itself, so the game loads the mods it chooses into an environment of its
+  own with loadfile and mod code reaches only what the game gives it. Plugins
+  players put into their own Plugins folder on macOS and iOS are not loaded
+  in this mode.
+- Keep Player Data in the User Folder (Build Game > Distribution, Windows and
+  Linux): the built game keeps saves, settings, key bindings and the player's
+  mods in its per-user data folder even when its own folder can be written,
+  as in a game store's library folder, so removing or reinstalling the game
+  never takes them with it. On its first launch it copies the saves and
+  settings it kept next to itself into that folder.
+- Protect Content (Build Game > Distribution, Windows, Linux and macOS, with
+  Pack Content): Content.icepak is encrypted with the game's content key, so
+  standard tools can neither open the game's files nor see their names, and
+  every Lua file of Content/ ships as bytecode that keeps file names and line
+  numbers for error messages. Ticking the option creates the key in
+  Config/ContentKey.json; it never ships with the game, the build compiles it
+  into the executable, and packed DLC is protected with the same key. A
+  protected game mounts only its own paks, takes bytecode only from them,
+  and its scripts have no string.dump.
+- Lua: Delay, SetInterval, RetriggerableDelay, Tween, TweenEx, TweenSequence
+  and StartCoroutine take unscaledTime. Timers, tweens and coroutines on real
+  time are not slowed by SetTimeScale, HitStop or the accessibility game
+  speed and keep running while the game is paused, so a pause menu can use
+  them; pausesWithGame holds them during a pause, for real-time gameplay such
+  as the length of bullet time. In Visual Script the Delay and Retriggerable
+  Delay nodes get the same two pins and the Timeline node the same two
+  settings.
+- Lua: Timeline takes autoUpdate. The engine then advances the timeline every
+  frame while it plays, so no script has to call its Update; with
+  unscaledTime and pausesWithGame it runs on real time like a tween.
+- Lua and Visual Script: OnGamepadConnected(index, name, player) and
+  OnGamepadDisconnected(index, name, player) reach class, level and widget
+  scripts and mods when a gamepad is plugged in or unplugged, also while the
+  game is paused. player is the local player registered on that gamepad slot,
+  or -1, so a game can pause and ask exactly that player to reconnect;
+  GetLocalPlayerDevice also reports whether the player's device is connected.
+- Lua and Visual Script: the collision, sensor and hit callbacks take a last
+  parameter, contact, with the name of the other entity's collider and, in
+  OnCollisionEnter, OnCollisionStay and OnHit, the contact point, the normal
+  pointing toward the entity and the speed the bodies met at. The table is
+  built only for callbacks that declare it, so existing scripts run as
+  before. GetContacts lists what an entity touches right now. Visual Script
+  events get a contact pin and a Break Contact node.
+- Lua and Visual Script: IgnoreCollisionWith(entityId, ignore) and
+  IgnoreEntityCollision(entityA, entityB, ignore) let two entities pass
+  through each other while both keep colliding with everything else: no
+  contacts, hits or sensor callbacks come between them, and IsGrounded,
+  IsOnWall, IsCeiling, OnLanded and the platformer controller do not see
+  the other one, so a player can drop through one platform. The ignore
+  covers every body of both entities, also bodies rebuilt later, is kept in
+  SaveSceneState and rollback snapshots and is replicated between replicated
+  entities. IsIgnoringCollisionWith and IsEntityCollisionIgnored read it.
+- Lua and Visual Script: SetGroundProbe(groups, distance) sets what counts as
+  ground, wall and ceiling for an entity - a collision group name, a list of
+  names or indexes or a layer mask - and how far past the edge of its shapes
+  the probe reaches, in pixels (3.2 by default); GetGroundProbe returns both.
+  IsGrounded, IsInAir, IsOnWall, IsCeiling, Jump, OnLanded and OnStartFalling
+  follow it, and the platformer controller follows its groups.
+- Lua and Visual Script: TeleportTo takes an optional angle in degrees.
+- Lua and Visual Script: Content reads the files a game ships with.
+  ReadText, ReadBytes and ReadJson read a file, Exists checks for one, List
+  lists the files of a folder, filtered by extension and with subfolders if
+  asked, and ListFolders lists its folders - the same way from loose files,
+  the game's paks (also with Protect Content), the APK on Android and the
+  Web, sorted by name and with the paths of mods reachable through MOD_DIR.
+  ReadAsync reads in the background and can parse JSON there, and workers
+  can use Content too. Content hands out data, not code: Lua files are
+  refused, and ReadJson returns the data of levels, classes, widgets and
+  effects with their code taken out, also from a pak encrypted by Protect
+  Content, so no script or mod can copy the code of a protected game. In
+  mod folders every file is read whole, so a mod menu can show a mod's code.
+- Content Reads Game Scripts (Edit > Preferences > Engine > Scripting):
+  Content also returns the game's own code - Lua files, and levels, classes,
+  widgets and effects whole - for an open game that shows its code, teaches
+  programming or gives modders templates. A pak encrypted by Protect
+  Content never gives out its code, not even with this on.
+- Lua and Visual Script: the System module controls the game window - its
+  title, position, minimizing, maximizing and restoring, always on top,
+  minimum size and resizability - and CanControlWindow tells what the
+  platform allows. Positions count from the bottom-left corner of a monitor,
+  like every engine coordinate. During Play in the editor the functions act
+  on the editor window, and Stop puts back everything they changed.
+- Lua and Visual Script: SetCursorConfined keeps the mouse pointer inside the
+  game window on Windows, macOS and Linux; IsCursorConfined reads it.
+- Lua and Visual Script: OnWindowStateChanged, OnWindowMoved and
+  OnScreenResized reach class, level and widget scripts and mods when the
+  window is minimized, maximized, restored or switched to or from fullscreen,
+  when it moves and when the game area changes size, also while the game is
+  paused.
+- Resizable Window, Minimum Window Width and Height, Always on Top and
+  Confine Cursor to Window (Edit > Preferences > Engine): how the window of a
+  built game starts out.
+- Settings.Save remembers where the game window is - the monitor, the
+  position on it and whether the window is maximized - and the next start
+  opens the window there.
+- Lua and Visual Script: System.GetInfo tells what the game runs on: the
+  operating system and its version, the processor and its cores, memory, the
+  GPU with its vendor, driver and video memory, the graphics backend, the
+  device model, the browser on the Web and the system language.
+- Lua and Visual Script: System.ShowMessageBox shows a message box with up to
+  three buttons and gives the answer to a callback. The game waits for the
+  answer on every platform: the Web shows an HTML dialog that also works with
+  the keyboard and a gamepad, and Xbox shows the console's dialog.
+- Lua and Visual Script: the CrashReport module puts the game's own keys and
+  breadcrumbs into crash reports, and CrashReport.SendError writes a report
+  about an error the game survived, with the Lua stack trace, without
+  stopping the game. Such reports are sent to the Crash Report URL only after
+  the game allows it with CrashReport.SetUploadAllowed, and never from the
+  editor.
+- Lua and Visual Script: FindEntitiesWithComponent lists the entities that
+  have a component, or every component of a list, in ascending order of ids,
+  by the names of HasComponent including plugin components.
+  CountEntitiesWithComponent counts them, ForEachEntityWithComponent walks
+  them, FindNearestEntityWithComponent finds the nearest one to a point and
+  GetEntitiesWithComponentInRadius lists those within a radius, nearest first.
+- Lua and Visual Script: PriorityQueue keeps values ordered by a number - the
+  smallest first, or the largest with PriorityQueue.new("max") - and gives
+  out values of equal priority in the order they were pushed; it can also
+  find, remove and reprioritize a value. Deque adds and removes values at both
+  ends, reads them by index from either end and, with a length limit, keeps
+  the last N values. Both are native, work in workers too and give the same
+  results on every run.
+- Lua and Visual Script: UndoStack records changes as pairs of do and undo
+  functions for undo and redo, with named steps, groups of changes that undo
+  as one step, a step limit, merging of consecutive changes with the same key,
+  a mark of the saved state for an "unsaved changes" sign and an OnChanged
+  callback.
+- Lua and Visual Script: Array.BinarySearch finds a value or its insertion
+  point in a sorted array and Array.InsertSorted inserts into one, by the
+  value itself or by a field or key function, with the comparison rules of
+  Array.Sort.
+- Lua and Visual Script: MapBuffer:FloodFill fills a connected area,
+  MapBuffer:Distances returns the number of steps from a cell to every cell
+  that can be reached - the movement range of a tactics game - and
+  MapBuffer:Line returns the cells of a straight line, stopping at the first
+  blocked cell for line of sight.
+- Lua and Visual Script: ReadOnly(t) returns a view of a table, and of every
+  table inside it, that can be read but not changed - for handing the game's
+  data to mods the game starts itself.
+- Lua and Visual Script: PickEntityAt, PickEntitiesAt and PickAt find what is
+  drawn at a world point by the pixels of sprites, flipbooks and skeletons,
+  without colliders, front first; PickEntityAtScreenPoint and
+  PickEntityAtCursor do the same at a screen point and under the cursor. They
+  test the picture the player sees - atlases, frames, flips, UV tiling,
+  vertex effects, skeleton meshes and stencil masks - and take an alpha
+  threshold, a tag, entities to skip and the kinds of components to look at.
+- Lua and Visual Script: the Geometry module works with polygons in native
+  code - area, perimeter, centroid and bounds, point-in-polygon, signed
+  distance, closest point, raycasts and every crossing of a line, overlap and
+  containment tests, convex hull, simplifying and smoothing outlines, regular
+  polygons and stars, moving, rotating and scaling, triangulation and convex
+  pieces, union, intersection, difference and xor, growing and shrinking
+  areas, turning a line into a band of any width, splitting along a line and
+  Voronoi cells. Polygons may have holes. It works in class, level, widget and
+  worker scripts and in mods; the cutting and offsetting run on the Clipper2
+  library.
+- Lua and Visual Script: MapBuffer:Trace and PixelBuffer:Trace return the
+  outlines of the solid cells of a map or the opaque pixels of an image as
+  polygons with holes, scaled, moved, simplified or smoothed on request - a
+  cave map or a painted mask turned into colliders, shadows or fog areas.
+- Polygon and Chain colliders (Class Editor > Collider). A polygon collider
+  is a solid area of any simple outline, convex or concave; it can be a
+  sensor, a one-way platform and a Separate Body part. A chain collider is a
+  line of edges for terrain that collides from one side, open or closed into
+  a loop, and objects never catch on the joins between its edges. Both are
+  drawn point by point: in the Class Editor viewport drag a point to move it,
+  double-click an edge to add one and right-click a point to remove it, or
+  type the points into the list of the panel. They take part in contacts and
+  sensor events, traces, collision groups, effectors, particle collisions,
+  navigation grids, 2D shadows, the overlap checks of the Collision API,
+  network replication and the collider debug view.
+- Lua and Visual Script: SetPolygonColliderPoints, SetChainColliderPoints,
+  SetChainColliderLoop, SetChainColliderReverseSide and the other
+  PolygonCollider and ChainCollider functions read and change these
+  colliders while the game runs and rebuild their physics at once;
+  AddComponent takes "PolygonCollider" and "ChainCollider".
+- Python: editor.add_collider, get_collider, set_collider, remove_collider
+  and get_collider_count take the 'polygon' and 'chain' shapes, and
+  get_component and set_component of the Collider component carry polygons
+  and chains with their points, loop and reverse_side.
+- Lua and Visual Script: the Http module talks to web servers and REST APIs:
+  GET, POST, PUT, PATCH, DELETE and the other methods, headers, query
+  strings, JSON sent and read in the background, forms with file uploads,
+  downloads written straight into a file of the save folder, progress,
+  cancelling, timeouts and redirects. The answer comes to a callback, so the
+  game never waits for the network. It works on every platform: WinHTTP on
+  Windows and the Xbox PC family, libcurl on Linux, NSURLSession on macOS
+  and iOS, the system HTTP stack on Android, the browser on the Web and XCurl
+  on Xbox consoles.
+- Lua and Visual Script: the Web module connects a Web build to its page. It
+  calls JavaScript functions and waits for their Promises, runs JavaScript
+  code, reads and writes values of the page, hands Lua functions to
+  JavaScript as callbacks, exchanges events with the page's own scripts
+  through window.IceBox, loads scripts and reads the address of the page -
+  what the SDKs of web game portals need. On the other platforms it answers
+  without errors, so the same code runs everywhere.
+- Allow Plain HTTP (Edit > Preferences > Engine > Network): Http refuses
+  plain http:// addresses unless the project turns this on, and with it on
+  Android, iOS and macOS builds also allow unencrypted traffic.
+- FX: Initial Color has a Color Mode. Single Color gives every particle the
+  same color, Random Between Two Colors one point of the blend from Color Min
+  to Color Max, and Random From Gradient a random color of a gradient, for
+  confetti and other many-colored effects. Scripts switch it with
+  SetFXEmitterMode("ColorMode", mode), where mode is 0, 1 or 2.
+- Lua and Visual Script: SetFXShadingMode("Lit" or "Unlit") and
+  GetFXShadingMode set and read whether the particles of an FX are lit by
+  the scene lights, as SetSpriteShadingMode does for sprites.
+- Film Grain has a Luminance Response (View editor, PP.SetFilmGrainResponse
+  and PP.GetFilmGrainResponse). At 1, the default, the grain fills the
+  midtones and fades out toward shadows and highlights, so pure black and
+  pure white stay clean; at 0 every pixel gets the same grain, as before.
+  Views and scripts made for an earlier version get 1 as well; set 0 to keep
+  their look.
+- Lua and Visual Script: StopFX, StopAllFX and StopEntityFX take
+  keepParticles. With true they stop the emission and let the live particles
+  finish their lifetime - the soft way to end smoke, a jet or a trail.
+- Lua and Visual Script: GetTouchId gives the id of a touch. The engine gives
+  every new touch an id of its own that is never given again while the game
+  runs, and the id follows the finger from the frame it touches the screen to
+  the frame it is lifted, while the number of a touch changes when other
+  fingers come and go. IsTouchPressedById, IsTouchJustPressedById,
+  IsTouchJustReleasedById, GetTouchPositionById, GetTouchPositionPixelsById,
+  GetTouchDeltaById, GetTouchPressureById and the XY forms read a touch by its
+  id, so a game follows a finger without tracking it by distance. The engine
+  follows up to 16 touches at once; before, 10.
+- Max Delta Time (Edit > Preferences > Engine): no frame gives the game more
+  time than this, 0.1 s by default, on every platform and in the editor.
+  After a freeze, a level load or on a slow device the game slows down for
+  that moment instead of jumping ahead: scripts, physics, animations, FX,
+  tweens, timers, coroutines and widgets, and the unscaled clock of
+  GetUnscaledDeltaTime and GetRealTime, all take the same shortened step.
+  GetFPS, GetFrameTime, the profiler, Adaptive Quality and networking keep
+  the real frame time. Before, a long frame went to the game whole on
+  desktop, phones, Xbox and in the editor, and the web build replaced a frame
+  longer than 0.25 s with 1/60 s.
+- Lua and Visual Script: the style of a rope - Rope.New and SetStyle - takes
+  shading, blend, alphaClip and receiveShadows, the settings of Draw: a lit
+  rope is shaded by the scene's lights, 2D shadows and the ray tracer, and a
+  rope can be translucent, additive or opaque. Before, a rope was always drawn
+  unlit and masked.
+- Seamless Collision for tilemaps (Tilemap component, on by default for
+  every instance; Lua SetTilemapSeamlessCollision and
+  GetTilemapSeamlessCollision, Python seamless_collision): the solid tiles
+  collide through one smooth outline, joined with every touching tilemap
+  instance that has it on too, so bodies slide, roll and walk over the joints
+  between tiles and from one tilemap onto the next without catching on a
+  seam. Every piece of the outline keeps the friction, restitution and
+  contact, hit and pre-solve events of its own tile. Inside the outline the
+  tiles stay solid for ray casts and overlap tests but never push a body,
+  so one that ends up inside the rock is not shoved out sideways. Turn it
+  off for one shape per tile.
+- GridBox and WrapBox (Widget Editor > + Add Element > Layout). A GridBox puts
+  its children into equal cells, row by row (column by column when vertical) in
+  the order of the hierarchy, with the number of columns (rows), a fixed or
+  automatic cell size, Fill Cells, the spacing within and between lines, padding
+  and Content Alignment. A WrapBox puts its children one after another at their
+  own size and continues on a new row (column) when the next one does not fit,
+  at Wrap Size or at the width of the box. With Desired Size and a stretch
+  anchor a box takes its parent's size on one axis and grows with its content on
+  the other, so a grid fills the width of a ScrollView and grows downward with
+  every new row. Gamepad and keyboard navigation goes cell by cell inside both
+  boxes and follows their rotation and flip, and Edge Navigation decides what
+  happens at the edge: leave the box, loop to the other end of the row or
+  column, or continue on the next line.
+- Lua and Visual Script: SetWidgetLineSpacing, SetWidgetOrientation,
+  SetWidgetContentAlignment, SetWidgetEdgeNavigation, SetWidgetCellsPerLine,
+  SetWidgetCellSize, SetWidgetFillCells and SetWidgetWrapSize with their Get
+  forms set and read the settings of a GridBox or WrapBox, and
+  GetWidgetElementGridCell, GetWidgetGridSize and GetWidgetGridElement tell
+  where the layout put a child. Widget scripts have the same functions under
+  short names (SetLineSpacing, GetElementGridCell and the rest), SubWidget
+  elements under SetSubWidgetElement* and SetSubElement*. AddWidgetElement and
+  CreateElement take "GridBox" and "WrapBox", and widget animations can drive
+  Line Spacing, Cells Per Line, Cell Size and Wrap Size.
 
+- Built-in on-screen keyboard. A player without a hardware keyboard types on a
+  panel the engine draws: with a gamepad on Windows, macOS, Linux, the Web,
+  Android and iOS, and with touch on phones and tablets in the browser and on
+  a PC tablet with no keyboard. It types into a focused InputField or into
+  StartTextInput like a hardware keyboard - Done works like Enter, closing it
+  like Esc - and shows the text of the field with the caret above the keys.
+  Gamepad controls follow the consoles: A presses a key, B closes, X erases,
+  Y types a space, LB and RB move the caret, LT is Shift, RT opens digits and
+  symbols, the left stick click is Caps Lock, Start is Done and Back switches
+  the layout, with hints that show the buttons of the pad in the player's
+  hands. Layouts cover the 15 languages of the engine, including Japanese
+  kana and Korean Hangul that joins letters into syllables as they are typed.
+  Text-to-speech reads the highlighted key. While the keyboard is open, the
+  gamepad that types on it does not reach the game, its widgets or the
+  gamepad cursor.
+- Xbox: a gamepad opens the console's own keyboard for an InputField and for
+  StartTextInput. It starts with the text of the field and keeps to its Max
+  Length and Input Type; its Done replaces the text and works like Enter,
+  cancelling works like Esc.
+- Lua and Visual Script: the ScreenKeyboard table. Show and Hide open and
+  close a keyboard, IsShown, GetShownKeyboard and GetRect tell which one is
+  on the screen and where, SetMode chooses between the automatic choice, the
+  built-in keyboard everywhere, system keyboards only or no keyboard at all,
+  SetLayouts, SetLayout and GetAvailableLayouts pick the layouts,
+  RegisterLayout adds layouts of your own, SetButton moves an action to
+  another gamepad button and SetStyle changes the size, side, colors, font
+  and sounds of the built-in keyboard.
+- Lua: StartTextInput takes options - type ("text", "number", "email" or
+  "password") picks the on-screen keyboard, multiline turns Enter of a phone
+  keyboard into Done, and title, text and maxLength set up the console's
+  keyboard.
+- Input Type of an InputField (Widget Editor and Property Matrix): Text,
+  Number - digits, a minus sign in front and one decimal point, with a number
+  pad on screen - Email - no spaces, with @ and .com keys - and Password -
+  dots instead of the characters, no copying or cutting, and text-to-speech
+  does not read it. Phones and consoles open the matching keyboard. Lua:
+  SetWidgetInputType and GetWidgetInputType, SetSubWidgetElementInputType
+  and GetSubWidgetElementInputType, and in widget scripts SetInputType,
+  GetInputType, SetSubElementInputType and GetSubElementInputType.
+- OnSubmit of an InputField (Widget Editor, and "OnSubmit" in
+  SetWidgetCallback, SetSubWidgetCallback, SetCallback and
+  SetSubElementCallback): called when the player confirms the text with
+  Enter or the Done key of an on-screen keyboard, right before OnFocusLost.
+
+- Rich text: markup in widget text and in Draw text. Tags in angle brackets
+  color text (<color=#FF8800>), make it bold and italic (<b>, <i> - with the
+  Bold, Italic and Bold Italic files of the font or synthesized), underline
+  and strike it out (<u>, <s>), highlight it (<mark>), resize it (<size=40>,
+  <size=+8>, <size=150%>), change its font (<font=path>), animate its letters
+  (<wave>, <shake>), put sprites, flipbooks and pictures into a line
+  (<icon=name or path>) together with the glyph of the button bound to an
+  input action on the device the player uses (<action=Jump>), make links
+  (<link=id>) and break lines (<br>). <noparse> and <lt> show tags as text, an
+  unknown tag stays text, and right-to-left scripts, shaping and line breaking
+  work across tags. Text-to-speech reads the text without its tags. The Rich
+  Text switch of a widget element (on by default, also in existing widgets)
+  covers its text, its tooltip and the options of a Dropdown; an InputField
+  never reads markup in what the player types.
+- Text elements: Letter Spacing, Line Spacing, a text shadow (Shadow Offset
+  and Shadow Color), Auto Size down to a Min Font Size, and Overflow - Ellipsis
+  ends cut text with an ellipsis, Truncate cuts it, Clip hides what lies
+  outside the element. A Dropdown gets Letter Spacing, the shadow and
+  Overflow. The Widget Editor canvas and Desired Size show and measure text
+  with all of it.
+- Typewriter for Text elements: Typewriter Speed types the text in the game,
+  <pause=seconds> and <speed=multiplier> set the pace, Typewriter Sound plays
+  while characters appear, OnTypewriterChar and OnTypewriterFinished report
+  the progress, and Visible Characters shows only the first characters, from
+  code or with widget animations.
+- Links in Text elements: OnLinkClicked and OnLinkHovered are called with the
+  id of the <link=id> under the pointer, and a hovered link is underlined.
+- Lua and Visual Script: SetWidgetElementRichText,
+  SetWidgetElementLetterSpacing, SetWidgetElementTextShadowOffset,
+  SetWidgetElementTextShadowColor, SetWidgetElementTextOverflow,
+  SetWidgetElementTextAutoSize, SetWidgetElementMinFontSize,
+  SetWidgetElementTypewriterSpeed, SetWidgetElementTypewriterSound and
+  SetWidgetElementVisibleCharacters with their Get forms,
+  GetWidgetElementCharacterCount, PlayWidgetTypewriter, SkipWidgetTypewriter
+  and IsWidgetTypewriterFinished; the same functions under short names in
+  widget scripts (SetElementRichText, PlayTypewriter and the rest) and for
+  SubWidget elements under SetSubWidgetElement* and SetSubElement*, and the
+  callbacks "OnLinkClicked", "OnLinkHovered", "OnTypewriterChar" and
+  "OnTypewriterFinished". SetWidgetLineSpacing and its other forms work on
+  Text elements, and widget animations can drive Letter Spacing, the Line
+  Spacing of Text and Visible Characters.
+- Lua: Draw.Text and Draw.Texts read markup (rich = false turns it off) and
+  take letterSpacing, lineSpacing, shadow, maxWidth, maxHeight, maxLines,
+  overflow, minSize, visible and time; Draw.MeasureText, Draw.MeasureTextXY
+  and Draw.WrapText take the same options, and the lines of WrapText keep
+  their markup; Draw.TextLinkAt finds the link under a point;
+  FloatingText.Spawn takes rich, shadow and letterSpacing.
+- Lua: EscapeRichText makes text typed by players safe to put into markup
+  (also in workers), and the RichText table strips tags (Strip), counts
+  characters and typewriter progress (CharCount, TypewriterCount) and
+  registers icons by name (SetIcon, GetIcon, ClearIcons, SetIconFolder,
+  GetIconFolder).
+- Style Files of a font (Font Editor): the Bold, Italic and Bold Italic files
+  of the family, used by <b> and <i>.
+- Text Icon Folder (Edit > Preferences > Engine > Rich Text): the folder where
+  named icons and button glyphs are looked up, Content/UI/Glyphs by default.
+- Draw Mode of Sprite and Flipbook instances (Properties panel and Class
+  Editor): Sliced draws a 9-slice of the region by the Border of the sprite
+  asset, so the corners keep their size while the edges and the middle
+  stretch; Tiled repeats the region at its native pixels from the bottom-left
+  corner and keeps the corners when a Border is set. Size sets the drawn size
+  in pixels before Scale, and Tile Mode chooses Continuous tiles, cut at the
+  right and top, or Adaptive tiles, slightly stretched so that a whole number
+  of them fits. Tiling works on sheets and in the texture atlas, UV scale sets
+  the tile density, UV scroll and parallax move the pattern, and the collision
+  polygon, shadows, attach points, the navigation grid, picking and Fracture
+  follow the drawn shape. SaveSceneState and rollback snapshots keep the draw
+  mode, the size and the tile mode.
+- Border of a sprite asset (Sprite Editor and Property Matrix): the 9-slice
+  border in pixels of the region; its lines can be dragged on the preview of
+  the Sprite Editor. A flipbook takes the border of the sprite of its current
+  frame.
+- Lua and Visual Script: SetSpriteDrawMode, SetSpriteDrawSize,
+  SetSpriteTileMode and SetSpriteBorder with their Get forms, and
+  SetFlipbookDrawMode, SetFlipbookDrawSize and SetFlipbookTileMode with their
+  Get forms and GetFlipbookBorder. GetSpriteDrawSize returns the drawn size,
+  while GetSpriteSize keeps returning the size of the region.
+- Python: draw_mode, draw_size and tile_mode of SpriteRenderer and Flipbook
+  in get_component, set_component, get_instance and set_instance;
+  get_instance and set_instance also read and write ysort and ysort_bias,
+  as get_component and set_component already did.
+- Terrains (autotiling) of tilesets: terrain sets of named, colored terrains
+  such as grass, dirt and water, in the Blob mode (center, sides and corners:
+  47 tiles for one terrain over empty space), the Corners mode (16 tiles for
+  each pair of terrains, for smooth transitions) or the Edges mode (center and
+  sides: roads, pipes, fences), for square, isometric and both hexagonal cell
+  shapes. Every tile of a set is marked with the terrain of its center, sides
+  and corners and has a variant weight; Rotate Tiles lets automatic picking
+  use rotated copies of the tiles. The Tileset Editor gets a Terrains mode
+  where the sets are set up and the tiles are marked on the sheet.
+- Terrain painting in the Tilemap Editor (Terrains next to Tiles and
+  Animated above the palette): painting, erasing, filling and picking a
+  terrain puts in the tiles of the set that fit and fixes the cells around
+  them, and Path connects only the cells of a stroke that follow one
+  another, so roads drawn side by side stay apart. Among tiles that fit
+  equally well the variant weights choose, the same way for the same cell
+  every time.
+- Lua and Visual Script: PaintTerrain, PaintTerrainRect, PaintTerrainCells,
+  PaintTerrainPath and PaintTerrainGrid paint terrains from code and fix the
+  neighbouring cells - PaintTerrainGrid paints a whole generated area in one
+  call - FillTerrain fills an area, UpdateTerrain redraws the edges of terrain
+  cells after a bulk edit, and GetTerrainAt and GetTerrainSets read the
+  terrains. Tileset.Create takes terrainSets and the terrain fields of tiles,
+  and GetTileMeta reports the terrain marks of a tile.
+
+- Render layers: 32 render layers, named in Edit > Preferences > Rendering >
+  Render Layers (layer 0 is always Default). Sprites, flipbooks, skeletons,
+  tilemaps, FX, decals, widgets in the world, point and spot lights, ropes
+  and world-space Draw geometry have a Render Layers field, and every camera
+  chooses which layers it draws; the lights, 2D shadows and ray-traced light
+  of a view follow its layers too, and a widget in the world takes the
+  pointer only in the views that draw it. The Properties panel, the Class
+  Editor and the Property Matrix edit them.
+- Cameras that render into textures: a camera with a Render Target draws into
+  a texture of that name instead of the screen - a minimap, a security
+  monitor, a mirror, a portrait in the HUD - with its own Texture Size and
+  Texture Filter, Background Alpha, an Update Rate in redraws per second or
+  Manual Update on request, a Render Order, and Lighting and Post Process
+  switches (post-processing uses the volumes at the camera's position). These
+  cameras render while the game runs. Max Cameras per Frame (Edit >
+  Preferences > Optimization, 4 by default) spreads many of them over several
+  frames, the ones that waited longest first.
+- Texture field on sprite instances and on widget Image elements: shows a
+  texture by name instead of the sprite - the render target of a camera, a
+  texture made by a script or a texture file path - so the picture of a
+  camera is shown without any code. The name is kept, and a texture that
+  appears later is picked up by itself.
+- Lua and Visual Script: render layers of every kind of object with
+  SetSpriteRenderLayers, SetFlipbookRenderLayers, SetTilemapRenderLayers,
+  SetFXRenderLayers, SetDecalRenderLayers, SetLightRenderLayers,
+  SetSpotLightRenderLayers, SetSkeletonRenderLayers, SetWidgetRenderLayers
+  and SetEntityRenderLayers with their Get forms, Decal.SetRenderLayers,
+  Draw.SetRenderLayers, the renderLayers option of Decal.Spawn and of rope
+  styles and the layers argument of SpawnFXAtPosition; GetRenderLayerIndex,
+  GetRenderLayerName, GetRenderLayers, RenderLayerMask and HasRenderLayer.
+- Lua and Visual Script: SetCameraRenderLayers, SetCameraRenderLayersByEntity,
+  GetPrimaryCameraEntity, SetCameraBackgroundColorByEntity and the
+  render-to-texture functions SetCameraRenderTarget, SetCameraTargetSize,
+  SetCameraTargetFilter, SetCameraTargetUpdateRate,
+  SetCameraTargetManualUpdate, SetCameraTargetOrder, SetCameraTargetLighting
+  and SetCameraTargetPostProcess with their Get forms, RenderCameraTarget and
+  IsCameraTargetRenderPending; Settings.SetMaxTargetCamerasPerFrame.
+  GetAllCameras also returns renderTarget and renderLayers.
+- Lua and Visual Script: GetSpriteTexture, and SetWidgetElementTexture,
+  SetSubWidgetElementTexture, SetElementTexture and SetSubElementTexture with
+  their Get forms for the Texture field of Image elements.
+- Python: render_layers of cameras, sprites, flipbooks, skeletons, tilemaps,
+  FX, widgets, decals and lights, texture of sprites, and render_target,
+  target_size, target_filter, background_alpha, update_rate, manual_update,
+  render_order, lighting and post_process of cameras in get_component,
+  set_component, get_instance and set_instance.
+- Pixel Perfect (Edit > Preferences > Rendering): the game is drawn at a fixed
+  virtual resolution and enlarged by a whole number, so every game pixel
+  stays a crisp square. Low-resolution buffer draws the scene, its lighting
+  and post-processing at the virtual resolution and enlarges it without
+  smoothing, so rotation and scaling stay pixelated; Full resolution draws at
+  the screen resolution with the camera, sprites, flipbooks, tilemaps,
+  particles and world-space text snapped to the game pixel grid, so rotation
+  stays smooth. Bars in a chosen color or Expand view to fill the window,
+  screen UI in screen pixels or in game pixels, and Smooth Camera to scroll
+  by screen pixels.
+  The camera's Ortho Width becomes world units per game pixel, and the
+  mouse, touch, screen-to-world functions, camera bounds, camera rigs,
+  split-screen and widgets follow the game area. Works in Play and builds.
+- Lua and Visual Script: the PixelPerfect table - IsEnabled, SetEnabled,
+  GetMethod, SetMethod, GetResolution, SetResolution, GetFill, SetFill,
+  GetBarColor, SetBarColor, GetUI, SetUI, IsSmoothCamera, SetSmoothCamera
+  and Reset change the settings for the game session; IsActive, GetScale,
+  GetViewSize, GetGameArea, GetWorldPixelSize, SnapToPixel and
+  ScreenToCanvas describe the current frame.
+
+- Utility AI: the Utility node of behavior trees runs the child with the
+  highest score. Every child is scored in its own properties from a weight,
+  a cooldown and considerations - a blackboard value, the distance to the
+  point or entity in a key, or a Lua function, mapped between a minimum and
+  a maximum and shaped by a response curve (linear, power, S-curve, step,
+  bell or points) with a live plot. A re-score interval, inertia and
+  randomness keep the choice steady or varied, and the AI State Overlay
+  shows the scores during Play.
+- Lua: UtilityAI chooses between the actions of a script by the same
+  scoring, with enter, update and exit callbacks, weights, cooldowns,
+  forcing, and SaveState and LoadState for rollback and saved games;
+  UtilityCurve evaluates one response curve, also in workers.
+- Avoidance (RVO/ORCA) on the AI Brain component: agents steer around each
+  other and around the walls of top-view navigation grids while they follow
+  paths and flow fields or run MoveTo, with a radius, priority, neighbor
+  distance and count, and time horizons for agents and for walls. On a
+  side-view grid avoidance works along X. Many agents are moved together on
+  worker threads, and the result depends only on the agents, the walls and
+  the time step, so rollback games can step it themselves with
+  Nav.StepAvoidance.
+- Lua: SetAvoidanceEnabled, SetAvoidanceRadius, SetAvoidancePriority,
+  SetAvoidanceNeighborDistance, SetAvoidanceMaxNeighbors,
+  SetAvoidanceTimeHorizon and SetAvoidanceObstacleTimeHorizon with their Get
+  forms, GetAvoidanceVelocity, MoveWithVelocity and FollowFlowField;
+  Nav.AddAvoidanceCircle, Nav.AddAvoidanceObstacle,
+  Nav.RemoveAvoidanceObstacle, Nav.ClearAvoidanceObstacles,
+  Nav.SetAvoidanceWalls, Nav.GetAvoidanceWalls, Nav.SetAvoidanceAutoStep,
+  Nav.IsAvoidanceAutoStep and Nav.StepAvoidance.
+- Lua: Crowd moves many entities or plain agents to points along navigation
+  paths, along the flow field or with a given velocity without bumping into
+  each other, with its own obstacles, and SaveState and LoadState for
+  rollback.
+- Python: the avoidance settings of the AI Brain in get_component and
+  set_component.
+- Show AI Avoidance (Statistics > Debug, debug flag ShowAIAvoidance) draws
+  the radius, velocity and wanted velocity of AI agents and crowds and the
+  walls and obstacles they avoid.
+
+- Input simulation for automated tests: the Lua InputSim table presses keys,
+  types text, moves and clicks the mouse, plugs in virtual gamepads of any
+  type, touches the screen and presses actions through their bindings. The
+  input takes the same path as the player's devices, so actions,
+  DetectInputBinding, widgets, virtual controls, the gamepad cursor, button
+  prompts and OnGamepadConnected see it like real input, while the editor's
+  own hotkeys and free camera ignore it. Presses can be held for a time,
+  the mouse and fingers can glide, drag and swipe, and every call reaches
+  the game on the next frame.
+- Python: the inputsim module drives the same simulation from the editor
+  during Play, for test scenarios that play through menus and controls.
+- Input Simulation in Builds (Preferences > Engine > Scripting,
+  Engine.InputSimulationInBuilds) lets a built game use InputSim for tests
+  on devices; it is off by default, and in Play in the editor InputSim
+  always works.
+
+- Lua and Visual Script: SetSpotLightWorldDirection(x, y, index) and
+  GetSpotLightWorldDirection(index) set and read where a spot light points
+  in the world, whatever the rotation, scale and Flip X of its entity.
+
+- An entity can be turned off completely: SetEnabled(false), the new
+  Enabled checkbox in the Transform section of the Properties panel and the
+  Class Editor, and editor.set_enabled in Python take the entity and all its
+  children out of the game. Its bodies leave the physics world with their
+  pose and velocity kept, the contacts end at once with OnCollisionExit and
+  OnSensorExit on both sides, its scripts, behavior tree, animations, FX
+  and the sounds of its Audio component stand, nothing of it is drawn, it
+  casts and blocks no shadows, other AI neither sees nor hears it, crowds,
+  flocks and path followers leave it standing, its widgets take no input,
+  and the queries by place - GetEntitiesInRadius, IsOverlappingTag and the
+  like - and Nav.RebuildGrid leave it out, while the searches by tag, name
+  and component still find it. Turned back on, everything goes on from
+  where it was. Children get OnDisable and OnEnable together with their
+  parent, and an entity can start a level off. IsActiveInHierarchy and
+  IsEntityActiveInHierarchy, also in Visual Script, and
+  editor.is_active_in_hierarchy in Python tell whether an entity is on
+  together with all its parents.
+- Lua: timers, tweens, coroutines and timelines with autoUpdate belong to
+  the entity whose script starts them: they wait while it is off and count
+  its own time. The entity option of Delay, SetInterval,
+  RetriggerableDelay, Tween, TweenEx, TweenSequence, Timeline and
+  StartCoroutine gives them to another entity, or to none with false.
+- Python: editor.set_time_scale and editor.get_time_scale set and read the
+  time scale of an entity during Play.
+- Lua: GetFXFluidAwakeCount tells how many particles of the fluids of an
+  effect are simulated at the moment, also in Visual Script, and Show
+  Sleeping Bodies in the Statistics panel outlines the sleeping areas of FX
+  fluids in the level viewport.
+- Surface Resolution in the Fluid module of FX (Full, Half or Quarter)
+  draws a Metaball liquid with a smaller density buffer: Half and Quarter
+  cost much less on phones and weak GPUs. Also in the Property Matrix and
+  in Lua as the FluidSurfaceResolution parameter of SetFXEmitterParam.
+- Lua and Visual Script: OnSaveSceneState and OnLoadSceneState reach entity
+  scripts. OnSaveSceneState comes right before an entity is written into a
+  scene state snapshot, and OnLoadSceneState after a snapshot is loaded,
+  once all its entities are back, so a script can put its variables into
+  its Entity Data and read them back. Both also come on every saved and
+  loaded frame of rollback.
+- Lua and Visual Script: GetEntityUUID returns the UUID of an entity, which
+  stays the same in the level file, in snapshots and after a restart, and
+  FindEntityByUUID finds the entity by it, so a save can keep references
+  from one entity to another.
+- Lua and Visual Script: Worker.Start takes an options table with the
+  priority of the worker's thread: "low", "normal" or "high". Workers run
+  with the normal priority by default; before, every worker ran with a low
+  priority, which on phones could keep it on the slow cores.
+- Lua: Worker.Post sends a message from a worker and waits for room in the
+  queue instead of failing when the queue is full, and GetPreciseTime works
+  in workers on the same clock as in the game, so a worker can measure its
+  own work and report progress by time.
+- Lua and Visual Script: Worker.Start and Worker.Send, also Worker.Send
+  inside a worker, return a stable code as their third value when they
+  fail - "full", "cancelled", "limit" or "invalid" - so a game no longer
+  has to compare error texts.
+
+- Filters on UI (Edit > Preferences > Accessibility) and Settings.SetUIFilters
+  and GetUIFilters in Lua and Visual Script: the accessibility color filters
+  also reach the interface drawn after post-processing - Draw geometry on
+  the overlay layer, widgets that are not Post Processed, the on-screen
+  keyboard and the cinema overlay. All Filters is the default, Colorblind
+  Correction Only keeps gamma, contrast, brightness and saturation on the
+  world, None leaves the interface as drawn. The filters the world shares
+  with the interface run once over the finished frame, so translucent
+  panels, fades and the edges of text are corrected exactly like the world.
+
+- Platformer controller: with ledgeGrab, a character pushing towards a wall
+  in the air grabs its top edge and hangs on it. Up or jump climbs up in
+  climbUpTime seconds - crouched when only a crouched character fits on
+  top - a jump with the stick pointing away jumps off the wall, and down
+  lets go; hangOffset, ledgeReach and ledgeGrabHeight set where the hands
+  are and which edges count. An edge on a moving body carries the
+  character, and an edge that is dug out lets go.
+- Platformer controller: with crouch, holding down on the ground crouches -
+  the colliders are squashed to crouchHeight the way Crouch does it - and
+  the character moves at crawlSpeed; it stands up by itself as soon as
+  there is room overhead. With crawlToHang, crawling off the edge of solid
+  ground hangs from that edge.
+- Platformer controller: stepHeight lets a character run up a low step
+  without jumping when there is room on top.
+- Platformer controller: with climb, the character climbs ladders of the
+  climbGroup collision group, lines of any shape - chain colliders of that
+  group drawn in the editor and lines added with
+  PlatformerController.AddClimbLine - and physical ropes made with
+  climbable = true or rope:SetClimbable. A line is climbed along its parts
+  steeper than 45 degrees; at its top end the character climbs onto the
+  ledge or steps onto the platform under its feet. On a rope the character
+  hangs on a rope grip, its weight loads the rope and left and right swing
+  it. The shapes of the climb group and climbable ropes never hold or push
+  a climbing character.
+- Lua and Visual Script: IsHanging, IsClimbingUp, IsCrouching,
+  GetClimbKind, GetClimbRope, GetLedge and LetGo of the platformer
+  controller, PlatformerController.RemoveClimbLine and ClearClimbLines; the
+  controller reports the new events ledgeGrab, climbUp, letGo, crouch and
+  stand and the new states crouch, hang and climbUp.
 :Improved:
 
-- Text: smooth fonts (Antialiased on, Nearest Filter off) drawn at their own
-  pixel size in screen space place every glyph to a third of a pixel, from up
-  to three copies of the glyph shifted by a third of a pixel, so the gaps
-  between letters stay even at small sizes instead of jumping by a whole pixel.
-  Smooth fonts are hinted lightly, vertically only. Pixel fonts, scaled text and
-  world-space text keep whole-pixel positions.
-- FX: particles with the Collision module test only the tilemap cells around
-  them instead of every collider cell of every tilemap in the scene, and skip
-  tilemaps whose tilesets have no colliders. Particle collisions and fluids no
-  longer slow down as a level grows, and the colliders are no longer gathered
-  from every tilemap cell each frame.
-- FX: the Fluid module runs its passes on the worker threads only from 512
-  particles per fluid instead of from 128 and 256, so a fluid of a few
-  hundred particles costs less: waking the worker threads cost more than
-  simulating it. Fluids that do not affect rigid bodies now also move and
-  collide on worker threads, with the same result on any number of threads.
-- FX: a sleeping fluid wakes when a tile under or next to it changes or a
-  collider appears, disappears, enters or leaves the area next to it, and no
-  longer wakes when tiles change or debris, fragments, projectiles and other
-  bodies with colliders are created or destroyed anywhere else in the scene.
-- Tilemaps: the tileset files of a tilemap are found once instead of on every
-  call, so SetTileAt, ExplodeTiles, the tile query functions and particle
-  collisions no longer check the disk for every cell.
-- Rendering: at a Render Scale other than 100 %, with SSAA or with FSR/NIS
-  upscaling, the widgets that are not Post Processed, the cinema overlay and
-  full-screen videos that are not Is Post Processed now stay sharp without
-  post-processing too: they are drawn at full resolution on top of the
-  upscaled scene, as they already were with post-processing on.
-- Shadows: tilemap shadow casters are kept per tilemap instance and rebuilt
-  only when its layers, its tilesets or the tile shadow settings change,
-  instead of merging every cell of every shadow-casting tilemap each frame.
-  Digging or an explosion rebuilds only the edited tilemap.
-- Shadows: solid tiles now cast like solid ground. Box-shaped tiles with the
-  same shadow settings form one solid area - across all visible layers of a
-  tilemap and across tilemap instances placed side by side on the same grid,
-  without seams. Everything behind the rock - background walls and
-  characters - is in shadow, and the rock itself is lit by a light field:
-  light spreads into it from every face it reaches and fades smoothly
-  through the tiles by their Shadow Light Depth, with no streaks or seams at
-  steps, corners and the edges of shadows, and without leaking through walls
-  or into caves. Before, how far light went into the rock depended on how the
-  engine had grouped the tiles internally, so whole rectangles of rock looked
-  lit from the inside. Only the outline of an area becomes shadow edges, so
-  large tile areas also cost less.
-- Shadows: a light inside a shadow caster - a lantern held by a character
-  with a shadow-casting collider, a lamp sprite with its own collider, a light
-  placed in a tile - is no longer blocked by that caster. A light buried in
-  solid tiles lights the rock around it with the same smooth fade (Shadow
-  Light Depth), and the light that comes out of the rock keeps the brightness
-  it had where it left it.
-- Shadows: the GPU and CPU shadow maps, the directional light, ray-traced
-  shadows, the shadow rays inside ray-traced GI, particles, metaball fluids,
-  lit text and custom Lit materials now follow the same rules, so the shadows
-  of a scene do not change between devices or when Shadow rays is switched
-  on. Ray-traced shadows now also stop at colliders that only
-  block shadows (Colliders Block Shadows), as the shadow maps always did.
-- FX: GetFluidDensityAt looks only at the particles near the point instead of
-  every particle of every fluid.
-- Lua API: GetSaveFiles and GetSaveFilesInfo list the files sorted by name,
-  the same on every platform and every run, instead of in the order the file
-  system happened to return them.
-- Lua API: String.Upper, String.Lower, Str.ToUpper and Str.ToLower change the
-  case of Latin letters with accents, Greek, Cyrillic and Armenian letters
-  too, not only of A-Z.
-- Tilemaps: hexagonal maps now address their cells from the bottom-left like
-  orthogonal maps - x to the right, y upward, y = 0 on the bottom row - in
-  every tile function, the bulk operations and the neighbour and distance
-  helpers. Only isometric maps keep their raw diamond coordinates. A script
-  written for the old top-down rows of a hexagonal map turns y into
-  height - 1 - y.
-- Python API: browser.import_file imports a file exactly like + Import in the
-  Content Browser: it adds the T_, S_, F_ or V_ prefix, writes the sidecar and
-  turns a .gif into a flipbook. Before, it only copied the file.
+- Widget menus can be navigated with any connected gamepad while no local
+  player is registered; before, only the gamepad in the first slot worked,
+  so after unplugging one of two gamepads the other could not move the
+  focus.
+- Audio.CreateSound converts a sound of a second or more to the output sample
+  rate in the background, so creating a whole piece of music no longer holds
+  up the frame; the first call that needs the sound waits only for the rest.
+- A full-screen video covers the screen with black from Video.Play until its
+  first frame and keeps its last picture through the frame in which it ends,
+  so the game never shows through before or after it.
+- A cursor made from an asset is built once and kept, so a game that switches
+  cursors, for example on every mouse press and release, no longer reads and
+  decodes the cursor files at each switch.
+- Workers read the modules of project content themselves, from the game's
+  paks or the project folder (on the Web with pthreads the main thread still
+  reads them), and keep every module source in a cache shared by all
+  workers, so a worker that requires hundreds of modules starts as fast as
+  they compile instead of waiting a frame for each module.
+- Workers can use coroutines, and require works inside coroutines too.
+- Workers that run on their own thread (every native build and Web builds
+  with pthreads) use the standard string.gsub (table and function
+  replacements), string.format, math.min, math.max, ipairs, xpcall and table
+  functions, and table.sort is a native stable sort that keeps the same order
+  on every platform.
+- Worker messages carry strings of 64 KiB and more outside the 16 MiB limit,
+  up to 1 GiB per message and per queue, so a world encoded with Data travels
+  in one message.
+- Concave sprite and flipbook collision polygons and polygon tiles are split
+  into convex pieces that cover exactly their outline. Before, an outline of
+  up to 8 points became its convex hull and a longer one was fanned around
+  its centre, which filled notches and hollows or left gaps, so a character
+  could not stand inside the curve of a C-shaped sprite.
+- Crouch squashes every shape of the body toward the floor its solid shapes
+  stand on: boxes and polygons keep their outline, a capsule gets shorter down
+  to a circle and a circle keeps its radius and comes down with the shapes it
+  rests on. A flip, a sprite or flipbook frame with its own collision,
+  SetScale and any other collider rebuild keep the crouch, Crouch while
+  crouching changes the height, and SaveSceneState, rollback snapshots and
+  replication keep the crouch height. Before, circles and capsules did not
+  crouch.
+- OverlapBox and OverlapCircle test the real outline of every shape. Before,
+  OverlapBox took every shape whose bounding box with Box2D's margin came
+  near the box, so it reported walls and floors next to it, and OverlapCircle
+  measured to the centre of a shape's bounding box, so it missed long
+  colliders such as merged tiles and found shapes it did not touch.
+  OverlapAtCursor, OverlapAtScreenPoint and GetEntitiesInScreenRect are exact
+  too, and the screen rectangle turns with a rotated camera.
+  OverlapCircleDebug, which did what OverlapCircle does now, is gone, Visual
+  Script node included.
+- Traces and overlaps of an entity script skip every body of the entity - its
+  rigidbody, Separate Body parts and skeleton bone bodies, also bodies made
+  after the script started - and nothing else: the entity's tilemap is level
+  geometry and is hit. Before, traces skipped only the rigidbody the entity
+  had when its script started, and OverlapBox, OverlapCircle, OverlapCapsule
+  and OverlapBoxRotated also returned the entity itself. Level scripts,
+  modules and widget scripts see every body as before.
+- Every function that sets a position or rotation moves the physics body in
+  Play: SetRotation, Rotate, LookAt, LookAtDirection, LookAtEntity,
+  SetPositionX, SetPositionY, Translate, MoveTowards, MoveInDirection,
+  MoveForward, RotateAround, OrbitAround, SetEntityRotation, the local and
+  world setters, FollowParent and the Python transform functions. Before, the
+  physics step overwrote what they wrote into the Transform; only
+  SetPosition, SetEntityPosition, plugins and the editor moved the body.
+  Separate Body parts follow every move and turn and keep their offsets,
+  and a moved body is drawn at its new place from the next frame instead of
+  sliding there through physics interpolation.
+- Changing the scale of an entity in Play - SetScale, SetEntityScale, the
+  local and world scale setters, a parent's scale, animations, cinemas,
+  Python, plugins and the editor - rebuilds its colliders for the new size:
+  boxes, circles, capsules, polygons and chains, Separate Body parts with
+  their offsets, and the joints on the entity; the mass follows the new
+  shapes and a crouch is kept. Before, only sprite and flipbook collision
+  polygons followed the scale. No shape gets smaller than 0.005 m, so a
+  scale of 0 and back is safe.
+- IsGrounded, IsInAir, IsOnWall, IsCeiling, Jump and OnLanded count only the
+  shapes the body collides with by the collision matrix, never its Separate
+  Body parts or skeleton bones, and measure 3.2 pixels from the tight bounds
+  of the body's solid shapes. Before, every solid shape counted, also debris
+  and creatures of groups the body passes through, Separate Body parts of
+  the entity blocked the probe, the distance was measured from Box2D's
+  padded bounding box, and IsOnWall and IsCeiling reached 0.05 m whatever
+  the pixels per meter and took sensors into the size of the body.
+- Draw.Polygon triangulates concave polygons like Geometry.Triangulate, which
+  also copes with repeated points and points on a straight line.
+- FX Shading Mode is numbered like the shading of sprites, tilesets and
+  decals - 0 is Lit and 1 is Unlit - and the FX editor lists Lit first. An
+  FX asset saved by an earlier version keeps its number and so shows the
+  other mode now: set its Shading Mode again. SetFXEmitterMode no longer
+  takes "ShadingMode"; use SetFXShadingMode.
+- FX: Initial Color has no Random Color any more. It chose red, green, blue
+  and alpha separately, so two colors could give a third one that was
+  neither. An FX asset saved by an earlier version with Random Color on
+  starts its particles with Color Min until its Color Mode is set to Random
+  Between Two Colors, and SetFXEmitterFlag no longer takes "RandomColor";
+  use SetFXEmitterMode("ColorMode", 1).
+- FX: without an Initial Rotation module particles start unrotated; before,
+  each took a random angle from 0 to 360 degrees. Add the module with
+  Rotation Min 0 and Rotation Max 360 to keep the old look.
+- Lua: SetFXTimeScale and GetFXTimeScale are the only names of the FX time
+  scale; SetFXGlobalTimeScale and GetFXGlobalTimeScale, which did the same
+  in entity scripts, are gone, Visual Script nodes included.
+  SetFXQualityScale and GetFXQualityScale work in level scripts, modules,
+  mods and widget scripts too, and SetFXQualityScale keeps the value within
+  0 to 2.
+- FX: Initial Velocity has World Space instead of Local Space, which did
+  nothing - the velocity always turned and mirrored with the emitter. With
+  World Space on, Velocity Min and Max are taken in world space, so smoke and
+  flames rise even from a rotated or flipped source; off, the default, they
+  turn and mirror with the emitter as before. SetFXEmitterFlag takes
+  "VelocityInWorldSpace" instead of "VelocityInLocalSpace", and FX assets
+  saved by an earlier version drop the old key.
+- PlayFX, PlayAllFX and PlayEntityFX pre-simulate Warmup Time, so an effect
+  started from a script, also one with Play On Wake off, begins already
+  running. The FX editor preview is pre-simulated the same way, its Restart
+  also clears ribbon trails, and the Class editor preview of an FX follows
+  its Speed Multiplier and Warmup Time.
+- In OnFixedUpdate, OnLevelFixedUpdate and the callbacks of the physics step,
+  IsKeyJustPressed, IsActionJustPressed and the other "just" queries of keys,
+  mouse buttons, gamepads, joysticks, the pen, touches, actions and local
+  players count since the previous fixed step, and the mouse delta, scroll,
+  touch deltas, pinch, swipes and the axis actions of mouse_delta and scroll
+  add up everything since then. A press is seen on exactly one step, also when
+  it came in a frame without steps; before, it was seen on every step of its
+  frame or lost in a frame without steps, so games buffered input themselves.
+  Presses made while the game is paused or suspended in the background are not
+  carried to the steps after the pause. OnUpdate and the other per-frame code
+  count per frame as before.
+- BindAction, BindAxisAction, BindAxisActionKeys, BindAxis2DAction and
+  BindAxis2DActionKeys return true when the source is bound and false, with a
+  warning in the log, for an unknown source or key. A source the action
+  already has is not added again: BindAction keeps one copy, whatever name the
+  binding uses ("enter" and "return", "gamepad_a" and "gamepad_cross"), and
+  the axis functions replace its scale and deadzone; ImportInputBindings binds
+  a source listed twice once. Before, nothing was returned and every call
+  added one more copy of the source.
+- The engine loads every .ice_localization of Content by itself when a built
+  game starts - on every platform, from loose files, paks (also with Protect
+  Content), the APK and the web build - and the same way at every Play in the
+  editor, so Play and the built game have the same texts and start in the
+  same language, the first one of the tables. The tables of a DLC installed
+  by DLC.Refresh during the game are added at once. Before, only the editor
+  loaded the tables by itself, so a built game showed keys unless a script
+  called LoadLocalization, and a language set during Play stayed for the next
+  Play.
+- LoadLocalization adds a table on top of the loaded ones and returns true,
+  or false with a warning for a missing file, a file that is not a table or a
+  path outside the game's folders: its keys win over the same keys of the
+  tables loaded before it, its new languages are added and the language of
+  the game stays. A mod adds its own texts this way. Before, it threw away
+  every other table, returned nothing and read any path.
+- Saving a localization table in the editor reloads the tables during Play
+  too, and the game keeps its language and the tables it loaded itself; Stop
+  brings back the tables and the language of the editor.
+- Tilemap colliders are kept in blocks of 16 x 16 cells, and SetTileAt, the
+  tile rotation and span calls, ExplodeTiles, RebuildTilemapPhysicsRect and
+  the tile collider calls rebuild only the blocks around the cells they
+  change. Before, ExplodeTiles rebuilt the whole tilemap whenever a broken
+  tile had a collider under it on another layer, and editing one cell of a
+  merged rectangle cut it into single-tile boxes.
+- The tile collider calls - DestroyTileCollider, CreateTileCollider,
+  SetTileColliderSensor, the one-way, event and material setters and
+  SetTileColliderProperties - change just the tile they are given, on every
+  projection, and the change stays with that tile until it is replaced, the
+  map gets another asset or size, or RebuildTilemapPhysics
+  (RebuildTilemapPhysicsRect inside its rectangle) drops it. Before,
+  SetTileColliderSensor ignored tiles merged into an outline and the
+  material and event setters changed the whole merged rectangle or outline
+  around the tile. IsTileChainCollider tells whether a tile collides through
+  a chain: a Chain-mode tile or a solid tile with seamless collision.
+- Equal tiles with a friction, restitution or density of their own are merged
+  into rectangles like the default ones when seamless collision is off;
+  before, each of them got its own box, and bodies caught on the edges
+  between them.
+- Every solid tile is reported to sensors the same way: only after
+  SetTileSensorEventsEnabled turns it on for that tile. Before, one-way,
+  Chain-mode and multi-cell tiles and tiles with a material of their own were
+  reported to sensors and ordinary tiles were not.
+- Layout containers share one set of rules. In a HorizontalBox, VerticalBox,
+  GridBox, WrapBox, SizeBox or Overlay a child takes the place of its Size, and
+  its Scale enlarges or shrinks it around its pivot without moving its
+  neighbours, so a hover effect no longer pushes a row apart; before, the scaled
+  size took part in the layout of a horizontal or vertical box, and a scaled
+  child of a SizeBox or Overlay grew from its top-left corner. The anchor of a
+  child no longer moves it out of the place the container gives it, and a
+  stretch anchor makes it span the container on that axis.
 
+- HasScreenKeyboardSupport and IsScreenKeyboardShown count the built-in
+  keyboard: HasScreenKeyboardSupport is true on every platform unless the
+  ScreenKeyboard mode allows no keyboard, and IsScreenKeyboardShown is true
+  while the built-in or a system keyboard is on the screen.
+
+- Widget text, tooltips, Dropdown options, Draw text and floating texts read
+  markup by default: a text that already contains a tag the engine knows,
+  such as <b> or <color=red>, now shows it styled. Turn Rich Text off for the
+  element, pass rich = false to Draw or put EscapeRichText around the text to
+  show it as written.
+- Fonts cooked with Font Mode Auto-subset keep the ellipsis character, so
+  text cut by Ellipsis overflow ends with it.
+
+- SetSpriteTexture sets the Texture field of the sprite: it is saved with the
+  level, replicated like the other sprite settings and keeps the name, so a
+  texture created later - such as the render target of a camera - shows up by
+  itself. It returns whether the texture was found.
+- Picking by pixels (PickAt and the related functions) sees only what the
+  primary camera draws, and its renderLayers option picks among the objects
+  of another camera.
+- Ortho Width can be set on every camera in the Properties panel and the
+  Class Editor, also on split-screen cameras that are not primary.
+- Show Camera Frustum draws the frame of a camera that renders into a texture
+  at the size of its texture.
+
+- Selecting in the level viewport follows the picture: a click and the marquee
+  use the drawn shapes of the visible sprites, flipbooks, tilemaps, skeleton
+  slots and decals, with rotation, pivot, flip, scale and the Sliced and Tiled
+  size, so a skeleton is picked by its picture instead of a box at its
+  position, and hidden entities and parts are not picked. The selection frame
+  turns with the entity and encloses all its visible parts.
+
+- SaveSceneState and rollback snapshots keep the path, path point and patrol
+  point of every AI Brain, so a restored or rolled-back frame goes on along
+  the same path.
+- SaveSceneState saves the whole scene by default, so a save can be loaded
+  after the game restarts: the data of every component of every entity, as
+  a level file keeps it (sprites and colours, lights, AI fields, components
+  added or removed, joints made during play), the particles of every FX
+  effect and the edits of every tilemap - the cells that differ from the
+  map asset, multi-cell tiles and the edits of tile colliders.
+  LoadSceneState brings back the set of entities too: entities created
+  after the save are removed without OnDestroy, and the destroyed ones come
+  back with the same UUID - in the same session also with the same entity
+  id - start their script as SpawnEntity does and get OnLoadSceneState with
+  the rest. The options of SaveSceneState turn off components, particles
+  and tilemaps for a fast snapshot, the kind rollback takes every frame, and
+  compress packs the snapshot with zstd; LoadSceneState recognizes every
+  kind by itself and refuses a snapshot of another level, and snapshots of
+  earlier versions still load.
+- SaveSceneState and rollback snapshots keep more of every entity: the body
+  type, gravity scale, damping, fixed rotation, bullet and sleep flags, the
+  ground probe, the collision mode and group of the entity and of each of
+  its colliders, the shape settings changed with SetShape..., the bodies of
+  Separate Body parts, the parent with the place among its children and the
+  local transform, the broken joints and the Entity Data.
+- Rollback restores the set of entities: loading a frame removes the
+  entities created after it, such as the projectiles of mispredicted
+  frames, and brings back the ones destroyed after it from the state the
+  engine keeps when they are destroyed during the session.
+
+- Stencil masks act across every kind of object: a mask written by a
+  tilemap, flipbook, skeleton, sprite or particle effect clips the readers of
+  every other kind too; before, a reader saw only the masks of its own kind
+  and of the kinds drawn before it, and particle masks clipped nothing in
+  the world. PickAt follows the masks of sprites, flipbooks and skeletons
+  the same way.
+- Particles are simulated at the start of the frame, before any view is
+  drawn, so particle lights follow their particles without a frame of delay
+  in every view, also in split-screen and in cameras that render to a
+  texture.
+- With ray-traced GI on, translucent and additive objects are drawn over the
+  lit scene, as particles already were: GI and its ambient occlusion fall
+  only on opaque surfaces, so glass, smoke and fire sprites are no longer
+  darkened in corners.
+
+- Point and spot lights follow their entity the way colliders do. They turn
+  with the rotation of the entity and with their own, and the entity's Flip
+  X moves them to the mirrored side and mirrors their rotation, the spot
+  direction and the cookie, so a lamp in front of a character stays in
+  front when the character turns around. The Direction of a spot light is
+  in the light's own axes, and the functions that set and read the world
+  position and rotation of a light take Flip X into account. A script that
+  mirrored or turned a light by hand for a flipped or rotated entity now
+  does it twice and should set the light as authored instead.
+- The cookie of a point light turns with the light and its entity, and a
+  mirrored light - the entity's Flip X, or a negative scale on one axis -
+  projects a mirrored copy of the cookie image, kept in a layer of the
+  cookie atlas of its own.
+- The Class Editor draws, picks and moves colliders and lights where the
+  game puts them, on the mirrored side when the class has Flip X on;
+  turning a light with the gizmo turns its spot direction and cookie, and
+  the lit preview shows the cookies of lights.
+- Box, circle and capsule colliders have one geometry for physics, shadows,
+  navigation, FX collisions, AI perception, cinema framing, the editor
+  overlays, the Class Editor and scripts, so they always agree with each
+  other.
+
+- SetCollisionEnabled and SetCollisionGroupByName change the whole entity:
+  every collider, Separate Body parts included, and the collision polygons
+  of its sprites and flipbooks, which keep the entity's mode and group
+  through frame changes, flips and rebuilds until the next call or the end
+  of Play. They work like the per-collider functions: NoCollision removes
+  the shapes and a part goes away with its joints, another mode brings them
+  back, and a switch between solid and sensor builds the shapes again; a
+  shape built again takes the settings of its collider, so changes made
+  with SetShapeFriction and the other SetShape functions are not kept.
+  SetCollisionEnabled returns true or false, and GetCollisionGroupName names
+  the group of the entity instead of the group of whatever shape it found
+  first.
+- Switching the collision mode of a collider or a whole entity leaves its
+  shapes exactly as they would be built in that mode: the mask and the
+  sensor events change with the mode, while contact and hit events follow
+  the collider's own switches. A dynamic body whose last shapes with density
+  are switched off keeps its mass and goes on falling.
+- RemoveComponent of a Collider, Sprite or Flipbook component leaves a
+  dynamic body with no shapes with density the mass it had, so it goes on
+  falling; before, it lost its mass and stopped reacting to gravity.
+- Lit FX particles and fluid surfaces are masked by the cookies of lights
+  like Lit sprites and materials, mirrored copies included.
+
+- SetEntityTimeScale slows down or speeds up the whole entity and its
+  children, not only GetEntityDeltaTime: its physics bodies move, fall and
+  take forces in its time and stand like walls at 0, keeping their
+  velocity for later; the platformer controller, AI movement and
+  avoidance, crowds and flocks follow it; flipbooks, skeletons, animators
+  and FX play in its time; sounds that follow the time scale change their
+  pitch with it; OnUpdate, OnLateUpdate, OnFixedUpdate, behavior trees and
+  the components of native plugins get dt in its time; and its timers,
+  tweens and coroutines count it. The scale goes over the network and into
+  SaveSceneState and rollback snapshots, and every level starts at 1.
+- FX fluids sleep area by area: the settled parts of a pool stop
+  simulating while another part still moves, and a disturbance wakes only
+  the areas next to it - a collider that moves, appears, disappears or
+  becomes a sensor, a changed tile or tileset, flowing fluid, new or
+  removed particles - together with everything above an area that may have
+  lost its support, so water never hangs over a hole dug under it.
+  Particles trembling in place, as against debris, count as settled, so a
+  few restless particles no longer keep a whole pool awake.
+- FX particles with the Collision module, fluids included, test only the
+  colliders near them instead of every collider of the scene, and fluids
+  find their neighbours faster, so effects stay cheap in scenes full of
+  colliders, such as after an explosion that leaves debris everywhere.
+- Metaball liquids are drawn only in the part of the screen their
+  particles cover instead of the whole screen, and particles outside the
+  camera view are skipped, so a small puddle no longer costs a full-screen
+  pass. The surface buffers are shared by all liquids, counted in the VRAM
+  counter of the profiler and freed when no liquid has been drawn for two
+  seconds.
+- Lit FX particles and Lit Metaball liquids light themselves only with the
+  lights that reach them, so a scene with many lights no longer makes every
+  splash pay for all of them.
+- Workers that run on their own thread (every native build and Web builds
+  with pthreads) run Lua as fast as the game's machine: they no longer go
+  through an instruction hook, which slowed every Lua instruction about 1.6
+  to 1.8 times. Cancel, Release, Stop and closing a script environment
+  still stop a worker wherever its Lua code runs, inside its coroutines
+  too.
+- A Worker.Start beyond the limit of running workers no longer fails: the
+  worker waits in a launch queue with the status "queued" and starts when a
+  running worker completes, in the order of the Start calls.
+- setmetatable, getmetatable, tostring and pairs of workers are native, and
+  installing an unchanged metatable template again reuses its snapshot
+  instead of copying it and filling two weak tables for every object.
+- Data writes and reads a new format, version 2: small integers take one
+  byte and other integers as few as they need, numbers that fit 32 bits
+  take four bytes, and the array part of a table is written without its
+  keys, so encoded blocks are much smaller and Data encodes and decodes
+  faster. A block of the old format is refused with an error that says
+  so; encode the data again.
+- Data.BeginEncode and Data.BeginDecode keep job:Step close to its budget
+  at any data size: the result is assembled from blocks, long strings are
+  hashed, compared and copied in parts, the key order is computed once for
+  tables with the same keys, and no step copies or frees the whole data at
+  once. Before, a step of a large world could take 70 ms and more.
+- Large strings travel between the game and workers without copies: the
+  results of Data and Compression, long strings in values decoded by Data
+  and strings received from a worker are passed by reference when sent to
+  a worker, instead of being copied in the frame that sends them.
+- table.sort is the same stable merge sort in the game, widget and worker
+  machines: elements equal for the comparator keep their order, on every
+  run and platform. Before, the game and widget machines used the sort of
+  Lua, whose order of equal elements differed from the workers' and could
+  change between runs.
+- Data.Encode and Data.Decode inside a worker stop with "worker cancelled"
+  when the worker is cancelled, instead of finishing first.
+- Worker.GetStats no longer reports instructions: only a worker with an
+  instruction hook could count them. elapsedMs shows how long a worker
+  worked.
+
+- The accessibility color pass applies the tone first - saturation,
+  contrast, brightness, gamma - and the colorblind correction last, on the
+  colors the player actually sees, in the game and in the editor's own
+  interface. It also runs after the custom post-process materials placed
+  After, so the correction covers them too.
+- Full-screen videos that are not Post Processed get the player's
+  accessibility color filters, like the rest of the picture.
+- FXAA writes its result straight into the final image: the frame is no
+  longer copied into the final image and back before it, which saves two
+  full-screen passes in every frame with FXAA.
+
+- The ladderGroup option of the platformer controller is now climbGroup,
+  the controller climbs only with climb = true, and the chain colliders of
+  that group are climb lines. While climbing, the character passes through
+  one-way platforms, and after jumping off a ladder it does not grab one
+  again for a quarter of a second; before, holding up while jumping off a
+  ladder grabbed it again at once.
+
+- The Material Editor preview and the Content Browser thumbnail of a
+  material that samples Scene Color show it over the preview scene, which
+  is also what the material samples; before, it sampled whatever texture was
+  left bound.
 :Fixed:
 
-- Physics ropes: moving a grip to either attached end now updates both the
-  limiting range and its rest length. Reaching zero distance no longer
-  pulls the body back toward its original grip position or deforms the
-  rope; unchanged limits keep their accumulated solver impulses.
-- Text: glyph batches restore the previous depth-test state, so world
-  geometry no longer cuts through HUD icons or full-screen fades drawn
-  after text. Glyph alpha also survives overlay and render-target blending.
-- Rendering: offscreen clears issued before a frame now work on Direct3D
-  12, Vulkan, Metal and WebGPU. Clears preserve target isolation, selected
-  color attachments, mip levels, depth/stencil and MSAA storage. WebGPU
-  submits ordered GPU work without leaking clear flags into another target.
-  Its scissored clears also support HDR/negative float32 color values without
-  optional blending features, custom depth values and independent depth and
-  stencil flags both inside and outside a frame.
-- Fog of war: world depth, stencil state and clip depth no longer let scene
-  objects show through the fog. Rendering restores the previous state and
-  keeps HUD overlays above it; smooth transitions stay paused at zero time
-  scale. Invalid saved states leave the current grid untouched, and loading
-  explored state for the same grid preserves its opacity blockers.
-- FX: particle collisions sweep the full travel against scene colliders
-  and resolve repeated contacts, preventing fast particles from crossing
-  thin surfaces and moving bodies from pressing fluids into solid tiles.
-  Slide friction acts along the surface; bounce preserves tangential speed.
-  Disabled, query-only and sensor colliders, authored tile collision shapes
-  and transformed tilemaps now follow their scene collision settings.
+- The editor started by a program that asks for a normal window, such as
+  PowerShell Start-Process -WindowStyle Normal, now always ends up maximized
+  as intended.
+- editor.screenshot, editor.screenshot_window and Screenshot.Capture refuse a
+  minimized or hidden window instead of writing a tiny image of it.
+- Worker.Release, Stop in the editor and closing the game no longer hang in
+  the rare case when the cancellation arrives just as a worker starts waiting
+  for a module source.
+- A custom cursor no longer flashes the system arrow when the game switches
+  it, for example on every mouse click.
+- project.get_build_settings returned an empty dict; it now returns every
+  setting of the Build Game panel.
+- A game build finishes even when the Build Game panel is closed while it
+  runs; before, its last steps waited until the panel was opened again.
+- The editor and built games no longer create an empty Tools/Helpers/Profiler
+  folder at startup; it appears when the first profiler trace is saved.
+- A game that cannot write into its own folder, such as one installed into
+  Program Files or /opt, now keeps the player's choice of enabled mods and
+  plugins in its writable data folder, as on macOS; before, the choice could
+  not be saved there.
+- On Android, Samsung Keyboard and other keyboards that read the whole text
+  of a field now see the text before the caret of an InputField, as Gboard
+  does: after a tap anywhere in the text, or after deleting the letters just
+  typed, they capitalize only the start of a sentence instead of always
+  offering a capital letter.
+- Lua: EnableCollision gives every shape of the body the mask of its
+  collision group again; before, the shapes accepted every group, so two
+  bodies that both went through DisableCollision and EnableCollision collided
+  even when the collision matrix kept their groups apart, and traces hit
+  bodies of groups that do not collide with Default. SetCollisionEnabled
+  likewise keeps the empty mask of a group that collides with nothing, such
+  as UI, instead of letting its shapes accept every group.
+- While the game is paused with PauseGame or the editor's Pause,
+  GetRealTime, GetUnscaledDeltaTime, GetFrameTime and GetFPS keep counting,
+  and GetDeltaTime and GetEntityDeltaTime return 0, as at a time scale of 0;
+  before, all of them kept the values of the last frame before the pause. A
+  pause menu animates with the dt of its widget's OnUpdate or with
+  GetUnscaledDeltaTime.
+- Lua and Visual Script: a Timeline that gets a frame in which no time
+  passes - the first frame of a game, a time scale of 0, a hit stop or a
+  pause - no longer counts it as reaching its start or end. Before, a
+  timeline standing at its start finished at once, and a looping one fired
+  onLoop and, with yoyo, turned around on every such frame. A looping
+  timeline that plays backward now starts each loop from the end instead of
+  sticking at the start, keyframes given out of order are sorted by time,
+  and an error in onUpdate, onLoop or onComplete is written to the log and
+  stops the timeline instead of being lost.
+- OnInputDeviceChanged also comes while the game is paused; before, it waited
+  until the game resumed, so a pause menu kept showing the button prompts of
+  the device the player had stopped using.
+- A gamepad or joystick that is already connected when the game starts takes
+  one slot; before, it took two, so GetGamepadCount counted it twice,
+  AutoAssignLocalPlayers registered two players for one gamepad, and after it
+  was unplugged its second slot stayed taken.
+- A gamepad or joystick plugged in while all slots are taken gets the first
+  slot that frees up; before, it was ignored until it was plugged in again.
+- AutoAssignLocalPlayers and AutoAssignLocalDevices register gamepads from
+  every slot; before, they missed a gamepad in a higher slot when a lower
+  slot was empty.
+- Scripts can no longer read or overwrite the project's content key,
+  Config/ContentKey.json; before, a script or a mod run with Play in the
+  editor could replace it through Network.SaveBanList, SaveInputBindings
+  and the other functions that write to a path.
+- On Android and the Web an absolute path given to loadfile, dofile, require
+  or another function that takes a file path from a script no longer
+  reaches files outside the game folders: the root of the file system, the
+  working folder of the app there, no longer counts as the game folder.
+- An address such as content://... is no longer taken as a file path by
+  loadfile, dofile and the other script functions that take one; on Android
+  it could make them read from a content provider of the system.
+- A built game whose project sets a custom cursor keeps the cursor a script
+  sets while the game starts, in OnCreate or OnLevelStart; before, the
+  project cursor replaced it right after the start.
+- In the editor, a frame-rate limit a script sets with Settings.SetFPSLimit
+  during Play now caps the frame rate there, and Play start and stop bring
+  back Target FPS from Edit > Preferences > Engine; before, the limit did
+  nothing in Play, stayed in effect for the next Play and, with OpenGL and
+  VSync on, could leave the editor itself running slower.
+- The Target FPS of Edit > Preferences > Engine is described correctly: from
+  0 to 500, where 0 means no limit, and with VSync on it also caps the frame
+  rate below the display's refresh rate; the documentation said 1 to 240 and
+  the tooltip said it only worked with VSync off.
+- In Play, the flipbooks, skeletons and tilemaps of an entity disabled with
+  SetEnabled(false) are hidden like its sprites and decals; before, they
+  stayed on screen.
+- Lua: HasComponent and EntityHasComponent return true for the core
+  components "Transform", "Tag" and "ID", which every entity has; before, they
+  returned false.
+- The Alpha Clip Threshold of Masked sprites, flipbooks, skeleton parts, tiles
+  and Draw quads, and SetSpriteAlphaClip, take effect in the batched renderer;
+  before, every such image was cut at 0.5 whatever its threshold.
+- In Play, the lights, 2D shadows and particles of an entity disabled with
+  SetEnabled(false) go dark too; its particles pause and go on from where they
+  were after SetEnabled(true).
+- 2D shadows are no longer cast by entities hidden with SetVisible(false) or,
+  in Play, by entities and instances with Render In Game off; their colliders
+  still block shadows while Colliders Block Shadows is on.
+- The particles of an FX hidden during Play - with SetFXVisible(false),
+  SetFXRenderInGame(false) or through its entity - disappear; before, the ones
+  already emitted stayed on screen, frozen where they were, and new ones kept
+  coming. A hidden FX keeps running and following its entity, without light or
+  shadow, and shows its current state when it is shown again.
+- Lua: errors in callbacks are no longer lost. ForEachEntity,
+  ForEachEntityByTag, the functions of Array, Map and Set that take a
+  function, DataTable.Where, IterateLayer, IterateNonEmpty,
+  CollisionGroups.WithLayerMask, ProfileScope, ObjectPool.ForEachActive,
+  Grid.ForEach, the Execute of Gate, MultiGate, DoOnce, DoN and FlipFlop,
+  AchievementSystem.DefineBatch and Inventory.TransferTo stop at the first
+  error and pass it on to the calling code with the function name in front.
+  The event callbacks of Health, Dialog, QuestLog, ScoreSystem, StatusEffects,
+  TurnManager, WaveSystem, AchievementSystem and ObjectPool write the error to
+  the log, and the system carries on. Before, most of these errors were
+  silently ignored.
+- The overlap checks of the Collision API - IsOverlappingTag,
+  GetOverlappingEntity, GetAllOverlappingEntities, GetOverlappingCount,
+  IsOverlappingEntity and GetCollisionSide - ignored an entity whose only
+  colliders were capsules.
+- Flipping an entity left the centre of mass of its body where it was, so a
+  collider off the centre made the body turn around the wrong point; the mass
+  is now computed again from the mirrored shapes.
+- Separate Body parts of an entity made with CloneEntity from a flipped
+  entity, or with SpawnEntity from a class whose sprite is flipped, were
+  mirrored twice and ended up on the wrong side.
+- Box, circle and capsule colliders of an entity made with CloneEntity from a
+  flipped entity stayed on the unflipped side, and with SpawnEntity from a
+  class whose sprite is flipped they were there for the first frame.
+- Box, circle and capsule colliders switched off with SetCollisionEnabled(0)
+  were not mirrored when the entity turned around, so they came back on the
+  wrong side when collision was switched on again.
+- AddComponent and AddEntityComponent create the physics at once in Play:
+  "Rigidbody" makes the body with the shapes of the colliders and of the
+  sprite and flipbook collision polygons, the Separate Body parts, the joints
+  and the tilemap body, and a collider added with "BoxCollider" and the like
+  gets its shape. Before, the rigidbody stayed without a body and a new
+  collider without a shape until Rebuild*ColliderShape. Removing "Collider",
+  "Sprite" or "Flipbook" computes the mass of the body again.
+- FX components get their emitters as soon as they appear - when Play or a
+  level starts, in SpawnEntity, CloneEntity, InstantiateClassComponent and
+  SetFXAsset, and on network clients - also when the effect is hidden, its
+  entity is disabled or the game runs headless. Before, emitters appeared
+  the first time the effect was drawn, so GetFXEmitterCount,
+  SetFXEmitterParam, SetFXParticleState and the OnFX callbacks did nothing
+  in OnCreate, and a dedicated server ran no FX: no sensor overlaps, fluid
+  contacts or fluids pushing bodies. An FX that starts hidden now runs from
+  the start as well; stop it with StopFX, or turn Play On Wake off, if it
+  should cost nothing until it is shown.
+- The FX of an entity made with SpawnEntity, or of a class component added
+  with InstantiateClassComponent, plays when its Play On Wake is on, as at
+  the start of a level; before, it kept the play state saved with the class.
+- Warmup Time and Spawn Per Unit start where the FX is; before, a warmed-up
+  effect was pre-simulated at the world origin, and Spawn Per Unit gave a
+  burst on the first frame, as many particles as if the effect had come from
+  the origin - in the preview of the FX editor every time it restarted.
+- Inherit Emitter Velocity adds the share of the emitter's velocity set by
+  Inherit Scale, in pixels per second and in world space; before, it added
+  a distance instead - for most emitters how far the emitter had moved
+  since it appeared - and turned it with the emitter.
+- Color Grading with saturation or contrast above 1 no longer turns dark or
+  strongly colored pixels into broken black pixels, and a Lens Flare halo
+  wider than 0.7 no longer risks the same. PP.SetSaturation and
+  PP.SetContrast keep values at 0 or more and PP.SetGamma at 0.05 or more,
+  and the passes treat values from views and volumes the same way.
+- Python: set_component and set_instance with another fx_path switch the
+  effect; before, the old effect kept playing. remove_instance no longer
+  leaves the particles of the removed FX behind.
+- Flip X and Flip Y of an FX mirror the whole effect around its position:
+  the offsets and rotations of the emitters, the spawn shapes, gravity,
+  acceleration and wind, the spin of the particles, orbits and vortices, the
+  points of Attractor, Vortex and Kill Condition placed relative to the
+  emitter, the sub-effects and the particle images. Before, only the initial
+  velocity and gravity were mirrored, and the velocity was mirrored before
+  the emitter's own rotation instead of after it.
+- A Sub-FX turns with its parent: its rotation adds to the rotation of the
+  parent and of its emitter; before, a rotated parent turned only the place
+  of the sub-effect.
+- Random Direction (Radial Velocity) launches particles outward from the
+  spawn shape whatever the rotation or flip of the effect, and from a Point
+  shape in random directions; before, a rotated effect turned the directions
+  a second time, a flipped one sent half of the particles inward, and a
+  Point shape sent all of them up.
+- Inherit Velocity of the Event Handler module gives the triggering
+  particle's velocity to every particle of the spawned effect; before, only
+  particles of its Warmup Time got it.
+- Speed Multiplier of an FX component, SetFXSpeed and speed in Python change
+  the simulation speed of the effect and its sub-effects (0 to 10); before,
+  they had no effect.
+- GetFXElapsedTime returns the time in the current cycle of the effect
+  (from 0 to GetFXDuration) and ResetFX rewinds the cycle, so the start delay
+  and the bursts come again; before, GetFXElapsedTime always returned 0 and
+  ResetFX did nothing.
+- PlayEntityFX and StopEntityFX work like PlayFX and StopFX on the other
+  entity; before, PlayEntityFX neither cleared a pause nor restarted the
+  emitters and StopEntityFX left the particles alive.
+- PlayFX, PlayAllFX and a replicated start restart the sub-effects as well;
+  before, sub-effects stopped together with their parent never played again.
+  Playing or stopping an effect with ribbons no longer leaves trails that
+  join old points to new particles.
+- Pre-filled fluid takes the scale of the entity for its area and its
+  particle size, as spawned particles do, and its particles start from their
+  own place, so a Spring Force module no longer pulls them to the world
+  origin.
+- Particles with different width and height keep their shape when rotated;
+  before, a rotated stretched particle was drawn skewed.
+- Destroying an effect also releases the sub-effects of its sub-effects;
+  before, they kept running.
+- A finger lifted in the same frame as another finger touched the screen kept
+  its IsTouchJustReleased; before, the new touch could take its place and the
+  release was lost.
+- GetTouchDelta adds up every move of the finger in the frame and measures it
+  in the units of GetTouchPosition, also in the editor viewport; before, it
+  reported only the last move of the frame, in units of the whole window.
+- GetPinchScale and GetPinchRotation report the change of the whole frame and
+  return 1 and 0 when the first two fingers did not move, and IsPinching is
+  true only when their distance or angle changed. Before, they reported only
+  the last move of the frame, any key or mouse event in the same frame reset
+  them to no change, and after a pinch they kept their last values.
+- GetTouchPosition and GetTouchPositionPixels return 0, 0 for a touch number
+  past the last touch; before, they returned the top-left corner of the
+  window.
+- Action bindings such as "mouse_1x" or "touch_2a" are refused instead of
+  being read as "mouse_1" and "touch_2"; "mouse_N" takes buttons 1 to 5 and
+  "touch_N" touches 0 to 15.
+- IsKeyPressed, IsKeyJustPressed and IsKeyJustReleased return false for a
+  scancode number outside the key table; before, IsKeyPressed read memory past
+  the table.
+- GetMouseDelta, GetMouseDeltaXY, the axis actions of mouse_deltax,
+  mouse_deltay and mouse_delta and GetPlayerAimStick of a keyboard-and-mouse
+  player report the movement of the current frame, measured right after its
+  input is read; before, they reported the movement of the previous frame, one
+  frame late, and moving the cursor with SetCursorPosition or the gamepad
+  cursor dropped the movement made earlier in that frame.
+- A tilemap's collision follows its transform in Play: moving or rotating
+  the entity or the tilemap instance moves the collision, and scaling,
+  flipping, resizing the map or changing its tile size rebuilds it; a
+  negative scale mirrors it exactly like Flip. Before, the collision stayed
+  where the level had started it, a negative scale broke the box tiles, and
+  the navigation grid turned the tile shapes of a negatively scaled tilemap
+  back the other way.
+- SetTilemapAsset builds the collision of the new map at once, so an
+  instance added with AddComponent("Tilemap") gets collision as soon as it
+  is given a map. Before, the old map's collision stayed until
+  RebuildTilemapPhysics, and RebuildTilemapPhysics right after
+  SetTilemapAsset did nothing until the map had been drawn once.
+- SetTileDestructible, SetTileDestructibleById, SetTileFragmentSettings and
+  SetTileFragmentSettingsById change the tile for the current run only.
+  Before, they wrote the tileset asset to disk, so a game changed its own
+  files and the editor kept the change after Play stopped. Tile shadows
+  changed with SetTileCastShadow and the functions next to it no longer stay
+  in the editor after Play stops either.
+- A tile in Chain collider mode is solid from outside whichever way its
+  points were drawn; before, a tile whose points ran clockwise - the default
+  full-tile collider among them - was solid only from inside, so bodies fell
+  into it. A Chain-mode tile that is a sensor works as a sensor instead of
+  being skipped or made solid.
+- Polygon tiles next to each other are no longer merged into hollow loops:
+  a body that got inside one, after a fast hit or when a tile appeared on
+  it, fell through, and ray casts and overlap tests did not see the inside.
+- Changing the collision groups during Play now reaches tile colliders too.
+- The navigation grid takes the collider of an animated tile like drawing
+  and physics do, and finds the right tileset for tiles of an additional
+  tileset on a map without a primary one.
+- FX particles collide with the collider of the current frame of an animated
+  tile whose collider changes per frame; before, they mostly kept to its
+  first frame. Such a tile is rebuilt only when the new frame has another
+  collider.
+- Removing a tilemap instance with the Python remove_instance, or the
+  Tilemap component with remove_component, during Play left its physics
+  body in the world; now the body goes with it. Python set_instance with a
+  new tilemap_path now loads that map; before, the old one stayed.
+- HorizontalBox and VerticalBox lay out their children in the order of the
+  hierarchy, as the documentation says; before, a child with another Z Order
+  took another place in the row. A container inside a layout container is laid
+  out in the same frame as its parent instead of one frame later, and an Overlay
+  stretched by its anchor gives its children the size it is drawn at.
+- Clicking a sprite or a flipbook in the level viewport or in the Class
+  Editor selects it by the rectangle it is drawn in, pivot included; before,
+  the click area was centred on the instance position, so a sprite with its
+  pivot at its feet was picked below its feet and not at its head.
+- A flipbook frame whose sprite is a one-way platform takes the direction set
+  in its sprite asset; before, the direction stayed Up.
+- A sprite driven by an Animator takes the pre-solve events setting of the
+  sprite asset of each frame; before, it kept the setting it started with.
+- A sprite whose asset is first loaded when the sprite is drawn takes every
+  collision setting of the asset: contact, sensor, hit and pre-solve events
+  and the one-way platform with its direction; before, they kept their
+  default values.
+- The Class Editor preview plays the materials of sprites and flipbooks at
+  the right speed; before, they ran as many times faster as the class had
+  instances.
+- Fracture leaves out fully transparent parts of skeleton mesh attachments
+  and of debris that breaks again, as it already did for sprites and
+  flipbooks; before, they became invisible pieces with colliders.
+- An open Tilemap Editor takes a tileset saved in the Tileset Editor - its
+  texture, tile size and terrains - at once; before, it kept the tileset as
+  it was when the map was opened.
+- GetTileMeta of a tile without tileset data reports pre-solve events as on,
+  as such a tile has them; before, it reported them as off.
+- A render target filled with Draw or RenderTarget.CaptureScene showed its
+  picture upside down on sprites, widgets and materials with the OpenGL,
+  OpenGL ES and WebGL renderers; render targets now hold their picture the
+  same way up on every renderer, and RenderTarget.ReadPixels returns the same
+  pixels on every renderer.
+- A rotated sprite, flipbook or tilemap is selected where it is drawn in the
+  level viewport and in the Class Editor; before, the click area and the
+  selection frame ignored the rotation. The marquee matches the rectangle on
+  the screen while the view is rolled, and in the Class Editor a box collider
+  and a tilemap are no longer picked half their size off, a capsule is picked
+  with its rotation and a decal also by its picture.
+- On Vulkan, Direct3D 12, Metal and WebGPU the upscaler read a picture smaller
+  than its texture from the wrong rows: split-screen views with FSR or NIS, or
+  with Render Scale while the window uses MSAA, could show a wrong part of the
+  frame, and FSR with sharpening could show a broken picture after the window
+  got smaller. The picture is now read from the right place on every renderer.
+- The navigation grid no longer takes the colliders of dynamic and
+  kinematic bodies, and of the entities under them, as walls; before, a
+  moving crate or character left a wall where it stood when the grid was
+  built.
+- The hint of the Play Animation task in the AI Editor says what the task
+  does - it switches the Animator of the entity to the state and waits for
+  a state that does not loop to play through; before, it described the
+  task as a call to a Lua function.
+- Translucent and additive draws cover each other by depth: tiles,
+  flipbooks, skeleton parts and meshes, sprites, fractured pieces, decals,
+  custom materials and particles wait in one queue drawn after everything
+  opaque, from the farthest Z to the nearest. Draws on the same Z keep the
+  order of tilemaps, flipbooks, skeletons, sprites, decals and particles,
+  and decals among themselves follow their Sort Order. Before, a sprite with
+  a lower Z could cover a translucent flipbook, skeleton part or tile, a
+  translucent skeleton mesh was always covered, a decal lay over nearer
+  translucent sprites and particles over all of them. The Class Editor
+  preview and the thumbnails of classes, skeletons and tilemaps draw them
+  the same way.
+- A Masked sprite, flipbook, tile or skeleton part fading out through the
+  alpha of its color is drawn with the translucent draws and blends with
+  everything behind it; before, it hid the objects of later stages behind
+  it and showed the background through itself.
 
-- FX: metaball surfaces sample density with the framebuffer orientation of
-  the active backend, so water and blood no longer flip vertically or get
-  cut away by their screen bounds on Direct3D 12 and other top-left backends.
-  Lighting reconstructs the original world position independently of texture
-  UVs, and rotated non-square blobs match their culling bounds.
-- Time: SetTimeScale now scales the shared gameplay step, including physics,
-  animation, effects and level callbacks, exactly once alongside Lua clocks.
-  Unscaled time and hit-stop durations continue to use real frame time.
+- A box collider on an entity or collider with a negative scale grows from
+  its corner to the mirrored side, the way the art is mirrored; before, it
+  kept growing right and up and stood off the picture by its own width or
+  height. Positions and polygon points follow a negative scale the same
+  way, while rotated colliders keep their turn as authored; Flip X stays
+  the full physical mirror.
+- The navigation grid takes the rotation and Flip X of the entity into
+  account for box, circle and capsule colliders, and FX particles collide
+  with the colliders of a flipped entity where they are. A rotated one-way
+  collider is solid for particles from the side physics uses.
+- IsOverlappingTag, IsOverlappingEntity, GetOverlappingEntity,
+  GetAllOverlappingEntities, GetOverlappingCount and GetCollisionSide
+  measure the colliders the way physics builds them: boxes in sprite units
+  with their rotation, circles around their center and capsules by their
+  ends, all with Flip X; before, a box took the size of the entity's sprite
+  texture instead of 64 pixels per unit and a circle was moved off its
+  center.
+- The world position and rotation functions of colliders, such as
+  SetBoxColliderWorldPosition, take Flip X into account.
+- SetBoxColliderSize, SetSphereColliderRadius, SetCapsuleColliderLength,
+  SetCapsuleColliderRadius and the Rebuild functions of a Separate Body
+  collider rebuild its part in the part's own coordinates, keep a box on
+  its corner and give the part the mass of its new size; on the entity's
+  own body they also update its mass and keep a crouch. Turning collision
+  back on after NoCollision recreates the part together with its joints,
+  and switching a collider between solid and sensor with
+  Set...ColliderCollisionEnabled recreates its shape, so the switch takes
+  effect.
+- Sprites with a collision polygon attached to a Separate Body part get
+  their collision back when the part is created again.
+- AI perception looks from the center of the entity's first solid collider,
+  with the rotation, scale and Flip X of the entity; before, a box collider
+  put the eyes at its bottom edge.
+- The Properties panel edits the Size of a box collider and the Radius of a
+  circle collider in sprite units with fine steps, and the tooltips of
+  Size, Radius and Length say that 1 is 64 pixels.
+- The light heatmap of the Class Editor draws lights with their real
+  radius; before, it was 64 times too large.
 
-- FX: metaball fluids normalize colour by density and respect particle
-  fading instead of brightening with every overlapping particle. The
-  composed surface keeps its particle plane for depth and lighting;
-  rendering state is restored, and composition is limited to the visible
-  fluid bounds. Emitters larger than the instance buffer render in batches
-  without dropping their remaining particles.
-- Physics ropes: resizing a link refreshes its mass and inertia, and
-  destroying a rope removes its limiting joint even when both ends are
-  attached to external bodies. Very short polyline spans keep their length.
+- SetCollisionEnabled left Separate Body parts colliding, could not turn a
+  solid collider into a sensor or back, and kept NoCollision shapes in the
+  world with their mass; the collision polygons of a flipbook took their
+  own mode back on the next frame. It now changes the whole entity, as
+  described above.
+- The Joints debug overlay of the level and of the Class Editor drew joint
+  anchors as plain offsets from the entity, ignoring the rotation, scale and
+  Flip X of the bodies, and joined joints to their targets from the targets'
+  positions; it now draws the anchors where the joints hold them, in Play
+  from the live joints, with lines from each body to its anchor.
+- The sides of one-way colliders swap with the entity's Flip X, and the
+  sides of the collision polygon of a sprite or flipbook and of one-way
+  tiles swap with the Flip X and Flip Y of the sprite, flipbook or tilemap
+  instance, in physics, FX particle collisions and the collider overlays.
+  FX particles and the overlays also take the side of a sprite polygon in
+  the axes of its body, as physics does, instead of the sprite's rotation.
+- The shadows of sprites and flipbooks with a negative scale, by contour or
+  by collision polygon, and their silhouettes in the Wireframe and Z-depth
+  debug views are mirrored like the image; before, they were not.
+- A sprite or flipbook in the Colliders shadow mode no longer casts a
+  shadow from a collision polygon that is a sensor or NoCollision, and a
+  collider in the QueryOnly mode no longer casts a collider shadow, while
+  one in the PhysicsOnly mode does.
+- Restoring a broken destructible brings its colliders back in their modes
+  together with their shapes, also when SetCollisionEnabled changed them
+  while it was broken.
+- A joint to a Separate Body part switched off with NoCollision no longer
+  logs a warning; it comes back with the part.
+- A settled FX fluid wakes when a body is moved or teleported next to it
+  without velocity, when a collider next to it becomes a sensor or a solid
+  again, and when a tileset of the tilemap under it changes; before, the
+  water stayed frozen until something else disturbed it.
+- ClearFXParticles also clears the ribbon trails of the effect, so the
+  particles that come next no longer draw the trails of the removed ones.
+- Entities that OnLevelStart spawns or clones no longer start their script
+  a second time when the entities of the level start theirs: before, they
+  got OnConstruct and OnCreate twice, and the second run replaced the
+  variables of the first.
+- A worker whose final result met a full output queue failed with "worker
+  result: output queue is full" and lost the result; it now waits until
+  the owner receives messages.
 
-- Accessibility: the Protanopia, Deuteranopia and Tritanopia filters of the
-  game view worked out the colours a colorblind player sees with transposed
-  matrices, so the correction tinted white and grey (white turned pink at full
-  strength) and differed from the editor's own preview. Neutral colours now
-  stay neutral.
-- FX: SpawnFXAtPosition and the Event Handler module started only the first
-  emitter of an effect. Every enabled emitter now starts.
-- FX: an effect started by SpawnFXAtPosition or the Event Handler module with
-  Spawn Per Unit released a burst of particles on its first frame, as if it
-  had travelled to its point from the world origin.
-- FX: removing an effect, or the entity that owns it, from an FX callback
-  (OnFXSpawn, OnFXCollision, OnFXDeath, OnFXSensorOverlap, Custom Script) in
-  the middle of the particle update could crash; the removal now waits for
-  the update to finish. Starting effects from these callbacks (sub-effects,
-  SpawnFXAtPosition) is safe too, and removing a tilemap or one of its layers
-  there no longer leaves particle collisions with stale tiles.
-- Lua API: OverlapBox and OverlapCircle called from a module (a file loaded
-  with require) or a widget script returned tables of entity, tag and sensor
-  and included sensors. They now work as in entity and level scripts: a list
-  of entity IDs, the ignoreSensors argument and the debug outline. Update
-  module code that read the entityId, tag or isSensor fields.
-- Tilemaps: FillRect, SetTilesBulk, BlitFromArray, CopyRect, FloodFill,
-  StampPattern, RotateRect, FlipRect, GetNeighborMask4/8,
-  SetTileColliderProperties, IterateLayer, IterateNonEmpty and FindTile
-  turned the rows upside down on isometric and hexagonal maps. They now
-  address the same cells as SetTileGrid and the other single-cell functions.
-- Shadows: Shadow Origin on tiles moved a whole group of tiles by half of the
-  group's height instead of half a tile, so Bottom and Top could shift large
-  solid areas far away from their art. It is now applied per tile.
-- Shadows: Shadow Edge Fade on tiles shrank whole groups of tiles together
-  instead of every tile on its own.
-- Shadows: circle colliders darkened their own area for receivers below them,
-  unlike boxes and polygons. All casters now behave the same way.
-- Shadows: Directional Shadow Length let shadows run up to about three times
-  the set length when few casters stood on the same line of light. The length
-  is now exact and measured from where the shadow starts.
-- Shadows: box-shaped tiles of a tilemap with a negative scale cast no shadow,
-  and the tiles of mirrored isometric and hexagonal maps darkened their own
-  area.
-- Ray tracing: with Shadow rays on, a pixel inside a caster - such as the
-  tiles of solid ground - was shadowed by the caster around it, unlike the
-  shadow maps.
-- Rendering: the fragments of a destroyed sprite or flipbook were sometimes
-  drawn white, or with the texture of another sprite, instead of their own
-  artwork when other sprites were drawn in the same frame.
-- Editor: the Shadow Origin tooltip named Center as the default; it now lists
-  Bottom, Center and Top without claiming a default.
-- Android: on Vulkan, closing the editor (for example with File > Exit)
-  crashed it and opened the crash report window. The editor now closes
-  normally, and a crash in the editor is reported under the editor's name
-  instead of the launcher's.
-- Python API: lua.eval wrote numbers that are not whole with four decimal
-  places, so 0.0000001 came back as 0.0000, and very large numbers could come
-  back wrong. Every number now comes back exactly. lua.eval also ran in the
-  global environment while lua.exec ran in the level script's one; both now
-  use the same environment, so a value set with lua.exec can be read with
-  lua.eval, and lua.call_level_function calls functions that the level script
-  defines.
-- Editor: when several image, sound, font or video files appeared in Content
-  at once - a folder copied in, a version-control update - only the first got
-  its sidecar and the others kept default settings until saved. Every new file
-  now gets its sidecar.
-- Lua API documentation: the falling-sand example of PixelBuffer moved the
-  sand up instead of down, because row 0 of a texture drawn with Draw is its
-  top row. The example now walks the rows from the bottom and moves the
-  sand down.
+- HDR10 output, and the extended-range HDR of Web builds, showed the world
+  brighter than in SDR: its colors were encoded as if they were linear
+  light, while the interface was converted from sRGB first. The finished
+  frame - world, videos and interface - is now encoded once, with SDR
+  white at the paper white, so the picture looks as in SDR, translucent UI
+  blends over the world as in SDR instead of in the PQ signal, and FXAA
+  and FSR/NIS work on the image before it is encoded.
 
-:Cleaned:
+- Loading a scene state snapshot or a rollback frame no longer leaves
+  platformer controllers in the state of another moment: their settings
+  and state - jumps, dash, timers, crouch, hanging and climbing - are part
+  of the snapshot.
+- On a network client the platformer controller no longer moves replicated
+  entities that the server or another player owns and whose scripts the
+  client does not run; before, it fought the replicated state.
 
--
-
+- Materials that sample the scene - the Scene Color node and the
+  Refraction pin - see what is drawn behind them in the editor and in the
+  game alike: with post-processing, HDR10, FXAA, accessibility filters,
+  MSAA, any Render Scale, upscaling and Pixel Perfect, in split screen, in
+  cameras that render into textures, in render targets of Draw.SetTarget
+  and in the widget overlay, on every graphics backend including WebGPU.
+  Before, they copied the window instead of the image being drawn, and the
+  material and everything drawn after it in that pass went to the window
+  and were lost.
+- Screen UV and Pixel Size of materials describe the view the material is
+  drawn into: its real pixels at a Render Scale other than 100 % and in
+  the Pixel Perfect low-resolution buffer, the player's own view in split
+  screen, the render target or camera texture it is drawn into. On OpenGL,
+  Screen UV inside a render target of Draw.SetTarget no longer points
+  down; it grows upward as on the other backends.
+- Panel backdrop blur reads the right part of the frame in split screen
+  with one player above the other on Direct3D 12, Vulkan, Metal and
+  WebGPU, and inside a clipped container or a split-screen view on OpenGL.
+  On WebGPU, panel blur and RenderTarget.CaptureScene see the scene when it
+  is drawn straight to the canvas, and copies of part of the frame take
+  that part instead of the whole image.
+- OpenGL with MSAA: Scene Color, panel blur and RenderTarget.CaptureScene
+  copy a multisampled frame correctly when the copy has another size, area
+  or format - for example a window without alpha on OpenGL ES and WebGL 2,
+  or a capture into a render target of another size - instead of failing.
 --------------------------------------------------------------------------------
 
 This file is rewritten for every new version of IceBoxEngine. It always lists

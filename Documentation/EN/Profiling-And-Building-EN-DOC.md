@@ -2,7 +2,7 @@
 
 ## Full documentation in English
 
-### Actual for R-1.0.3 Version
+### Actual for R-1.0.4 Version
 
 > This document covers two production-critical workflows of **IceBoxEngine**:
 >
@@ -493,10 +493,11 @@ not part of the game). The same flags are readable and writable from Lua by name
 [5.5](#55-driving-the-profiler-from-lua):
 
 * **Basic:** colliders, nav grid, entity markers, light radius, audio range, camera
-  frustum, joints, physics contacts, sleeping bodies, velocity vectors, tilemap grid,
-  FX bounds, widget bounds, Z-depth color, wireframe mode, freeze culling.
+  frustum, joints, physics contacts, sleeping bodies (with the sleeping areas of FX fluids),
+  velocity vectors, tilemap grid, FX bounds, widget bounds, Z-depth color, wireframe mode,
+  freeze culling.
 * **Advanced:** shadow maps, shadow edges, light heatmap, nav-grid heatmap, AI state
-  overlay, AI perception, AI paths.
+  overlay, AI perception, AI paths, AI avoidance.
 
 ---
 
@@ -1014,7 +1015,7 @@ profile on a phone or in a shipped build:
 | `IsProfilerTracing()` → `bool` | Whether a trace is recording. |
 | `SaveChromeTrace([filename])` → `bool` | Export the latest finished trace — or the live one, or a single-frame snapshot if there is none — as Chrome Trace Event JSON. A `filename` must stay inside the project folder or the game's data folders. |
 | `ProfileBegin(name)` / `ProfileEnd(name)` | Open and close a custom CPU scope by name. |
-| `ProfileScope(name, fn)` → `any` | Run `fn` inside a scope and return its result, even if it errors. |
+| `ProfileScope(name, fn)` → `any` | Run `fn` inside a scope and return its result. The scope is closed even if `fn` raises an error, and the error then reaches the calling code. |
 | `ProfilerSetCounter(group, name, value[, unit[, budget]])` | Publish a custom counter. `unit` is one of `"ms"`, `"b"`, `"kb"`, `"mb"`, `"%"`, `"/s"`; omit it for a plain count. |
 | `ProfilerAddCounter(group, name, delta)` | Accumulate into a counter for the current frame (it resets on the next frame). |
 | `ProfilerGetCounter(group, name)` → `number` | Read a counter back (engine counters included). |
@@ -1114,6 +1115,7 @@ Collect output → your chosen output folder
         ├─ copy Content/ (cooked on desktop), enabled Plugins/ and Mods/ (per Packages)
         ├─ copy + patch Config/Engine.json, Plugins.json, Mods.json, CollisionGroups.json
         ├─ [optional] Pack Content → Content.icepak (zstd, optionally split)
+        │     └─ [optional] Protect Content → Lua compiled to bytecode, paks encrypted
         ├─ [macOS] re-codesign, then .dmg / .pkg / notarize
         ├─ [Xbox] write MicrosoftGame.config + store art, then [optional] MakePkg
         ├─ [optional] Generate game_manifest.json (SHA-256 of every file)
@@ -1124,6 +1126,11 @@ The dialog itself does not compile code — it gathers settings, runs the approp
 **build script** asynchronously (so the editor stays responsive, with an animated progress
 bar and a **Stop** button), then performs the post-build packaging steps. Script output is
 streamed line by line into the editor log with a `[build]` prefix.
+
+Python starts the same build: `project.build_game()` waits for its end and
+`project.start_build()` runs it in the background
+([Python API → Build settings and game builds](PythonAPI-EN-DOC.md#114-build-settings-and-game-builds)).
+It takes the dialog's settings and does exactly what the **Build** button does.
 
 ## 7. The Build Game dialog
 
@@ -1160,7 +1167,8 @@ script's `--start-scene`); the log names it as *Start level: …*.
 The dialog refuses to start with an empty **Game Name** or **Output Path**, or when a picked
 start level is not chosen or its file is missing. While a build runs every setting is
 locked, the **Build** button becomes **Stop**, and cancelling wipes the half-written output
-folder. **Esc** closes the dialog when nothing is running.
+folder. **Esc** closes the dialog when nothing is running. **Close** hides the dialog without
+stopping the build: the build runs to its end, and the dialog shows it again when you reopen it.
 
 > A cross-platform note: on a Linux host, selecting **Windows** triggers a MinGW
 > cross-compile, and on a Windows host **Linux** builds inside WSL2; a macOS host builds
@@ -1221,6 +1229,13 @@ click.
 > blocking that thread would freeze the dialog — and the same next-launch prompt takes
 > over. Either way the report file is always written first, so nothing is ever lost.
 
+> **Game context and error reports.** Scripts can add keys and breadcrumbs to every crash report — a **GAME
+> CONTEXT** section — and write reports about errors the game survived, with
+> [`CrashReport`](LuaAPI-EN-DOC.md#79-crashreport--crash-report-context-and-non-fatal-errors). An error report is
+> written to `Saved/CrashReports/` as `...-ErrorReport-<time>-<number>.txt` without any dialog, and reaches the
+> endpoint only after the game called `CrashReport.SetUploadAllowed(true)`: the same JSON body with `signal` set to
+> `"Non-fatal error"`, queued and retried on the next launch like a crash report. The editor never uploads them.
+
 ### 7.4 Verbose start-up diagnostics
 
 The engine logs its start-up diagnostics — graphics device, shading language version, GPU
@@ -1253,7 +1268,7 @@ the game runs:
 | Where the game runs | Writable folder |
 | --- | --- |
 | Editor (Play) | The project folder |
-| Windows, Linux: a folder the player can write to (a plain build folder, or a folder the player chose in the installer instead of the default one) | The game folder itself, next to the executable |
+| Windows, Linux: a folder the player can write to (a plain build folder, a game store's library folder, or a folder the player chose in the installer instead of the default one) | The game folder itself, next to the executable — unless the game was built with **Keep Player Data in the User Folder** (below) |
 | Windows: a folder the player cannot write to (`%ProgramFiles%`, where the `.exe` and the `.msi` install by default) | `%APPDATA%\<Publisher>\<Game Name>\` |
 | Linux: `.deb` (`/opt`) and `.AppImage` (mounted read-only) | `~/.local/share/<Publisher>/<Game Name>/`, or `$XDG_DATA_HOME/<Publisher>/<Game Name>/` when that variable is set |
 | macOS | `~/Library/Application Support/<Publisher>/<Game Name>/`, never inside the signed `.app` (a sandboxed Mac App Store build gets the same path inside its container) |
@@ -1261,6 +1276,17 @@ the game runs:
 | Xbox consoles | The title's persistent local storage (`T:\`) |
 | Android, iOS | The app's private storage, separate for every app |
 | Web | `/persistent/<Publisher>/<Game Name>/` in the browser's IndexedDB storage of the site; a site that hosts several games keeps them in one database, each in its own folder |
+
+**Keep Player Data in the User Folder** (Windows and Linux, in the **Distribution** section of the Build Game
+dialog; `BuildSettings.PlayerDataInUserFolder`) makes the game use its per-user folder —
+`%APPDATA%\<Publisher>\<Game Name>\` or `~/.local/share/<Publisher>/<Game Name>/` — even when it could write next to
+the executable, so saves, settings, key bindings, the player's mods and their choice of enabled mods and plugins never
+live in the install folder. Turn it on for a store build: a game store's library folder is writable, and removing or
+reinstalling the game there deletes everything inside it. The build writes `"PlayerDataInUserFolder": true` into
+`game.json`. A game built with the option whose per-user folder is still empty copies `Saves/`,
+`Config/GameSettings.json` and `Config/InputBindings.json` from its own folder into it once, keeping the file dates,
+so an update that turns the option on loses no saves; mods the player dropped into the game's own `Mods/` keep
+loading from there.
 
 Uninstalling keeps player data by default, wherever it lives: in `%APPDATA%`, or next to the
 executable when the player picked a folder they can write to. The uninstaller of the `.exe`
@@ -1323,9 +1349,9 @@ runtime (with fallbacks).
   machine produces it; a Windows on ARM device is only needed to run the result. KTX2
   texture cooking is unavailable for arm64 (no Basis Universal port) and falls back to
   WebP automatically.
-* Supports the **Distribution** options (manifest, pack content, installer), including
-  an **NSIS `.exe`** installer and an **`.msi`** Windows Installer package — see
-  [Section 10](#10-distribution-manifest-packing--installers).
+* Supports the **Distribution** options (manifest, pack content, player data in the user
+  folder, installer), including an **NSIS `.exe`** installer and an **`.msi`** Windows
+  Installer package — see [Section 10](#10-distribution-manifest-packing--installers).
 
 ### 8.2 Linux
 
@@ -1340,7 +1366,13 @@ runtime (with fallbacks).
   unavailable for arm64 (no Basis Universal port) and falls back to WebP automatically.
   The system packages each architecture needs are listed in
   [14.3](#143-linux-host-and-wsl2).
-* Supports **Distribution** options, including a **.deb** installer.
+* Supports **Distribution** options, including **Keep Player Data in the User Folder** and a
+  **.deb** installer.
+* **Web requests.** The `Http` module runs on libcurl with OpenSSL, built into the game, so players
+  need no extra package. It takes the certificates from the player's system: the first CA bundle
+  found in the usual places (`/etc/ssl/certs/ca-certificates.crt`, `/etc/pki/tls/certs/ca-bundle.crt`
+  and others), else `/etc/ssl/certs`; `SSL_CERT_FILE` and `SSL_CERT_DIR` point it elsewhere. See
+  [Lua API → Http](LuaAPI-EN-DOC.md#81-http--web-requests-and-rest-apis).
 
 ### 8.3 Android
 
@@ -1375,6 +1407,12 @@ macOS). The engine also ships an Android APK that carries the editor itself; bui
   placeholder. **Saved Games** implies **Play Games** — Saved Games are Play Games
   Snapshots, so the SDK has to be initialised and the player signed in before a slot can
   reach the cloud; ticking it turns Play Games on for you.
+* **Plain `http://`:** Android blocks unencrypted traffic, and the build writes
+  `android:usesCleartextTraffic` into the manifest from **Edit → Preferences → Engine → Network →
+  Allow Plain HTTP** — `false` while it is off, `true` when it is on, so the `Http` module can reach
+  `http://` addresses such as a test server on the local network (which with Target SDK 37 also
+  needs **Local Network (LAN)**). The build log shows which one the package got in its
+  `[config] Allow Plain HTTP:` line. See [Lua API → Plain HTTP](LuaAPI-EN-DOC.md#plain-http).
 * **Firebase config (`google-services.json`):** required whenever **Firebase** is on. The
   build reads the file, matches the client whose `package_name` equals your **Package
   Name**, and emits the `google_app_id`, `gcm_defaultSenderId`, `project_id`,
@@ -1459,6 +1497,12 @@ macOS). The engine also ships an Android APK that carries the editor itself; bui
   the profiler overlays and widget / `Draw.Text` text without a font stay blank until the
   game assigns a font asset with `SystemFont.Set` — see
   [5.7](#57-the-console--overlay-font).
+* **Web requests and the page.** `Http` goes through the browser: a server on another site answers
+  the game only when it allows the game's page with CORS headers, and a page served over `https://`
+  cannot reach `http://` addresses ([Lua API → HTTP on the Web](LuaAPI-EN-DOC.md#http-on-the-web)).
+  The page defines `window.IceBox` before the game loads, so its own scripts and a portal's code can
+  exchange events with the [`Web`](LuaAPI-EN-DOC.md#82-web--javascript-bridge-for-web-builds) module
+  from the start, and a script file you copy next to the `.html` loads with `Web.LoadScript`.
 
 ### 8.5 macOS
 
@@ -1481,6 +1525,10 @@ macOS). The engine also ships an Android APK that carries the editor itself; bui
   signature, the editor **re-signs the finished bundle** afterwards — with your identity
   (adding a secure timestamp and, with Hardened Runtime, the default entitlements) or
   ad-hoc when no identity is set.
+* **Plain `http://`:** with **Edit → Preferences → Engine → Network → Allow Plain HTTP** on, the
+  bundle's `Info.plist` gets `NSAppTransportSecurity` → `NSAllowsArbitraryLoads`, without which macOS
+  refuses unencrypted connections; App Store review asks you to justify it. See
+  [Lua API → Plain HTTP](LuaAPI-EN-DOC.md#plain-http).
 
 ### 8.6 iOS
 
@@ -1512,6 +1560,10 @@ macOS). The engine also ships an Android APK that carries the editor itself; bui
   text instead of duplicating the key. The ATT string is not optional — iOS terminates an
   app that calls `requestTrackingAuthorization` without it, and both
   `Consent.ShowForm()` and `Permissions.Request("TRACKING")` do exactly that.
+* **Plain `http://`:** with **Edit → Preferences → Engine → Network → Allow Plain HTTP** on,
+  `Info.plist` also gets `NSAppTransportSecurity` → `NSAllowsArbitraryLoads`, without which iOS
+  refuses unencrypted connections; App Store review asks you to justify it. See
+  [Lua API → Plain HTTP](LuaAPI-EN-DOC.md#plain-http).
 * **Privacy manifest:** every `.app` gets a `PrivacyInfo.xcprivacy` declaring the
   required-reason APIs the runtime touches (file timestamps, disk space, system boot
   time, `NSUserDefaults`). Without it App Store Connect rejects the upload with
@@ -1690,6 +1742,11 @@ xbapp install "<output>\<Base>.xvc"
   `libHttpClient.GDK.dll` and `XCurl.dll` next to the executable and they travel into the game
   layout with the rest of the DLLs. `ICE_GDK_XBOX_SERVICES=OFF` leaves them out; the pre-built
   core and the game build have to agree on that switch.
+* **Web requests.** The `Http` module runs on WinHTTP on the PC family, as on Windows, and on XCurl
+  from the GDKX on the consoles; configure reports which one a build got, and a console core built
+  without XCurl answers `Http.IsSupported()` with `false`. On the consoles at most 8 requests run at
+  once, as Microsoft recommends, and when the console suspends the game, requests still running end with a
+  `suspended:` error. See [Lua API → Http](LuaAPI-EN-DOC.md#81-http--web-requests-and-rest-apis).
 * **Xbox game runtime.** The runtime calls `XGameRuntimeInitialize()` at start-up and
   `XGameRuntimeUninitialize()` on exit. On a console a failure there is fatal — nothing can
   run without it. On PC it is only logged, so a loose build you launched directly (without
@@ -1756,7 +1813,8 @@ Android game runtime for this ABI, ready-built. Pressing **Build**:
 3. repacks the runtime template: the staged assets replace `assets/`, the launcher icons are
    re-rendered from your icon at every mipmap density, and the binary `AndroidManifest.xml` is
    rewritten with your package name, version code and name, min/target SDK, screen
-   orientation, application label and deep-link scheme. The content-provider authority and
+   orientation, application label, deep-link scheme and `usesCleartextTraffic` from
+   **Allow Plain HTTP**. The content-provider authority and
    the package-scoped permission the runtime declares follow the new package name too, so two
    games built on the same phone install side by side instead of blocking each other;
 4. signs the result with your keystore using APK Signature Scheme v1 + v2 + v3 and writes it
@@ -1903,8 +1961,9 @@ music a higher bitrate. The files listed as **Variations** of a sound are cooked
 sound's override, and changing an override re-cooks the file on the next build.
 
 **Font cooking.** **Subset** keeps the glyphs of the ranges declared in each font's
-`.ice_font` (Char Range plus Additional Ranges). **Auto-subset** keeps only printable ASCII
-and the characters the project's text uses: the cooker reads every string in localization
+`.ice_font` (Char Range plus Additional Ranges). **Auto-subset** keeps only printable ASCII,
+the "…" that ends text cut by an **Ellipsis** overflow and the characters the project's text uses
+(markup tags are plain ASCII): the cooker reads every string in localization
 tables, widgets, views, cinemas, classes, levels, behavior trees and `.json` files, the
 string literals of Lua — `.lua` scripts and the scripts stored in classes, widgets and
 levels (comments are skipped, escapes such as `\u{…}` are decoded) — and `.txt` and `.csv`
@@ -1955,7 +2014,9 @@ font glyph ranges, etc.) — see [Assets & Content Browser](Assets-EN-DOC.md).
 ## 10. Distribution: manifest, packing & installers
 
 For **Windows / Linux / macOS**, a **Distribution** section provides the final packaging
-options.
+options. On Windows and Linux it also holds **Keep Player Data in the User Folder**
+([7.5](#75-where-a-shipped-game-keeps-its-player-data)), and on Windows, Linux and macOS
+**Protect Content** sits under **Pack Content** ([10.2](#protect-content)).
 
 ### 10.1 Build manifest
 
@@ -1986,7 +2047,66 @@ never produces a contentless build. On macOS the pak lands inside `Contents/Reso
 **IcePak format:** a simple indexed archive (magic `ICEPAK01`, version 1) with per-entry
 path, offset, original & compressed sizes, and a compressed flag (zstd); a file that does
 not compress is stored raw. Paks can be mounted in layers, so patch/DLC paks override base
-content.
+content. A pak written with **Protect Content** is version 2, described below.
+
+#### Protect Content
+
+**Protect Content** (Windows, Linux and macOS; `BuildSettings.ProtectContent`) hides the game's
+assets and code from standard tools. It needs **Pack Content** — without it the checkbox is greyed
+out — and does three things:
+
+* **Encrypts the paks.** `Content.icepak` and every `Content_N.icepak` part are written as IcePak
+  version 2: the table of contents (paths, offsets, sizes) and the data of every file are encrypted
+  with XChaCha20-Poly1305 (libsodium) under the game's content key, the data in authenticated
+  chunks of 256 KiB. Neither the files nor their names can be read, and any change to the archive
+  is detected. The encryption is deterministic: a file whose content did not change gets the same
+  bytes in the next build, so a store patch carries only what really changed.
+* **Compiles Lua to bytecode.** Every `.lua` file of `Content/`, scripts and data tables alike, is
+  compiled to bytecode by the engine's own Lua 5.5 and packed under the same path. The bytecode
+  keeps its debug information, so errors and tracebacks still name the file and the line
+  (`Content/Scripts/Game/App.lua:42: …`). A file that does not compile stops the build, and the log
+  lists every such file. With **Auto-subset** fonts the glyphs are collected from the Lua sources
+  before they are compiled ([Section 9](#9-asset-cooking)). Lua embedded in assets (class, widget,
+  level and FX scripts) stays source text inside the encrypted pak.
+* **Compiles the key into the game.** The build hands the key to the build script, which compiles
+  it into the executable split into several masked parts rather than stored in one place. A build
+  from the engine sources and a build with the installed engine's prebuilt cores do it the same way.
+
+**The content key.** Ticking **Protect Content** creates the key once: 256 random bits in
+`Config/ContentKey.json` of the project (`project.set_build_settings({'ProtectContent': True})`
+does the same). The ID of the key is shown under the checkbox, written to the build log and into
+the manifests of protected DLC; the key itself never is. The file never ships: from `Config/` a
+build takes only `Engine.json`, `Plugins.json`, `Mods.json` and `CollisionGroups.json`. Keep it with
+the project in git — a private repository: everyone who can read the key can decrypt the game — and
+back it up. Scripts cannot touch it: during Play in the editor every function that takes a file path
+from a script, `Content` included, refuses to read or write it, so a script or a mod being tested
+can neither copy nor replace the key.
+
+* **The key must not change once the game is out.** Every byte of a pak depends on it: with a new
+  key every update downloads in full, and DLC packed with the old key no longer loads.
+* **Without the file** a protected build or DLC packaging stops with an error instead of quietly
+  making a new key, and the panel says so under the checkbox. Restore the file from git or a backup.
+  Only before the release, when a new key costs nothing, untick and tick **Protect Content** to
+  create one.
+
+**At runtime** a protected game mounts only the paks packed with its key: an unencrypted `.icepak`,
+or one packed with another key, placed next to it is skipped with a line in the log, so nobody
+overrides the game's files with a pak of their own. Bytecode is accepted only from those paks —
+by `require`, `loadfile`, `dofile` and worker modules, whatever mode a script passes, so scripts
+need no changes; loose files, mods and saves stay Lua source, and scripts have no `string.dump`
+([Lua API → Standard libraries](LuaAPI-EN-DOC.md#standard-libraries)). Scripts read the game's data
+files from the encrypted pak with [`Content`](LuaAPI-EN-DOC.md#content--reading-the-games-own-files),
+which never returns the pak's code, not even with **Content Reads Game Scripts** on: its `.lua` files
+are refused, and `ReadJson` gives the data of its classes, widgets, levels and effects with the code
+taken out, so no script, a mod included, can copy the game's code out of the pak. If the protected pak cannot
+be written, the build stops and removes the loose `Content/` folder of its output, so no unprotected
+content stays behind. Play in the editor works with the loose project files as before. Packed DLC
+is protected with the same key while Windows, Linux or macOS is the target platform
+([15.2](#152-output-and-packaging)).
+
+> **What it protects against.** Protect Content keeps ordinary players and standard archive and
+> text tools away from the game's files and code. It does not stop a determined attacker: the key
+> is inside the executable, and the decrypted code lives in memory while the game runs.
 
 ### 10.3 Installers
 
@@ -2025,7 +2145,7 @@ the script as `--format exe|msi|both`.
   update keeps those saves in place.
 * **`.msi`** (needs the **WiX Toolset**) — a real Windows Installer package, the format
   managed deployment expects: `msiexec /i <package> /qn` installs it unattended,
-  Group Policy and Intune can push it, `winget` and Chocolatey can wrap it, and Windows
+  Group Policy and other management tools can push it, `winget` can wrap it, and Windows
   itself provides repair, modify and rollback. It installs **per-machine** into
   `%ProgramFiles%\<Game Name>` (`%ProgramFiles(x86)%` for an x86 build), offers the same
   three feature checkboxes, writes the same `HKLM\Software\<Game Name>` values the NSIS
@@ -2100,10 +2220,10 @@ the script as `--format deb|appimage|both`.
   distribution without being installed: the player only has to make it executable. Inside
   it is an AppDir whose `AppRun` `cd`s into the payload and starts the game exactly the way
   the `.deb` launcher does, next to a `.desktop` entry and a 256×256 icon so desktop
-  integrators (AppImageLauncher, `appimaged`) can add a menu entry. An AppImage is mounted
-  **read-only**, so the runtime falls back to `~/.local/share/<Publisher>/<Game Name>/` for
-  saves, config and the player's `Mods/` folder — the same place a `.deb` installed under
-  `/opt` uses ([7.5](#75-where-a-shipped-game-keeps-its-player-data)).
+  integration tools can add a menu entry. An AppImage is mounted **read-only**, so the
+  runtime falls back to `~/.local/share/<Publisher>/<Game Name>/` for saves, config and the
+  player's `Mods/` folder — the same place a `.deb` installed under `/opt` uses
+  ([7.5](#75-where-a-shipped-game-keeps-its-player-data)).
   An icon is mandatory for an AppImage, so a build without one gets the engine's default
   logo instead of failing.
 
@@ -2228,7 +2348,9 @@ uninstaller deletes that one. An `.exe` built by CPack's NSIS generator — the 
 2. **Script & artifact names** are chosen for the platform (e.g. `build_windows.bat`,
    runtime `IceBoxEngineRuntime.exe`, game file `<Name>.exe`).
 3. **Argument assembly** — all dialog settings become command-line flags (see
-   [Section 12](#12-build-scripts-reference)); keystore passwords go through temp files.
+   [Section 12](#12-build-scripts-reference)); keystore passwords go through temp files, and so
+   does the content key of a build with **Protect Content**, whose `Config/ContentKey.json` is checked
+   before the output folder is touched ([10.2](#protect-content)).
 4. **Pre-cook** (mobile/web, if Cook Assets is on) → cooked content directory; on failure
    the build aborts. Folders of DLC excluded from the base game
    ([15.3](#153-dlc-content-and-the-base-game)) are left out; when such folders exist and
@@ -2272,7 +2394,9 @@ uninstaller deletes that one. An `.exe` built by CPack's NSIS generator — the 
 14. **Copy runtime dependencies** — Windows `.dll`s / Linux `.so`s from the build output
     (Python and pybind libraries excluded), the app icon, and `game_icon.ico`.
 15. **Pack / codesign / manifest / installer** — per the Distribution options and, on
-    macOS, the bundle re-sign followed by `.dmg` / `.pkg` / notarization.
+    macOS, the bundle re-sign followed by `.dmg` / `.pkg` / notarization. With **Protect Content**
+    the Lua files of the staged `Content/` are compiled to bytecode before packing, and every pak
+    written is opened again with the content key before the loose folder is removed.
 16. **Finish** — report success (or clean up on cancel/failure).
 
 ## 12. Build scripts reference
@@ -2310,6 +2434,7 @@ The scripts accept a consistent flag set assembled by the dialog. Common flags:
 | `--version "<v>"` / `--version-code <n>` | Version string / integer. |
 | `--publisher "<name>"` | Publisher. |
 | `--content-dir "<path>"` | Content to embed (raw or cooked). |
+| `--content-key-source "<path>"` | Windows, Linux and macOS scripts: a C++ file with the game's content key, which the editor writes to a temporary file for a build with **Protect Content** ([10.2](#protect-content)) and deletes after the build. CMake copies it into the build tree as `IceContentKey.cpp` and compiles it into the executable (`-DICE_CONTENT_KEY_SOURCE`); without the flag the game gets no key and that copy is removed. |
 | `--start-scene "<path>"` | Initial scene (Web/Android/iOS). |
 | `--clean` | Wipe the intermediate build directory first. |
 | `--jobs <n>` | Parallel compile jobs. Defaults to an automatic value — see below. |
@@ -2749,7 +2874,7 @@ in the editor config together with the Build Game settings.
 | **Content Folder** | The `Content/` subfolder that holds the DLC's assets. The files keep their paths, so the folder becomes the content **prefix** of the DLC; the file count and total size are shown under the picker. Two DLC cannot share a folder or nest one inside the other. |
 | **Exclude from the base game build** | On by default. Build Game leaves this folder out of the game on every platform — see [15.3](#153-dlc-content-and-the-base-game). |
 | **Installed in editor Play mode** | On by default. Whether `DLC.IsInstalled()` reports this DLC while you play in the editor — see [15.5](#155-testing-in-the-editor). |
-| **Pack as .icepak** | On by default: package as compressed `.icepak` archives, with **Max DLC Pak Size** splitting and the same **zstd** compression level 1–22 as the base game. Off: ship **loose** files, which have to be placed inside the game folder (Windows, Linux, macOS). |
+| **Pack as .icepak** | On by default: package as compressed `.icepak` archives, with **Max DLC Pak Size** splitting and the same **zstd** compression level 1–22 as the base game. Off: ship **loose** files, which have to be placed inside the game folder (Windows, Linux, macOS). With **Protect Content** on and Windows, Linux or macOS as the **Target Platform** of Build Game, the archives are encrypted with the game's content key and the DLC's Lua files are compiled to bytecode, exactly as in the game ([10.2](#protect-content)); the line under the checkbox says so. Only the protected build of the game loads such a DLC — for Android, iOS or Xbox package it again with that platform selected. Loose files are never protected. |
 
 A message under the fields names the first problem of the selected DLC — an invalid or
 duplicate ID, an empty name, a folder that is missing, is `Content/` itself or overlaps
@@ -2775,11 +2900,16 @@ Asset redirectors are resolved first, the way a game build does it. Then, for ev
 packager:
 
 1. Cooks the content folder when **Cook Assets** is on.
-2. Calculates the SHA-256 checksum of every file.
+2. Calculates the SHA-256 checksum of every file. A protected DLC compiles its Lua files to
+   bytecode instead: its manifest lists no files, so it needs no checksum per file, and a Lua file
+   that does not compile stops the packaging with the file and the line in the message.
 3. Writes the archives (or copies the loose files) into a temporary folder.
-4. **Verifies** the result — every archive is opened again and compared with the list of
-   source files.
+4. **Verifies** the result — every archive is opened again, with the content key for a protected
+   DLC, and compared with the list of source files.
 5. Replaces the previous files of this DLC with the new ones.
+
+With **Protect Content** on, packaging starts only when the project's `Config/ContentKey.json` can be
+read; otherwise the dialog says why and nothing is packaged.
 
 The DLC in the output folder is replaced only after the new files have passed verification,
 and files of an earlier version that are no longer needed — extra archive parts, removed
@@ -2791,7 +2921,7 @@ Packaging writes into a **`DLC/`** subfolder of the output folder:
 
 | File | Contents |
 | ---- | -------- |
-| `DLC/<DLC ID>.json` | The manifest: id, name, version, min game version, content prefix, packed and cooked flags, platform, file count, total size, the archives, and every file with its size and SHA-256. |
+| `DLC/<DLC ID>.json` | The manifest: id, name, version, min game version, content prefix, packed and cooked flags, platform, file count, total size, the archives, and every file with its size and SHA-256. A protected DLC lists no files: its manifest holds `"protected": true` and `contentKeyId`, the ID of the content key it was packed with. |
 | `DLC/<DLC ID>.icepak` | The content archive. With a size limit it is split into `<DLC ID>.0.icepak`, `<DLC ID>.1.icepak`, … |
 | `<content prefix>/…` | Loose mode only: the files themselves, under the same `Content/…` path they have in the project. |
 
@@ -2819,8 +2949,11 @@ At startup the game reads the manifests from its DLC folders: `DLC/` next to the
 (next to the `.app` on macOS), the user DLC folder in the game's writable storage — which is
 where DLC goes on Android and iOS — and any folder the game adds from Lua. Each DLC is then
 checked against the game. One that needs a newer game version, or was cooked for another
-platform, is **incompatible** and is not loaded; one whose archives are absent, incomplete or
-of the wrong size is **missing** or **corrupted**. The archives of every other DLC are mounted
+platform, is **incompatible** and is not loaded, and so is one whose protection does not match
+the game: a protected DLC in a game built without **Protect Content** or with another content key,
+or an unprotected packed DLC in a protected game ([10.2](#protect-content)); the log names the
+reason. One whose archives are absent, incomplete or of the wrong size is **missing** or
+**corrupted**. The archives of every other DLC are mounted
 **after** the base paks. Because
 [IceVFS](Assets-EN-DOC.md#24-the-virtual-file-system-icevfs) resolves later mounts first,
 DLC content is added to — or can override — the base game's. Only archives listed in a
@@ -2869,6 +3002,8 @@ play the game the way someone without the DLC would.
 | ------ | ------ |
 | Generate Manifest | `game_manifest.json` (SHA-256 per file) |
 | Pack Content | `Content.icepak` (zstd 1–22, optional split) |
+| Protect Content | *(Windows, Linux, macOS; needs Pack Content)* `Content.icepak` encrypted with the game's content key (IcePak version 2), the Lua of `Content/` compiled to bytecode, the key compiled into the executable ([10.2](#protect-content)) |
+| Keep Player Data in the User Folder | *(Windows, Linux)* `"PlayerDataInUserFolder": true` in `game.json`: player data always in the per-user folder ([7.5](#75-where-a-shipped-game-keeps-its-player-data)) |
 | Create Installer | NSIS `.exe`, `.msi` or both (Win) / `.deb`, `.AppImage` or both (Linux) |
 | Include Plugins / Include Mods | *(all platforms)* Whether enabled `Plugins/` and `Mods/` are packaged at all |
 | macOS distribution | `.dmg` (drag-install) and/or `.pkg` installer, optionally notarized |
@@ -2942,8 +3077,16 @@ Read the game's log output (start the game from a terminal): every manifest it f
 listed at startup with its status, and a manifest it skipped is named with the reason. The
 usual causes: the files are not in a folder the game scans ([15.4](#154-at-runtime)); the
 manifest was renamed (it must stay `<DLC ID>.json`); the DLC needs a newer game than the
-**Version** set in Build Game; a cooked DLC was packaged for another platform; an archive
-was not copied completely. Scripts get the same verdict from `DLC.GetStatus()`.
+**Version** set in Build Game; a cooked DLC was packaged for another platform; the protection
+of the DLC does not match the game's ([10.2](#protect-content)); an archive was not copied
+completely. Scripts get the same verdict from `DLC.GetStatus()`.
+
+**A build with Protect Content stops before it starts.**
+The project's `Config/ContentKey.json` is missing or damaged, and the Build Game panel says so under
+the checkbox. Restore the file from git or a backup: every protected build and DLC of the game must
+use the same key. Only before the game is released, untick and tick **Protect Content** to create a
+new key ([10.2](#protect-content)). When the build stops later, at packing, the log lists the Lua
+files that do not compile.
 
 **DLC content ended up inside the base game.**
 A DLC's folder ships with the game unless **Exclude from the base game build** is ticked
@@ -3028,7 +3171,10 @@ detection and lag compensation therefore behave identically to a listen server.
 What this means in practice:
 
 - The process never suspends on focus loss, so a server can run unattended indefinitely.
-- Particle systems still advance, so FX lifetimes expire instead of accumulating.
+- Particle systems still advance, so FX lifetimes expire instead of accumulating. FX
+  components get their emitters and follow their entities as in a drawn game, so the FX
+  features gameplay can use — sensor overlaps, fluid contacts, fluids pushing bodies,
+  `IsFXFinished` — behave the same on the server.
 - The frame limiter still applies: with no target FPS configured a headless process runs at
   60 frames per second and sleeps between frames instead of spinning, so the server paces
   itself instead of burning a core.
@@ -3143,7 +3289,7 @@ Network.SetRendezvousServer("rv.mygame.com") -- host[:port], the port defaults t
 ```
 
 Web builds connect to `ws://<server>:7793`. A page served over HTTPS must use a secure socket:
-put a TLS reverse proxy (nginx, Caddy, …) in front of port 7793 and pass its address as the third
+put a TLS reverse proxy in front of port 7793 and pass its address as the third
 argument, for example `Network.SetRendezvousServer("rv.mygame.com", 7790, "wss://rv.mygame.com/rooms")`.
 The gateway reads the room code from the last path segment, so any path prefix works behind a
 proxy.

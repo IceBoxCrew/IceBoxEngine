@@ -2,7 +2,7 @@
                      IceBoxEngine - LICENSE AGREEMENT
 ================================================================================
 
-Version:        1.0.3
+Version:        1.0.4
 Effective date: 2026-09-20
 Applies to:     IceBoxEngineEditor, IceBoxEngineLauncher, IceBoxEngineUpdater,
                 IceBoxEngineRuntime, and everything distributed with them
@@ -437,7 +437,7 @@ particular force.
 12.4 Platform SDKs. Where you enable a feature that pulls in a Google or other
      platform SDK into your Product, that SDK is licensed to you directly by
      its owner under its own terms and is not covered by this License.
-     THIRD_PARTY_NOTICES.txt, Section 14, lists those SDKs and the obligations
+     THIRD_PARTY_NOTICES.txt, Section 15, lists those SDKs and the obligations
      that come with them.
 
 --------------------------------------------------------------------------------

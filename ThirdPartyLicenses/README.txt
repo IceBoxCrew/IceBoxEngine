@@ -37,7 +37,7 @@ fmt.txt                   fmt                          MIT                  vcpk
 Lua.txt                   Lua                          MIT                  vcpkg: lua
 sol2.txt                  sol2                         MIT                  vcpkg: sol2
 glad.txt                  glad                         MIT                  vcpkg: glad
-curl.txt                  curl                         curl (MIT/X11)       vcpkg: curl
+curl.txt                  curl                         curl (MIT/X11)       vcpkg: curl         (updater; Http module on Linux)
 HarfBuzz.txt              HarfBuzz                     MIT (Old MIT)        vcpkg: harfbuzz
 md4c.txt                  md4c                         MIT                  vcpkg: md4c
 volk.txt                  volk                         MIT                  vcpkg: volk
@@ -63,6 +63,7 @@ basis_universal.txt       basis_universal              Apache-2.0           vcpk
 OpenSSL.txt               OpenSSL                      Apache-2.0           vcpkg: openssl
 FFmpeg.txt                FFmpeg                       LGPL-2.1-or-later    vcpkg: ffmpeg
 libsodium.txt             libsodium                    ISC                  vcpkg: libsodium
+Clipper2.txt              Clipper2                     BSL-1.0              vcpkg: clipper2
 libpng.txt                libpng                       libpng (PNG Ref Lib) vcpkg: libpng
 bzip2.txt                 bzip2                        bzip2 (BSD-like)     vcpkg: bzip2
 libvpx.txt                libvpx (VP8/VP9)             BSD-3-Clause (+pat.) vcpkg: libvpx       (VP9 encoder via FFmpeg)
@@ -79,6 +80,7 @@ ANGLE.txt                 ANGLE                        BSD-3-Clause         vcpk
 
 ethers-js.txt             ethers.js v6.17.0            MIT                  vendored: Tools/BuildSystem/BuildGame/Templates/Web/ethers.umd.min.js (embedded into the page of Web builds with Web3)
 miniaudio.txt             miniaudio                    Unlicense OR MIT-0   vendored: Source/Engine/ThirdLibrary/miniaudio.h
+earcut.txt                earcut (algorithm)           ISC                  ported: Source/Engine/Core/Geometry.cpp (polygon triangulation of the Geometry module, Draw.Polygon and collision polygons)
 ImGuiColorTextEdit.txt    ImGuiColorTextEdit           MIT                  vendored: Source/Engine/ThirdLibrary/ImGuiColorTextEdit
 MoltenVK.txt              MoltenVK                     Apache-2.0           vendored: fetched by Tools/BuildSystem/BuildEngine/fetch_moltenvk.sh (macOS/iOS)
 NotoFonts-OFL.txt         Noto Sans + Noto Emoji       OFL-1.1              bundled: Config/Fonts/NotoSans*.ttf, Config/Fonts/NotoEmoji-Regular.ttf (editor only)
@@ -153,7 +155,7 @@ project by the developer. None of these are shipped inside IceBoxEngine, so
 they carry no license file in this directory; they are licensed directly to
 the developer under Google's own terms. The resulting attribution and privacy
 duties fall on the developer of the game. See THIRD_PARTY_NOTICES.txt
-section 14 for the full list and the specific obligations.
+section 15 for the full list and the specific obligations.
 
 ------------------------------------------------------------------------
 LINUX PACKAGING COMPONENTS (NOT REDISTRIBUTED HERE)
@@ -165,7 +167,7 @@ runtime from the AppImage project on their own machine. Neither is shipped
 inside IceBoxEngine and neither has a license file in this directory. The
 runtime binary does become part of every .AppImage produced, so the developer
 who ships one is redistributing it and inherits its notice obligations. See
-THIRD_PARTY_NOTICES.txt section 15.
+THIRD_PARTY_NOTICES.txt section 16.
 
 ------------------------------------------------------------------------
 NOTES
@@ -193,7 +195,7 @@ NOTES
   carries no copyleft component at all. See THIRD_PARTY_NOTICES.txt section 7.
   The one thing that can add a copyleft component to a game without passing through
   us is the optional .AppImage packaging format, whose runtime the developer's own
-  machine fetches from the AppImage project; THIRD_PARTY_NOTICES.txt section 15
+  machine fetches from the AppImage project; THIRD_PARTY_NOTICES.txt section 16
   explains what that means and what it leaves for the developer to do.
 - SheenBidi (Apache-2.0) provides the Unicode Bidirectional Algorithm on every
   platform and is statically linked everywhere. It replaced GNU FriBidi (LGPL-2.1),

@@ -2,7 +2,7 @@
 
 ## Full documentation in English
 
-### Actual for R-1.0.3 Version
+### Actual for R-1.0.4 Version
 
 > **IceBoxEngine** ships as a single editor application: a dockable, multi-panel
 > workspace built on Dear ImGui where you build levels, place and edit entities,
@@ -139,7 +139,7 @@ A fresh editor window has five regions:
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ File Edit Window Tools Help │ Q E R │ 🔊 100% ▦ │ Screenshot Pause PLAY Eject │  ← Menu bar + toolbar
-│                             │ Remote Preview │ MyNewGame       Release 1.0.3 │
+│                             │ Remote Preview │ MyNewGame       Release 1.0.4 │
 ├───────────────────────────────────────────────────┬──────────────────────────┤
 │                                                   │  Level Outliner          │
 │                                                   │  World Settings          │  ← Right dock
@@ -216,6 +216,7 @@ folder), so every project keeps its own layout, panels and settings:
 | `Config/Editor.json` | Which panels are open, the list of open asset editors, the console preferences (auto-scroll, timestamps, word wrap, regex, collapse repeats, level mask, buffer limit), the gizmo mode, grid visibility, the per-level debug overlay flags, the editor audio monitor volume/mute and the editor's audio output device, **Update All Assets on Play**, **Auto-Compile on Play**, and every Build Game / DLC Packager field. |
 | `Config/Engine.json` | Everything on the [Preferences](#10-preferences) tabs except collision groups and the start level — window, rendering, optimization, audio, accessibility and network defaults. Shipped games read the same file. |
 | `Config/CollisionGroups.json` | The collision group names and the collision matrix ([Preferences → Collision](#103-collision)). |
+| `Config/ContentKey.json` | The content key of a game built with **Protect Content**. The editor writes it once, when the option is first ticked, and never ships it with the game; keep it with the project in git and back it up ([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)). |
 | `<Project>.iceproject` | The project manifest. `StartScene` is the project's start level — the level game builds start on and the editor opens with the project. By default the editor keeps it on the level you have open; with `UseCurrentLevelAsStartScene` off it holds the level picked in [Preferences → Engine → Start Level](#101-engine). The editor also refreshes `EngineVersion` when you open the project. |
 
 `Config/Editor.json` is written **automatically every 5 seconds** and again on
@@ -773,9 +774,11 @@ the same call closes the application.
 > and the listener back to the gameplay camera or to the cinema that is playing.
 
 > **Editing while playing.** With the camera **ejected**, you can select and move
-> entities during Play mode; the gizmo writes straight into the live simulation
-> (and syncs the physics body for translate and rotate). Remember that these edits
-> are discarded when Play stops.
+> entities during Play mode; the gizmo and the Transform fields of the Properties
+> panel write straight into the live simulation. Moving or rotating carries the
+> physics body there together with its separate collider bodies, and scaling rebuilds
+> the colliders for the new size. Remember that these edits are discarded when Play
+> stops.
 
 > **Live World Settings.** Editing a World Settings override during Play applies it
 > to the running world immediately, so you can tune gravity or lighting while the
@@ -847,12 +850,15 @@ viewport, so scrolling another panel never moves the camera.
 
 | Input | Result |
 | ----- | ------ |
-| **Left-Click** | Select the topmost entity under the cursor. Hit-testing uses the entity's **visual bounds** (sprite, flipbook or tilemap instances, else a default box), and the winner is the candidate with the **highest Transform Z**. |
+| **Left-Click** | Select the topmost entity under the cursor. Hit-testing uses the **drawn shapes** of the entity's visible parts — sprites, flipbooks, tilemaps, skeleton slots and decals — with their rotation, pivot, flip, scale and Sliced/Tiled size (a part without a picture counts as its grey placeholder box); an entity without such parts uses a default box turned with the entity. Hidden entities and hidden parts are skipped, and the winner is the candidate whose part under the cursor has the **highest Z**. |
 | **Ctrl + Click** | **Toggle** the clicked entity in the multi-selection — clicking a selected entity removes it. |
-| **Left-Click + Drag** | Draw a **marquee** rectangle; every entity whose bounds overlap it is selected (hold `Ctrl` to add to the current selection). Skeleton meshes are included in the marquee test. |
+| **Left-Click + Drag** | Draw a **marquee** rectangle; every entity whose visible parts (the same shapes) touch it is selected (hold `Ctrl` to add to the current selection). The marquee is the rectangle drawn on the screen, also when the view is rolled. |
 | **Click on empty space** | Clears the selection — unless the click lands inside a placed **view** volume (post-process or nav-grid bounds) or within the marker box of a **cinema** volume, in which case that world asset is selected instead. |
 
 A drag shorter than 5 px counts as a click, so small hand jitter still selects.
+Every selected entity is outlined by a frame turned with the entity: the smallest
+rectangle in the entity's own axes around all its visible parts (around all of its parts
+when none of them is visible, and the default box when it has none).
 The selection is shared with the [Level Outliner](#6-the-level-outliner) and drives
 the [Properties](#7-the-properties-panel) panel. Clicking in the viewport also
 clears any Content Browser selection.
@@ -935,13 +941,13 @@ viewport are skipped. The functions are part of the runtime debug API listed in 
 
 ### 5.8 Debug overlays in the viewport
 
-The **Statistics** panel's *Debug* section holds ~23 overlay toggles that draw into
+The **Statistics** panel's *Debug* section holds ~24 overlay toggles that draw into
 the viewport — colliders, nav grid, entity markers, light radii, audio ranges (the min/max
 distance circles of 3D sound sources and their cone edges),
-camera frustum, joints, physics contacts, sleeping bodies, velocity vectors,
+camera frustum, joints, physics contacts, sleeping bodies (and the settled areas of FX fluids), velocity vectors,
 tilemap grid, FX/widget bounds, Z-depth colouring, wireframe, freeze culling, plus
 an advanced group (shadow maps, shadow edges, light heatmap, nav-grid heatmap, AI
-state/perception/paths).
+state/perception/paths/avoidance).
 
 Two things are worth knowing from the editor's side:
 
@@ -1067,15 +1073,15 @@ own fields, open by default. The available component types are:
 
 | Component | Purpose |
 | --------- | ------- |
-| **Transform** | Position, scale, rotation (the spatial root of every entity). |
-| **Sprite Renderer** | Draws one or more sprites, with material/shading/blend/tint and per-instance transforms. |
-| **Flipbook** | Plays frame-by-frame sprite animations. |
+| **Transform** | Position, scale, rotation (the spatial root of every entity) and the switches of the whole entity: **Enabled** turns it off — in Play a disabled entity and its children are hidden and stop, see [Lua API → Disabling an entity](LuaAPI-EN-DOC.md#disabling-an-entity) — while **Visible** and **Render In Game** show it in the editor and in Play. |
+| **Sprite Renderer** | Draws one or more sprites, with material/shading/blend/tint, per-instance transforms and a draw mode — `Simple`, `Sliced` (9-slice) or `Tiled` — with its own size in pixels (see [Assets → Component reference](Assets-EN-DOC.md#4171-component-reference)). |
+| **Flipbook** | Plays frame-by-frame sprite animations, with the same draw modes as sprites. |
 | **Animator** | Drives flipbooks from an Animation state machine (`.ice_animation`). |
 | **Skeleton** | 2D skeletal animation (bones, slots, skins, IK, physics bones, hair, cloth). |
 | **Tilemap Renderer** | Renders a tilemap (`.ice_tm`), optionally generating collision. |
 | **Camera** | A game camera (primary flag, zoom, viewport rect, player index for split-screen). |
 | **Rigidbody** | Box2D body (Static / Kinematic / Dynamic) with mass, damping, gravity scale, bullet (CCD), sleep. |
-| **Collider** | Box / Circle (sphere) / Capsule shapes with physics material, sensors, one-way, and collision groups. |
+| **Collider** | Box / Circle (sphere) / Capsule shapes and Polygon / Chain outlines drawn point by point, with physics material, sensors, one-way, and collision groups. |
 | **Destructible** | Breakable geometry that fractures on impact, on damage or from script — into rectangles, triangles, shards or splinters, with debris that can keep breaking into smaller pieces. |
 | **Audio** | One or more sound sources (2D or spatial 3D). Each instance can be previewed, takes its group, volume, pitch, loop and 3D settings from the sound asset unless overridden, and chooses whether its sound stops when the entity is destroyed. |
 | **FX** | A particle system instance (`.ice_fx`). |
@@ -1391,7 +1397,23 @@ the editor opens it when you open the project from the launcher.
 
 Window and top-level performance:
 
-* **Window Width / Height**, **Target FPS** (1–240).
+* **Window Width / Height**, **Target FPS** (0–500, 0 = no limit) — the frame cap of the game and of the editor
+  itself. With VSync on it only matters below the display's refresh rate, and on the Web it does not apply: the
+  browser paces frames there. During Play, `Settings.SetFPSLimit` changes the cap, and Play start and Stop bring
+  back the value set here.
+* **Max Delta Time** (0.01–1 s, 0.1 s by default) — the longest step of game time one frame may take. A longer
+  frame — a freeze, a level load, a slow device — counts as only this long, so the game slows down for that moment
+  instead of jumping ahead: scripts, physics, animations, FX, tweens, timers, coroutines and widgets get the same
+  shortened step on every platform, the Web included, in Play and in a built game. `GetFPS`, `GetFrameTime`, the
+  profiler, Adaptive Quality and networking keep the real frame time. Saved as `Engine.MaxDeltaTime` in
+  `Config/Engine.json` and applied as soon as you press **Apply**
+  ([Engine → Time, pause & suspend](Engine-EN-DOC.md#26-time-pause--suspend)).
+* **Resizable Window**, **Minimum Window Width / Height** (0 = no limit), **Always on Top** and **Confine Cursor to
+  Window** — how the window of a built game starts out. They are stored in `Config/Engine.json` (`WindowResizable`,
+  `WindowMinWidth`, `WindowMinHeight`, `WindowAlwaysOnTop`, `ConfineCursor`) and are not applied to the editor. A
+  platform that cannot do one of them skips it — always-on-top under Wayland, all of them on the Web, phones and
+  Xbox. Scripts change them at runtime with the `System` window functions and `SetCursorConfined`
+  ([Lua API → System](LuaAPI-EN-DOC.md#77-system--operating-system-and-window)).
 * **Render Scale** (1–200 %) — internal resolution multiplier (upscale/downscale).
 * **VSync**, **Low Latency Mode**, **Project Pre-Warm on Startup** (warm caches at
   load).
@@ -1422,6 +1444,11 @@ Window and top-level performance:
   Very High (96000 Hz).
 * **Custom Cursor** — a `.ice_sprite` or `.ice_flipbook`, its hotspot X/Y, and a
   scale (0.5–10). It is applied when Play mode starts and in the shipped game.
+* **Rich Text → Text Icon Folder** — `Content/UI/Glyphs` by default. The folder where `<icon=name>` and the button
+  glyphs of `<action=…>` in [text markup](LuaAPI-EN-DOC.md#83-richtext--text-markup) are looked up by file name
+  (`name.ice_sprite`, `name.ice_flipbook`, `name.png`). Scripts can switch it while the game runs
+  (`RichText.SetIconFolder`); Play start and Stop bring this value back. Saved as `Engine.TextIconFolder` in
+  `Config/Engine.json`.
 * **Scripting → Allow Lua Native Modules and Bytecode** — off by default. When on, every
   Lua script, players' mods included, can load native libraries (`package.loadlib`, C modules
   through `require`) and precompiled bytecode, so a mod can run any program on the player's
@@ -1433,9 +1460,40 @@ Window and top-level performance:
   in `Config/Engine.json`. Existing VMs keep their seed; restart the editor or game to apply
   the setting to both. With the same build and insertion history, `pairs` repeats the order
   of numeric/string keys. This does not guarantee full cross-platform determinism; table/function
-  keys still depend on addresses. Seed the random generator separately, and remember that
-  `table.sort` remains unstable. Fixed hashing weakens protection against deliberately colliding
+  keys still depend on addresses. Seed the random generator separately; `table.sort` is stable in
+  every machine anyway. Fixed hashing weakens protection against deliberately colliding
   keys. See [Lua API → Deterministic Lua and table traversal](LuaAPI-EN-DOC.md#deterministic-lua-and-table-traversal).
+* **Scripting → Mods Are Started by the Game** — off by default. When on, the engine still finds
+  mods, lists them in the `Mods` API and saves which ones are enabled, but never runs a mod itself:
+  the game loads the files of the mods it chooses into an environment of its own, so mod code
+  reaches only what the game gives it. Plugins players put into their own `Plugins/` folder
+  (macOS, iOS) are not loaded either. Takes effect at the next Play. Saved as
+  `Engine.GameStartsMods` in `Config/Engine.json`. See
+  [Lua API → Mods started by the game](LuaAPI-EN-DOC.md#mods-started-by-the-game).
+* **Scripting → Content Reads Game Scripts** — off by default. When on, `Content` also reads the
+  game's own code — `.lua` and `.luac` files, and classes, widgets, levels and effects whole, whose
+  data `ReadJson` otherwise returns without the code — for an open game that shows its code, teaches
+  programming or gives modders templates; every script, players' mods included, can then read it.
+  Scripts in mod folders are readable either way, and a pak encrypted by **Protect Content** never
+  gives out its code, even with this on. Saved as `Engine.ContentReadsGameScripts` in
+  `Config/Engine.json`; scripts cannot change it. See
+  [Lua API → Content](LuaAPI-EN-DOC.md#content--reading-the-games-own-files).
+* **Scripting → Input Simulation in Builds** — off by default. When on, a built game accepts the simulated keys,
+  mouse, gamepads, touches and actions of the Lua `InputSim` table — for automated tests on phones, the Web or a
+  console. In Play in the editor `InputSim` and the Python `inputsim` module always work, whatever this says. Leave it
+  off in a release: with it on, every script that reaches `InputSim`, players' mods included, can press keys and
+  buttons for the player. Read when the game starts. Saved as `Engine.InputSimulationInBuilds` in
+  `Config/Engine.json`; scripts cannot change it. See
+  [Lua API → Input simulation](LuaAPI-EN-DOC.md#input-simulation--automated-tests-inputsim).
+* **Network → Allow Plain HTTP** — off by default. While it is off, the `Http` module refuses plain
+  `http://` addresses on every platform and only `https://` works; turn it on for a test server on the
+  local network or an old service without `https://`. When on, game builds for Android, iOS and macOS
+  also lift the system block on unencrypted traffic (Android `usesCleartextTraffic`, iOS and macOS
+  `NSAllowsArbitraryLoads`, which App Store review asks you to justify); a web page opened over
+  `https://` still cannot reach `http://` addresses. Requests over `http://` are not encrypted, so the
+  panel shows a warning while the setting is on. Takes effect as soon as it is applied, also during
+  Play. Saved as `Engine.AllowPlainHttp` in `Config/Engine.json`; scripts cannot change it. See
+  [Lua API → Plain HTTP](LuaAPI-EN-DOC.md#plain-http).
 
 ### 10.2 Physics
 
@@ -1548,6 +1606,21 @@ Global rendering defaults (a level can override these in
   colliders-block-shadows); **Ray Tracing** (when supported); **Directional Light**
   (enable, cast shadows, color, intensity, direction).
 * **Clipping Planes** (Near / Far) and the **Clear Color** (background).
+* **Render Layers** — **Layer Names** lists the 32 render layers. Layer 0 is always
+  **Default**; give the others names (unused ones stay empty, names are unique and ignore
+  letter case). Objects are put on layers in their **Render Layers** field and every
+  camera chooses which layers it draws — see
+  [Graphics → Render layers and render to texture](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture).
+  Objects store layer numbers, so renaming a layer keeps them on it. The names are saved
+  in `Config/Engine.json` → `Rendering` → `RenderLayers`.
+* **Pixel Perfect** — **Enabled** draws the game at a fixed **Virtual Resolution**
+  enlarged by a whole number (Play and builds only). **Method**: **Low-resolution buffer**
+  (pixelated rotation and scaling) or **Full resolution** (the camera and objects snap to
+  the game pixel grid, rotation stays smooth). **Fill**: **Bars** in the **Bar Color**
+  or **Expand view** to the window. **Screen UI** in **Full resolution** or **Virtual
+  resolution**, and **Smooth Camera** to scroll by screen pixels. The settings are saved
+  in `Config/Engine.json` → `Rendering` → `PixelPerfect` — see
+  [Graphics → Pixel-perfect rendering](Graphics-EN-DOC.md#112-pixel-perfect-rendering).
 
 The full meaning of each is in the
 [Graphics, Rendering & Physics](Graphics-EN-DOC.md) document.
@@ -1561,6 +1634,10 @@ Tuning knobs for the renderer and memory:
 * **Batching** — max quads / particles / instances per batch.
 * **Texture Slots** — max texture units for the GL and GLES backends.
 * **Lighting Limits** — max active point lights.
+* **Cameras Rendering to Textures** — **Max Cameras per Frame**: how many cameras with a
+  Render Target may draw in one frame (default 4, `0` = no limit); when more are due,
+  the ones that waited longest go first. Applies at once; games can change it with
+  `Settings.SetMaxTargetCamerasPerFrame`.
 * **Debug** — the debug vertex buffer size.
 * **Texture Atlas** — atlas page size, max sprite size, max texture size. Below the two
   atlas sizes the tab shows how much VRAM one page uses, warns when the page size is
@@ -1655,6 +1732,23 @@ Deuteranopia / Tritanopia / Achromatopsia) with strength; a
 **Game Speed** (0.25×–2×, applied to gameplay delta time); and **Force Mono Audio**.
 These settings are exposed to games so they can honor the player's accessibility
 choices.
+
+The colour pass applies the tone first — Saturation, Contrast, Brightness, Gamma — and then
+the **Colorblind** correction of the resulting colours. **Filters on UI** decides which of
+these filters also reach the interface drawn after post-processing — script `Draw`
+geometry on the `overlay` layer, widgets that are not *Post Processed*, the on-screen
+keyboard and the cinema overlay: **None**, **Colorblind Correction Only** (gamma,
+contrast, brightness and saturation stay on the world — a brightness setting that leaves
+the HUD as designed) or **All Filters** (the default). Widgets marked *Post Processed* are
+part of the scene and always get every filter, and so do full-screen videos that are not
+post-processed. The filters the world shares with the interface run once over the
+finished frame — world, videos and UI together — so translucent panels, fades and the
+edges of text are corrected exactly like the rest of the picture. The **Field of View**
+lens never bends the interface. The bars around a pixel-perfect game image and the
+split-screen dividers stay as they are, and cameras that render into a texture get no
+accessibility filters. The editor recolours its own interface with all active filters.
+Games change the choice at run time with `Settings.SetUIFilters`
+([Lua API → Accessibility](LuaAPI-EN-DOC.md#accessibility)).
 
 **Field of View** is a lens, not a camera frustum. The 2D camera stays
 orthographic, so culling, lighting, physics and screen-to-world math are all
@@ -1913,9 +2007,10 @@ same server and reflects the connection state.
   continue, `F10` / `F11` / `Shift+F11` step over / into / out.
 * **Viewport** — gizmos (`Q/E/R`), camera (`RMB+WASD`, scroll, `Shift+Scroll`),
   mouse (LMB select, RMB context menu).
-* **Tilemap Editor** — paint/erase/fill/pick, region/stamp, tile rotation
-  (`Q`/`E`, `Ctrl+Q`/`Ctrl+E`), tile span (`Shift+W/A/S/D`, `Shift+Wheel`) and
-  `Ctrl+S` (see the Tilemap Editor in [Assets](Assets-EN-DOC.md)).
+* **Tilemap Editor** — paint/erase/fill/pick (tiles, or terrains in the Terrains mode
+  of the palette), region/stamp, tile rotation (`Q`/`E`, `Ctrl+Q`/`Ctrl+E`), tile span
+  (`Shift+W/A/S/D`, `Shift+Wheel`) and `Ctrl+S` (see the Tilemap Editor in
+  [Assets](Assets-EN-DOC.md)).
 * **Documentation** — the documentation reader: search (`Ctrl+F`, `Ctrl+Shift+F`,
   `Enter`/`F3`), history (`Alt+←`/`Alt+→`), scrolling, selecting and copying text,
   and text size (`Ctrl+Scroll`, `Ctrl+0`) — see [13.2](#132-documentation).
@@ -2181,12 +2276,20 @@ Cut / Paste / Select All (see [Assets](Assets-EN-DOC.md)).
 | `Enter` | Confirm (New Level) |
 | `Esc` | Cancel / close |
 
+**Tileset Editor**, Terrains mode (see [Assets](Assets-EN-DOC.md#46-tileset-ice_ts))
+
+| Shortcut | Action |
+| -------- | ------ |
+| `LMB` | Mark the center, side or corner under the cursor with the selected terrain |
+| `RMB` | Clear the mark under the cursor |
+| `Shift+LMB` | Mark the whole tile |
+
 **Tilemap Editor** (see [Assets](Assets-EN-DOC.md))
 
 | Shortcut | Action |
 | -------- | ------ |
-| `LMB` / `RMB` | Paint / erase |
-| `Alt+LMB` / `Alt+RMB` | Fill / pick |
+| `LMB` / `RMB` | Paint / erase (tiles, or terrains in the Terrains mode) |
+| `Alt+LMB` / `Alt+RMB` | Fill / pick (tile or terrain) |
 | `Shift+RMB` / `Shift+LMB` | Select region / stamp |
 | `Q` / `E` | Rotate the brush counter-clockwise / clockwise |
 | `Ctrl+Q` / `Ctrl+E` | Rotate the tile under the cursor counter-clockwise / clockwise |

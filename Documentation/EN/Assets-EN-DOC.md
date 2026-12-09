@@ -2,7 +2,7 @@
 
 ## Full documentation in English
 
-### Actual for R-1.0.3 Version
+### Actual for R-1.0.4 Version
 
 > **IceBoxEngine** organizes every piece of game data — textures, sounds, sprites,
 > materials, tilemaps, particle effects, UI, cutscenes, AI and more — as **assets**
@@ -238,11 +238,17 @@ transparent:
   paks can shadow base content).
 * Every read tries mounted paks first, then resolves through the redirector registry,
   then falls back to a loose file on the platform file system.
+* A game built with **Protect Content** mounts only paks encrypted with its own content key
+  (IcePak version 2) and decrypts every file as it reads it; an unencrypted pak, or one packed
+  with another key, is skipped
+  ([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)).
 
 This is why the *same* asset-loading code works whether you run loose in the editor,
 ship loose files, or ship a packed `Content.icepak`. The IcePak format and packing
 options are covered in
-[Profiling & Building Games](Profiling-And-Building-EN-DOC.md).
+[Profiling & Building Games](Profiling-And-Building-EN-DOC.md). Scripts read the game's own
+data files through the same layer with
+[`Content`](LuaAPI-EN-DOC.md#content--reading-the-games-own-files).
 
 ### 2.5 External changes & auto-refresh
 
@@ -265,7 +271,8 @@ When a file is **created, modified or deleted**, the editor:
 * refreshes the asset manager, so open editors, thumbnails and the viewport pick up the new
   contents;
 * reloads every class instance in the open level, so an edited class updates in place;
-* reloads the game localization tables when a `.ice_localization` changed;
+* reloads the game localization tables when a `.ice_localization` changed — during Play too,
+  keeping the game's language and the tables it loaded with `LoadLocalization`;
 * lists the change in a small floating **File Changes** window (`Created` / `Modified` /
   `Deleted` and the file name). Each line stays for 5 seconds, **Clear** empties the list
   and closing the window dismisses it; the window only appears outside Play mode.
@@ -449,7 +456,8 @@ real settings, so a thumbnail looks the way the asset does in the game and in it
   are captured at their fullest moment), and the effect plays live while you hover it;
   one-shot effects start over when they finish.
 * **Materials** and **material instances** show the real compiled shader on the material
-  preview surface (post-process materials over the preview scene), with the material's
+  preview surface (post-process materials and materials that sample Scene Color over the
+  preview scene), with the material's
   textures and parameter values — including the instance's overrides — and a preview light
   for Lit materials. Materials that change over time animate while you hover them.
 * **Decals** are drawn like in the Decal Editor: the first texture variant (its source
@@ -819,13 +827,13 @@ selections:
 | Kind | What you can bulk-edit |
 | ---- | ---------------------- |
 | **Textures** | The full `.ice_texture` sidecar: min/mag filter, anisotropy, wrapping and border color, mipmaps and LOD bias, sRGB, premultiplied alpha, max size, pixel format, compression, atlas (turning it on also sets the wrap to Clamp to Edge, as in Texture Settings). |
-| **Sprites** | Pivot (X/Y and the nine presets), material mode and the built-in shading/blend/alpha clip. Collision physics — density, friction, restitution, sensor, one-way and its direction, contact/sensor/hit/pre-solve events, collision group and mode — is applied only to sprites that have a collision polygon (the panel shows how many). |
+| **Sprites** | Pivot (X/Y and the nine presets), the 9-slice border (left, top, right, bottom), material mode and the built-in shading/blend/alpha clip. Collision physics — density, friction, restitution, sensor, one-way and its direction, contact/sensor/hit/pre-solve events, collision group and mode — is applied only to sprites that have a collision polygon (the panel shows how many). |
 | **Sounds** | The whole `.ice_sound` definition: group, volume, pitch, pan and their random variation; loop, fades, trim and loop region; variation mode; voices (priority, max instances, steal mode, retrigger cooldown); game pause / time scale; 3D (attenuation, distances, rolloff, doppler, panning, occlusion, cone); the complete effect chain with every parameter (low/high/band pass, low shelf, peak, high shelf, distortion, bitcrusher, compressor, modulation, tremolo, delay, reverb, stereo width); loading & cooking. |
 | **Flipbooks** | Default FPS, **Set from FPS** (sets every frame duration from each flipbook's own FPS), loop, material mode and the shading/blend/alpha-clip overrides. |
 | **Tilesets** | Tile size, shading/blend/alpha clip, and the settings of every tile that has tile data: shadows, collider, destructible fragments, sensor, one-way, collision events, physics material, collider mode, collision group and mode. |
 | **Tilemaps** | Tile size, coordinates display, chunking and chunk size, and the animated tiles: playback speed plus the same shadow/collision/physics settings as tileset tiles. |
-| **Classes** | Every component by type: Transform, Stencil, Replication, Rigidbody, Camera, Animator, Skeleton, Destructible and AI, plus all instances of Sprite, Flipbook, Tilemap, Audio, FX, Widget, Point Marker, Decal, Joint and Class Component, box/sphere/capsule colliders, point and spot lights. In child classes, components show their effective (inherited) values and an edit is stored as an override, exactly like in the Class Editor; inherited instances are edited in the parent class. |
-| **Widgets** | Canvas settings (size, desired size, scale with screen, stretch mode, safe area, pausing with the game) and every element grouped by type: transform, appearance and lighting, text, value and fill, check/toggle state, 9-slice, layout, scroll view, size box, throbber, switcher, tooltip, interaction and state colors. In child widgets, inherited elements are included where the child already overrides them. |
+| **Classes** | Every component by type: Transform, Stencil, Replication, Rigidbody, Camera, Animator, Skeleton, Destructible and AI, plus all instances of Sprite, Flipbook, Tilemap, Audio, FX, Widget, Point Marker, Decal, Joint and Class Component, box/sphere/capsule/polygon/chain colliders, point and spot lights. In child classes, components show their effective (inherited) values and an edit is stored as an override, exactly like in the Class Editor; inherited instances are edited in the parent class. |
+| **Widgets** | Canvas settings (size, desired size, scale with screen, stretch mode, safe area, pausing with the game) and every element grouped by type: transform, appearance and lighting, text (with rich text, spacing, shadow, fitting and typewriter), value and fill, check/toggle state, 9-slice, layout, scroll view, size box, throbber, switcher, tooltip, interaction and state colors. In child widgets, inherited elements are included where the child already overrides them. |
 | **FX** | Emitter settings (enabled, duration, loop, start delay, max particles, warm-up, simulation stages and mode, transform) and every module grouped by type with all of its parameters — spawning, initial values, forces, orbit, noise, attractor, collision, light, fluid, renderers, stretch, kill conditions, events, curl noise, vortex, wind, speed-based size/color, density, springs, particle collision, conditional and sub-FX. |
 | **Decals** | Appearance, rotation, lifetime and placement of the selected decal assets, plus the weight and source rect of every texture variant inside them. |
 | **Fonts** | The `.ice_font` switches: **Antialiased**, **Nearest Filter**, **Bold**, **Italic** and **Keep Ranges in Auto-subset**. Default size, character ranges and atlas size stay per font — they depend on the font and the languages it covers, so change them in the Font Editor. |
@@ -1137,6 +1145,7 @@ The font sidecar (`FontSettings`) controls glyph atlas generation:
 | **Antialiased** | Smooth glyph edges. |
 | **Nearest Filter** | Crisp/pixel font rendering. |
 | **Bold / Italic** | Synthetic styles for a family that has no real Bold or Italic file: **Bold** thickens every glyph by about 1/24 of the font size (the advance grows with it, so letters do not run into each other) and **Italic** slants every glyph by about 12°. They apply wherever the font draws — widgets, `Draw.Text`, the system font, the Font Editor preview. A real Bold or Italic file of the family still looks better. |
+| **Bold File / Italic File / Bold Italic File** | **Style Files** in the Font Editor: other font files of the same family used where [text markup](LuaAPI-EN-DOC.md#83-richtext--text-markup) asks for `<b>`, `<i>` or both, in widgets and in `Draw.Text`. Without a file that style is drawn from this font, bolder or slanted like **Bold** / **Italic** above; a file that cannot be loaded writes a warning and is replaced the same way. A style file is a font of its own: it uses its own sidecar when it has one, and the cooker cooks it like any font. |
 | **Char Range Start / End** | Codepoint range the font is declared to cover (default `32`–`1279`: Latin with its extended letters and the whole Cyrillic block). |
 | **Additional Ranges** | Extra codepoint ranges (e.g. CJK blocks, symbols). A new font starts with one, `8192`–`8959`: typographic punctuation and symbols — dashes, curly quotes, ellipsis, currency signs, `№`, `™`, arrows, math signs. Ranges go up to `1114111` (U+10FFFF), so emoji and the other supplementary-plane blocks fit too. |
 | **Keep Ranges in Auto-subset** | Off by default. With **Font Mode = Auto-subset** a build keeps only printable ASCII and the characters found in the project's text; turn this on for a font that shows text made while the game runs (console, player names, chat), and it keeps every range declared above as well. See [Profiling & Building Games → 9](Profiling-And-Building-EN-DOC.md#9-asset-cooking). |
@@ -1208,7 +1217,8 @@ give thick outlines an opaque color.
 > preview. At runtime extra pages are added automatically, but a larger
 > **Atlas Width/Height** still saves page switches for glyph-heavy scripts.
 
-> With **Font Mode = Auto-subset** the cooker trims every font to printable ASCII plus the
+> With **Font Mode = Auto-subset** the cooker trims every font to printable ASCII, the "…" that
+> ends text cut by an **Ellipsis** overflow, plus the
 > characters it finds in your project's text, whatever ranges the font declares — a font
 > set up with the `Japanese`, `Korean` or `All languages` preset ships only the glyphs your
 > game really uses. Text made at runtime is invisible to that scan: tick **Keep Ranges in
@@ -1250,7 +1260,7 @@ script plays it **full screen**:
 
 | Setting | Default | Notes |
 | ------- | ------- | ----- |
-| **Is Post Processed** | Off | **On** draws the video inside the scene, so it receives the active post-processing (bloom, colour grading, vignette …). **Off** composites it after post-processing, keeping its original colours. |
+| **Is Post Processed** | Off | **On** draws the video inside the scene, so it receives the active post-processing (bloom, colour grading, vignette …). **Off** composites it after post-processing, keeping its original colours; the player's accessibility colour filters apply either way. |
 | **Is Lit** | Off | **On** shades the video with the scene lighting and 2D shadows, the same way lit screen-space UI is shaded. **Off** shows it at full brightness. |
 
 A script can override either setting for a single playback (the `Video.Play` options,
@@ -1292,16 +1302,17 @@ visual unit.
 | `TexturePath` | Source texture. |
 | `PivotOffset` | Normalized pivot (default center `0.5, 0.5`): `0, 0` is the bottom-left corner, `1, 1` the top-right. |
 | `SourceRect` | Sub-rectangle within the texture (for sheets), in pixels from the texture's top-left corner like any image rectangle. |
+| `Border` | 9-slice border in pixels of the region: `[Left, Top, Right, Bottom]`, default `[0, 0, 0, 0]`. These strips do not stretch when an instance uses the *Sliced* or *Tiled* draw mode: the corners keep their size and the edges stretch or repeat only along their length. Borders that do not fit the region shrink proportionally. |
 | `MaterialMode` | `Default` (engine material) or `Custom` (`MaterialPath`). |
 | `DefaultShadingMode` / `DefaultBlendMode` / `DefaultAlphaClipThreshold` | Default render attributes (see the shared note above). |
 | `AttachPoints[]` | Named local anchors (name, position, rotation) — e.g. *muzzle*, *hand* — for attaching effects or other entities. Positions are normalized like the pivot; rotation is in degrees, clockwise positive. |
-| `CollisionPolygon[]` | Convex/closed polygon for physics (up to 32 points), normalized like the pivot. |
-| Collision physics | `CollisionDensity`, `CollisionFriction`, `CollisionRestitution`, `CollisionIsSensor`, contact/sensor/hit/pre-solve event toggles, one-way platform flag + direction, collision group index, and the **collision mode** (`No Collision`, `Query Only`, `Physics Only`, `Query and Physics`). |
+| `CollisionPolygon[]` | Closed polygon for physics, convex or concave (up to 32 points), normalized like the pivot. It must not cross itself; at runtime it is split into convex pieces that cover exactly the outline. |
+| Collision physics | `CollisionDensity`, `CollisionFriction`, `CollisionRestitution`, `CollisionIsSensor`, contact/sensor/hit/pre-solve event toggles, one-way platform flag + direction (the instance's Flip X swaps `Left` and `Right`, its Flip Y `Up` and `Down`), collision group index, and the **collision mode** (`No Collision`, `Query Only`, `Physics Only`, `Query and Physics`). |
 
 The **Sprite Editor** is a preview on the left and the property list on the right:
 
 * **Preview** — shows the sprite (the `SourceRect` region, not the whole sheet) with the
-  pivot, attach points and collision polygon drawn on top. **Click** in the preview to set
+  pivot, attach points, collision polygon and border lines drawn on top. **Click** in the preview to set
   the pivot, **scroll** to zoom, **middle-drag** to pan; the footer reports the current
   zoom and pivot. With no texture assigned, the preview invites you to **drag a texture**
   onto it.
@@ -1309,6 +1320,11 @@ The **Sprite Editor** is a preview on the left and the property list on the righ
   (top-left … bottom-right).
 * **Source Rectangle** — `X / Y / Width / Height` in pixels, with **Reset to Full Texture**
   to clear the crop.
+* **Border (9-Slice)** — `Left / Top / Right / Bottom` in pixels of the region, **Show Border**
+  for the overlay and **Clear Border**. The orange border lines on the preview can be dragged
+  with the mouse; a border of `0` lies on the image edge, so grab the edge and pull it inward.
+  The border is used by sprite and flipbook instances drawn in the *Sliced* or *Tiled* mode
+  (see *Draw Mode* in the [component reference](#4171-component-reference)).
 * **Material** — `Default` or `Custom` (asset picker), plus the shared shading / blend /
   alpha-clip attributes.
 * **Attach points** — add, rename, position and rotate named sockets; each one is shown and
@@ -1372,8 +1388,8 @@ flipbook whose frames are those sprites in order.
 
 > **Re-slicing is non-destructive.** When a generated sprite file already exists, the
 > slicer loads it first and only rewrites the **texture path, source rect and pivot** — the
-> attach points, collision polygon, collision settings and custom material you authored are
-> preserved. Re-cutting a sheet after the artist tweaks it therefore does not throw your
+> attach points, collision polygon, collision settings, 9-slice border and custom material you
+> authored are preserved. Re-cutting a sheet after the artist tweaks it therefore does not throw your
 > setup away.
 
 ### 4.3 Flipbook (`.ice_flipbook`)
@@ -1392,6 +1408,9 @@ simplest way to animate.
 
 Create one quickly by selecting several sprites and choosing
 **Create Flipbook from Sprite(s)**, or from a GIF / Aseprite / spritesheet import.
+
+A flipbook instance drawn in the *Sliced* or *Tiled* mode takes the 9-slice border of the sprite of its
+**current frame**, so give all frames of such an animation the same border.
 
 **The Flipbook Editor** has three parts:
 
@@ -1662,8 +1681,13 @@ painting tilemaps.
   row. A tilemap cell whose number is past the last tile — after the map switched to a
   smaller tileset or texture, for example — draws nothing and casts no Contour shadow.
 * Per-tile **`TileData`** (keyed by tile index):
-  * **Collider** — on/off, **collider points** in **Polygon** or **Chain** mode.
-  * **Flags** — sensor, destructible, one-way (with direction).
+  * **Collider** — on/off, **collider points** in **Polygon** mode (a solid shape; on a tilemap
+    instance with **Seamless Collision** the solid tiles join one smooth outline) or **Chain**
+    mode (a hollow one-sided outline of this tile alone, solid from outside, never joined with
+    the neighbours).
+  * **Flags** — sensor, destructible, one-way (with direction, in the axes of the tilemap: the
+    instance's Flip X swaps `Left` and `Right`, its Flip Y `Up` and `Down`, and the tile's own
+    rotation does not turn it).
   * **Events** — contact / sensor / hit / pre-solve toggles.
   * **Physics material** — density, friction, restitution.
   * **Filtering** — collision group index and collision mode (`No Collision`,
@@ -1680,10 +1704,14 @@ painting tilemaps.
     per break, impact threshold, min size, force scale) so tile debris can keep breaking into
     smaller pieces.
   * An optional **data name/tag** you can read from script to identify the tile type.
+  * **Terrain** — the terrain set the tile belongs to, the terrain its center, sides and
+    corners show, and its **variant weight** (see *Terrains* below).
+* **Terrain sets** — groups of terrains for automatic tile picking (see *Terrains* below).
 
 **The Tileset Editor** shows the texture sliced into its grid on the left and the selected
 tile's properties on the right, under a block of tileset settings; dividers resize all three
-(the settings block starts exactly as tall as its content):
+(the settings block starts exactly as tall as its content). The **Tiles / Terrains** switch
+above the sheet chooses what you edit: the tiles themselves, or their terrains:
 
 * Set the **Tile Size**; the grid overlay updates live. Drag a texture in from the Content
   Browser to (re)assign it. **Zoom** the sheet and the collider preview independently.
@@ -1693,7 +1721,58 @@ tile's properties on the right, under a block of tileset settings; dividers resi
   keeps points on the pixel grid.
 * The remaining property groups match the `TileData` list above; hints explain when a
   setting has no effect (a shadow needs a collider, a sensor ignores physics response, and
-  chain colliders are open lines rather than solid shapes).
+  a chain collider is a hollow outline of the tile, solid only from outside and not merged
+  with its neighbours).
+* The **Terrain** group of a tile shows its terrain set and terrain, its **Variant Weight**
+  — how often it is picked among tiles that fit the same place equally well: a weight of 2
+  comes up twice as often as 1, and 0 only when nothing else fits — and **Remove From
+  Terrain Set**.
+
+**Terrains (autotiling).** A terrain set groups terrains — grass, dirt, water, rock — whose
+tiles fit together, and marks every tile of the set with the terrain its center, sides and
+corners show. The Tilemap Editor and Lua then pick the tile that fits each cell by itself and
+fix the cells around it when you paint (see the Tilemap Editor below and
+[Lua API → Terrains](LuaAPI-EN-DOC.md#terrains-autotiling)). A terrain set has:
+
+* **Name** — Lua finds the set by it.
+* **Mode** — which parts of a tile are matched:
+
+  | Mode | Matched | Typical use |
+  | ---- | ------- | ----------- |
+  | **Blob (Sides and Corners)** | center, sides and corners | One terrain over empty space — the ground of a platformer, walls: 47 tiles cover every case. |
+  | **Corners** | corners only | Smooth transitions between terrains, grass – dirt – water: 16 tiles for each pair of terrains. |
+  | **Edges (Sides)** | center and sides | Roads, pipes, fences, rivers: 16 tiles. |
+
+* **Cell Shape** — the projection of the maps the set is drawn for: **Square (Orthogonal)**,
+  **Isometric**, **Hexagonal, Pointy-top (Y)** or **Hexagonal, Flat-top (X)**, matching the
+  projection and hex orientation in the tilemap settings. Square and isometric cells have 4
+  sides and 4 corners, hexagonal ones 6 and 6. A set paints only maps of its own shape.
+* **Rotate Tiles** — automatic picking may also use rotated copies of the tiles (4 turns, 6 on
+  hexagonal maps), so one corner tile covers all four corners. Off by default, because art lit
+  from one side gives the rotation away.
+* **Terrains** — the terrains of the set in order, each with a name and a color that only
+  shows it in the editors.
+
+Switch the editor to **Terrains** to set them up: the panel on the right lists the terrain sets
+(**+ Add Terrain Set**, right-click a set to delete it) with the name, mode, cell shape and
+Rotate Tiles of the selected one, and its terrains (**+ Add Terrain**, the radio button picks
+the terrain to mark with, the swatch sets the color, **Remove** deletes it). On the sheet every
+tile of the set shows its marks as colored zones laid over the tile in the shape of the cell —
+a 3 × 3 grid of center, sides and corners for a Blob set, the center and four side wedges for
+an Edges set, four corner quarters for a Corners set, a diamond in the lower half of the tile
+for isometric sets and a hexagon for hexagonal ones; tiles outside the set are darkened.
+
+* **Left-click or drag** over a zone to mark it with the selected terrain; marking any zone of
+  a tile outside the set adds it to the set, with that terrain in its center.
+* **Right-click** clears a mark; clearing the center — or the last corner of a Corners tile —
+  takes the tile out of the set.
+* **Shift+Click** marks the whole tile with the terrain.
+
+Changing the mode or the cell shape keeps the marks that still apply: between square and
+isometric, or between the two hexagonal shapes, the sides and corners turn with the shape, and
+between square or isometric and hexagonal they are cleared; a Corners set switched to Blob or
+Edges gives each tile the terrain most of its corners show as its center. Removing a terrain
+clears its marks, and a tile left without its center leaves the set. Everything is undoable.
 
 **Tilesets without a file.** A script can also make a tileset while the game runs, from a
 texture it draws itself or from any image in Content, with the same per-tile data, and give a
@@ -1746,6 +1825,30 @@ several projections.
   erasing is an **Eraser** checkbox in the palette instead of a right-drag, a region is
   selected with two taps, and the canvas pans with two fingers and zooms with a pinch — see
   [The editor on Android](Editor-EN-DOC.md#the-editor-on-android).
+* **Terrain painting** — tick **Terrains** next to **Tiles** and **Animated** above the palette,
+  choose a **Terrain Set** of the active tileset (see *Terrains* in the Tileset section above)
+  and click a terrain. The tiles are then picked for you: each painted cell gets the tile of the
+  set that fits its neighbours, and the cells around it are fixed to match.
+
+  | Input | Tool |
+  | ----- | ---- |
+  | **Left-drag** | Paint the terrain. Cells skipped by a fast stroke are painted too. |
+  | **Right-drag** | Erase: empty the cells and fix the cells around them. |
+  | **Alt + Left-click** | Fill the connected area under the cursor that holds the same terrain — or is empty, or holds the same tile without terrain. |
+  | **Alt + Right-click** | Pick the terrain under the cursor as the brush. |
+
+  **Path** connects only the cells of a stroke that follow one another, so two roads drawn side
+  by side stay apart and a road crossing an old one keeps it; off, a painted cell connects to
+  every neighbour of the same terrain. The cell under the cursor is tinted with the terrain
+  color. Cells holding other tiles — another set or tileset, tiles without terrain, animated or
+  multi-cell tiles — are only replaced where you paint, and the edge of the map counts as the
+  same terrain. A set made for another cell shape than the projection of the map is marked so
+  in the panel and does not paint, and neither does a terrain the set has no tiles for yet.
+  When several tiles fit, their variant weights choose one the same way for the same cell every
+  time. Each stroke is one undo step. Saving a tileset in
+  the Tileset Editor updates the terrains the open Tilemap Editors paint with. The Android
+  **Eraser** erases terrains in this mode. The same painting is available to scripts — see
+  [Lua API → Terrains](LuaAPI-EN-DOC.md#terrains-autotiling).
 * **Tile Rotation** — the sidebar shows the current brush rotation in degrees plus the step
   index, with **CCW / CW / Reset** buttons next to the `Q` / `E` shortcuts. Rotation is a
   property of the *placed cell*, not of the tileset, so the same tile can sit at several
@@ -1961,12 +2064,34 @@ secondary pins (`Min`/`Max`, `Alpha`, `Exp`) are adapted to it.
 | **Linear Gradient** | `UV` | `Horizontal`, `Vertical` | The U and V coordinates as two 0→1 ramps. |
 | **Radial Gradient** | `UV`, `Center` (`0.5,0.5`), `Radius` (`0.5`) | `Result` (Float) | `1` at the center falling linearly to `0` at `Radius`. |
 | **World Position** | — | `XY` (Vector2), `X`, `Y` | The world-space position of the shaded pixel — for world-anchored patterns that do not swim when the object moves. |
-| **Screen UV** | — | `UV` (Vector2) | The pixel's normalized screen coordinate. |
-| **Pixel Size** | — | `Size` (Vector2), `Width`, `Height` | The render target's size in pixels — for one-pixel offsets, outlines and screen-space kernels. |
-| **Scene Color** | `UV` (Vector2) | `RGB`, `R`, `G`, `B`, `A` | Samples what has already been rendered behind this surface. The basis of glass, distortion and post-process materials. |
+| **Screen UV** | — | `UV` (Vector2) | Where the pixel sits in the view being drawn, `0..1` from its bottom-left corner: the player's own view in split screen, the texture of a camera that renders into one, the render target of `Draw.SetTarget`, the full-resolution overlay for overlay drawing. Render Scale, Pixel Perfect and the graphics backend do not change it. |
+| **Pixel Size** | — | `Size` (Vector2), `Width`, `Height` | The size of that view in the target's own pixels — fewer at a Render Scale below 100 %, the virtual resolution with the Pixel Perfect low-resolution buffer — for one-pixel offsets, outlines and screen-space kernels. |
+| **Scene Color** | `UV` (Vector2) | `RGB`, `R`, `G`, `B`, `A` | Samples what has already been rendered behind this surface, at `UV` in Screen UV coordinates (the shaded pixel when `UV` is unconnected). The basis of glass, distortion and post-process materials; how the copy is taken is described under **Scene Color** below. |
 | **Decal Data** | — | `Fade`, `Normalized Age`, `Age`, `Lifetime`, `Random` | Live state of the decal being drawn: its fade factor, age in seconds, age divided by lifetime, its lifetime, and a stable per-decal random value. Meaningful in a `Decal` domain material; elsewhere it reads as neutral. |
 | **Custom Expression** | `Input0`..`Input7` (configurable) | `Result` (float/vec2/vec3/vec4) | A full GLSL statement block written on the node. The escape hatch for anything the palette does not cover — see **Custom Expression** below. |
 
+
+##### Scene Color
+
+Right before a surface material that samples the scene is drawn — it has a **Scene Color** node or a connected
+**Refraction** pin — the renderer copies the view the material is drawn into, at that view's own resolution, and then
+draws the material back into the same target:
+
+* the scene of the current camera, in the editor viewport and in the game alike — with or without post-processing, at
+  any Render Scale, with Pixel Perfect and in split screen (each player's view on its own);
+* the texture of a camera that renders into one, or the render target of `Draw.SetTarget`;
+* for widgets and `Draw` geometry in the full-resolution overlay, the scene with the interface already drawn under the
+  material — the same image panel backdrop blur sees.
+
+It works the same on every graphics backend. One copy is taken per draw call, so the quads of one batch refract the
+scene behind the batch, not each other; draw them separately when one has to refract another. Each copy covers the
+whole view, so keep such materials to the surfaces that need them. On phones and tablets running OpenGL ES with MSAA,
+a copy taken from a multisampled offscreen target (post-processing, a Render Scale other than 100 %, Pixel Perfect)
+ends multisampling for everything drawn after it in that view in that frame: a tile-based GPU cannot keep the samples
+once the image has been read.
+
+In the Material Editor preview and in Content Browser thumbnails such a material is drawn over the preview scene, and
+that scene is what it samples.
 
 ##### Custom Expression
 
@@ -1989,8 +2114,10 @@ Inside the code block:
   collide with the rest of the generated shader;
 * uniforms of the material are in scope — `uTime`, `uCameraPosition`, `uScreenSize`, `uCameraView`, any
   `uParam_<Name>` from a Scalar or Vector Parameter node, and any `uTexture<N>` created by a Texture Sample node;
-* so are the two generated helpers `IceScreenToWorld(vec2 uv)` and `IceWorldToScreen(vec2 world)` — the same
-  conversion the Screen To World and World To Screen nodes perform, camera roll included.
+* so are the generated helpers `IceScreenSpaceUV()` — the Screen UV of the pixel being shaded, which is what to use
+  instead of `gl_FragCoord`, because it stays right in split screen, at any Render Scale and on every backend — and
+  `IceScreenToWorld(vec2 uv)` and `IceWorldToScreen(vec2 world)` — the same conversion the Screen To World and World
+  To Screen nodes perform, camera roll included.
 
 ```glsl
 // output type = float, 2 inputs (vec2, float)
@@ -2167,7 +2294,8 @@ Notes worth knowing:
 * **GPU simulation** is per emitter. The **Fluid** module always solves on the CPU; GPU mode
   still applies to everything else in that emitter.
 * **Sub-FX** spawns another `.ice_fx` with its own offset, rotation, scale, start delay and
-  timing — the way to build layered explosions without one giant emitter.
+  timing — the way to build layered explosions without one giant emitter. It is placed in
+  the frame of its parent emitter, so it turns and mirrors together with the parent.
 
 #### 4.12.1 Emitter settings
 
@@ -2181,7 +2309,7 @@ Each emitter in the list has its own settings block, independent of its modules.
 | **Looping** | Restart the cycle when the duration elapses (default on). |
 | **Max Particles** | Hard cap on live particles for this emitter (default `1000`). Immortal particles make this the real limit. |
 | **Start Delay** | Seconds before the emitter begins spawning. |
-| **Warmup Time** | Pre-simulates the effect for this duration when it is created, so it looks already-running on its first frame. |
+| **Warmup Time** | Pre-simulates the effect for this duration when it starts playing — when it is created playing and every time `PlayFX`, `PlayAllFX` or `PlayEntityFX` starts it — at the place it starts, so it looks already-running on its first frame. |
 | **Simulation Stages** | Update sub-steps per frame; higher is more precise and more expensive. |
 | **Simulation Mode** | `CPU` (multithreaded update) or `GPU` (compute-shader update). |
 | **Emitter Transform** | Position offset, rotation offset and scale multiplier — lets one effect compose several offset emitters. |
@@ -2197,7 +2325,7 @@ Every module, grouped by the stack it belongs to. Modules can be toggled individ
 | ------ | ---------- |
 | **Spawn Rate** | **Spawn Rate** — particles emitted per second (continuous spawn). |
 | **Spawn Burst** | **Burst Time** — emitter time at which the burst fires; **Burst Count** — particles released in one burst; **Cycle Time** — period over which the burst repeats (`0` = fire once). |
-| **Spawn Shape** | **Shape** — `Point`, `Circle`, `Box`, `Edge`, `Ring`; **Radius** (circle/ring); **Inner Radius** (ring — particles spawn between inner and outer radius); **Size** (box/edge); **Spawn On Edge** — spawn only on the outline instead of filling the area; **Random Direction (Radial Velocity)** — launch particles outward from the shape center instead of using the velocity setting. |
+| **Spawn Shape** | **Shape** — `Point`, `Circle`, `Box`, `Edge`, `Ring`; **Radius** (circle/ring); **Inner Radius** (ring — particles spawn between inner and outer radius); **Size** (box/edge); **Spawn On Edge** — spawn only on the outline instead of filling the area; **Random Direction (Radial Velocity)** — launch particles outward from the shape center instead of using the velocity setting; from a `Point` shape, in random directions. |
 | **Spawn Per Unit** | Spawns based on how far the emitter travels. **Distance Per Spawn** — pixels the emitter must move to emit the next batch; **Particles Per Spawn** — particles emitted per batch. |
 
 ##### Initialize
@@ -2205,10 +2333,13 @@ Every module, grouped by the stack it belongs to. Modules can be toggled individ
 | Module | Parameters |
 | ------ | ---------- |
 | **Initial Lifetime** | **Immortal** — particles never die (use a Kill Condition to bound them; the basis of fluids and ambient effects); otherwise **Min Lifetime** / **Max Lifetime** in seconds. |
-| **Initial Velocity** | **Velocity Min** / **Velocity Max** (per-axis range); **Local Space** — interpret the velocity in the emitter's local space so it rotates with the emitter; **Inherit Emitter Velocity** + **Inherit Scale** — pass a fraction of the emitter entity's own movement to new particles (exhausts, trails, projectile sparks). |
+| **Initial Velocity** | **Velocity Min** / **Velocity Max** (per-axis range); **World Space** — take Velocity Min/Max in world space, so they do not turn or mirror with the emitter (smoke and flames rise from a rotated or flipped source); off, the default, they turn with the Emitter Transform and the entity and mirror with Flip; **Inherit Emitter Velocity** + **Inherit Scale** — add a fraction of the emitter's current velocity (pixels per second, in world space) to new particles (exhausts, trails, projectile sparks). |
 | **Initial Size** | **Uniform Size** — one value for both axes; then **Size Min** / **Size Max**, or **Size Min XY** / **Size Max XY** when non-uniform. |
-| **Initial Color** | **Color Min**; **Random Color** — pick each particle's start color randomly between **Color Min** and **Color Max**. |
-| **Initial Rotation** | **Rotation Min** / **Rotation Max** in degrees; **Align To Velocity** — rotate each particle to face its direction of travel. |
+| **Initial Color** | **Color Mode** — `Single Color` (**Color**), `Random Between Two Colors` (each particle takes a random point of the blend from **Color Min** to **Color Max**, alpha included) or `Random From Gradient` (a random point of the **Color Gradient**, for confetti and other many-colored effects). **Color Over Life** replaces this color when present; **Color By Speed** multiplies it. |
+| **Initial Rotation** | **Rotation Min** / **Rotation Max** in degrees; **Align To Velocity** — rotate each particle to face its direction of travel. Without this module particles start unrotated. |
+
+Without a module of this stack its defaults apply: lifetime 1–2 s, velocity from (−50, 50) to (50, 150), size 8–16,
+white color, rotation 0°.
 
 ##### Update — motion & forces
 
@@ -2244,10 +2375,10 @@ Every module, grouped by the stack it belongs to. Modules can be toggled individ
 
 | Module | Parameters |
 | ------ | ---------- |
-| **Collision** | **Collision Response** — `None (Pass Through)`, `Destroy`, `Bounce`, `Slide`; **Bounce Factor** (bounce only); **Friction** (slide only); **Radius Scale** — collision radius relative to the visual size; **Destroy On Second Hit**; **Ignore Sensors** — skip trigger colliders; **Sensor Overlap Events** — report overlaps with sensors to Lua via `OnFXSensorOverlap` (damage zones, "in water" checks) without any physical response. Particle motion is swept against boxes, circles, capsules, sprite outlines and tile collider polygons/chains, including tile rotation, spans and animated collider frames. Fast particles stop at thin surfaces; Slide removes inward speed and applies Friction to tangential speed, while Bounce changes only normal speed. Repeated contacts keep body displacement from pushing particles through solid terrain. Disabled colliders are skipped; Query Only behaves as a sensor, and Physics Only is solid. Tile queries cover the swept cells, and tilemaps whose tilesets have no colliders are skipped. |
+| **Collision** | **Collision Response** — `None (Pass Through)`, `Destroy`, `Bounce`, `Slide`; **Bounce Factor** (bounce only); **Friction** (slide only); **Radius Scale** — collision radius relative to the visual size; **Destroy On Second Hit**; **Ignore Sensors** — skip trigger colliders; **Sensor Overlap Events** — report overlaps with sensors to Lua via `OnFXSensorOverlap` (damage zones, "in water" checks) without any physical response. Particle motion is swept against boxes, circles, capsules, polygon and chain colliders, sprite outlines and tile collider polygons/chains, including tile rotation, spans and animated collider frames. Fast particles stop at thin surfaces; Slide removes inward speed and applies Friction to tangential speed, while Bounce changes only normal speed. Repeated contacts keep body displacement from pushing particles through solid terrain. Disabled colliders are skipped; Query Only behaves as a sensor, and Physics Only is solid. Tile queries cover the swept cells, and tilemaps whose tilesets have no colliders are skipped. |
 | **Particle Collision** | Particles collide with each other — balls, beads, marbles. **Collision Radius**; **Bounce**; **Repulsion Force** — extra push-apart that prevents stacking. |
 | **Kill Condition** | **Condition Type** — `Box Zone`, `Sphere Zone`, `Speed Min`, `Speed Max`; **Mode** — `Kill Inside`, `Kill Outside`, `Contain (Bounce Back)`; **Zone Center**; **Zone Size** (box) or **Zone Radius** (sphere); **Speed Threshold** (speed conditions); **Relative To Emitter**. |
-| **Event Handler** | **Trigger** — `On Spawn`, `On Collision`, `On Death`; the **FX asset** to spawn; **Spawn Count**; **Inherit Velocity** + **Velocity Scale**. |
+| **Event Handler** | **Trigger** — `On Spawn`, `On Collision`, `On Death`; the **FX asset** to spawn; **Spawn Count**; **Inherit Velocity** + **Velocity Scale** — every particle of the spawned effect gets the triggering particle's velocity times the scale (sparks keep flying the way the bullet went). |
 | **Conditional** | If/Else logic per particle. **Check Value** — `Speed`, `Age`, `Size`, `Alpha`, `Density (Fluid)`; **Comparison** — `>`, `<`, `=`; **Threshold**; then an **Action** and **Value** for the TRUE branch and for the FALSE branch. Actions are `Do Nothing`, `Multiply Alpha`, `Multiply Size`, `Multiply Velocity`, `Kill Particle`. |
 | **Sub FX** | Attaches another `.ice_fx` as a child effect that follows this emitter. **FX Asset**; **Position Offset**; **Scale**; **Rotation**; **Start Delay**. |
 | **Custom Script** | A Lua snippet run per particle each frame. It must define `function Update(p, dt)`; `p` holds the particle's `x, y, z`, `vx, vy, vz`, `r, g, b, a`, `sx, sy` (size), `rotation` and `rotationSpeed` (degrees and degrees per second, clockwise positive — like every rotation in the engine), plus the read-only `age`, `lifetime`, `t` (normalized age `0..1`) and the emitter position `ex, ey, ez`. Whatever the function writes into the writable fields is applied to the particle. |
@@ -2264,9 +2395,9 @@ Every module, grouped by the stack it belongs to. Modules can be toggled individ
 | Block | Parameters |
 | ----- | ---------- |
 | **SPH Core** | **Rest Density** — target density (lower = more spread out); **Stiffness (Pressure)** — how strongly particles push apart above rest density; **Near Stiffness** — near-pressure that stops particles collapsing into each other, key to the liquid look; **Viscosity** — velocity smoothing between neighbours (low = water, high = honey); **Surface Tension** — cohesion that minimizes surface area; **Interaction Radius** — neighbour search radius, best at ~2–4× particle size; **Particle Mass**. |
-| **Stability & Control** | **Velocity Damping** per frame (`1.0` = none); **Max Speed** — prevents numerical blow-ups; **Collision Damping** — extra velocity lost when the fluid hits a collider; **Sub-Steps** per frame (2–3 is usually enough); **Allow Sleep** — stop simulating a settled pool and resume when disturbed (a large CPU saving; automatically disabled when a force module is present) and, with it on, **Sleep Speed** — the speed below which every particle must fall for the fluid to sleep (`0` disables sleeping). |
+| **Stability & Control** | **Velocity Damping** per frame (`1.0` = none); **Max Speed** — prevents numerical blow-ups; **Collision Damping** — extra velocity lost when the fluid hits a collider; **Sub-Steps** per frame (2–3 is usually enough); **Allow Sleep** — stop simulating the settled areas of the fluid and wake an area when something disturbs it next to it, while the rest of the fluid keeps moving (a large CPU saving; automatically disabled when a force module is present) and, with it on, **Sleep Speed** — an area sleeps once, for about half a second, none of its particles has moved farther than this speed would carry it; particles trembling in place count as settled (`0` disables sleeping). How areas sleep and wake — [Lua API, Fluid sleep](LuaAPI-EN-DOC.md#fluid-sleep). |
 | **Water / Pool Settings** | **Pre-Fill Area** — instantly fill the spawn shape on the first frame (use with a Box/Circle Spawn Shape); **Pre-Fill Count**. |
-| **Render Mode** | **Fluid Render** — `Particles` (individual sprites) or `Metaball (Surface)` (a smooth merged surface); **Surface Threshold** — density cutoff at the edge (lower = thicker liquid); **Blob Scale** — multiplier of the drawn particle size (higher = wider, more connected blobs; collision sizes stay unchanged). Match Collision → Radius Scale to the drawn support: for square, unrotated blobs against axis-aligned terrain faces, use at least Blob Scale. A smaller radius allows the surface to overlap the collider even when particle centers stay outside. |
+| **Render Mode** | **Fluid Render** — `Particles` (individual sprites) or `Metaball (Surface)` (a smooth merged surface); **Surface Threshold** — density cutoff at the edge (lower = thicker liquid); **Blob Scale** — multiplier of the drawn particle size (higher = wider, more connected blobs; collision sizes stay unchanged). Match Collision → Radius Scale to the drawn support: for square, unrotated blobs against axis-aligned terrain faces, use at least Blob Scale. A smaller radius allows the surface to overlap the collider even when particle centers stay outside. **Surface Resolution** — `Full`, `Half` or `Quarter`: the resolution of the surface's density buffer relative to the screen (default `Full`). `Half` and `Quarter` cost much less on phones and weak GPUs; the surface gets softer and tiny droplets lose detail. |
 | **Physics Interaction** | **Affect Rigid Bodies** — two-way coupling, so objects float, sink and get carried by the flow; **Push Scale** — momentum transferred to bodies (`0` = the fluid reacts to bodies but never moves them); **Body Drag** — viscous drag on bodies moving through the fluid. Requires the Collision module and a dynamic Rigidbody. |
 | **Fluid-To-Fluid** | **Interact With Other Fluids** — push against particles of other fluid emitters that also have this on, so water and lava do not pass through each other; the lighter fluid (lower Particle Mass) floats on top. **Separation** — how hard they push apart; **Mixing Drag** — how much they drag each other along. |
 
@@ -2287,8 +2418,15 @@ for square particles).
 Keep a surface's particles on one Z plane. Its particle Z, including the emitter's
 position offset, is used for depth and Lit lighting/shadows. The surface uses alpha
 blending and the Sprite Renderer's **Shading Mode**; sprite textures, sub-images and
-custom materials are not used. Changing **Fluid Render** or **Blob Scale** changes
-only the appearance, not the SPH simulation or collision radii.
+custom materials are not used. Changing **Fluid Render**, **Blob Scale** or **Surface
+Resolution** changes only the appearance, not the SPH simulation or collision radii.
+
+The surface is built only inside the part of the screen its particles cover: particles
+outside the camera view are skipped, and a puddle in a corner costs as much as its own
+area, not the whole screen. The cost grows with that area, with **Blob Scale** (bigger
+blobs overlap more) and with **Surface Resolution**: `Half` draws the density with a
+quarter of the pixels and `Quarter` with a sixteenth. With the `Lit` **Shading Mode** the
+surface evaluates only the lights whose radius reaches it.
 
 > Tips shown in the panel: add a **Collision** module for the fluid to interact with
 > colliders, and a **Gravity** module to make it fall and pool.
@@ -2300,7 +2438,7 @@ renderer.
 
 | Module | Parameters |
 | ------ | ---------- |
-| **Sprite Renderer** | **Sprite Path** — the `.ice_sprite` drawn per particle; **Use Custom Material** + **Material Path** (`.ice_material` / `.ice_matinst`, `Surface` domain); **Blend Mode** — `Alpha`, `Additive` (glow), `Multiply`; **Sub-Images H** / **Sub-Images V** — sprite-sheet grid; **Animate Sprite** + **Animation Speed** (FPS) — play the sheet as an animation; **Shading Mode** — `Unlit` or `Lit` (affected by scene lights). Assigning a custom material takes over blend and shading. |
+| **Sprite Renderer** | **Sprite Path** — the `.ice_sprite` drawn per particle; **Use Custom Material** + **Material Path** (`.ice_material` / `.ice_matinst`, `Surface` domain); **Blend Mode** — `Alpha`, `Additive` (glow), `Multiply`; **Sub-Images H** / **Sub-Images V** — sprite-sheet grid; **Animate Sprite** + **Animation Speed** (FPS) — play the sheet as an animation; **Shading Mode** — `Lit` (affected by scene lights, their shadows and light cookies, a Metaball fluid surface too) or `Unlit` (the default), stored as `0` = Lit and `1` = Unlit like sprites, tilesets and decals. Assigning a custom material takes over blend and shading. |
 | **Ribbon Renderer** | Draws trails behind particles. **Sprite Path**; **Texture Mode** — `Stretch`, `Tile`, `Distance Based`; **Use Custom Material** + **Material Path**; **Blend Mode**; **Ribbon Width**; **Max Segments** — points kept in the trail; **Min Vertex Distance** — distance before a new point is added (smooths trails); **Width Over Life** curve; **Color Over Life** gradient. |
 
 While the game runs, a script can draw either renderer's particles with another texture,
@@ -2321,11 +2459,11 @@ gradients have `Solid White`, `Fade Out`, `Fade In` and `Fade In/Out`.
 A **widget** is a UI document — a canvas of UI **elements** with layout, styling,
 animation and event hooks. It is the building block for menus, HUDs and dialogs.
 
-There are **19 element types**, in five categories: `Panel`, `Text`, `Button` and
+There are **21 element types**, in five categories: `Panel`, `Text`, `Button` and
 `Image` (*Common*); `InputField`, `Slider`, `Checkbox`, `Toggle` and `Dropdown`
 (*Input*); `ProgressBar` and `Throbber` (*Display*); `HorizontalBox`, `VerticalBox`,
-`SizeBox`, `Overlay` and `ScrollView` (*Layout*); `Spacer`, `WidgetSwitcher` and
-`SubWidget` (*Misc*). Each one is described in
+`GridBox`, `WrapBox`, `SizeBox`, `Overlay` and `ScrollView` (*Layout*); `Spacer`,
+`WidgetSwitcher` and `SubWidget` (*Misc*). Each one is described in
 [4.13.2](#4132-element-type-reference). Native plugins can add further element types of their
 own, listed under *Plugins* ([Plugins & Mods → Widget elements](Plugins-And-Mods-EN-DOC.md#3146-widget-elements)).
 
@@ -2372,7 +2510,7 @@ The inspector shows these groups for **every** element, in this order. Type-spec
 | **Name** | Element name — also how scripts look the element up. Unique within the widget. |
 | **Position** | Offset from the anchor, in canvas pixels. In the inspector (and in animation keyframes) X grows to the right and Y upward. Scripts read and write the raw layout value, in which Y grows downward as in every UI layout (a vertical box stacks from the top). |
 | **Size** | Width and height. Read-only (and driven by the content) while **Desired Size** is on. |
-| **Desired Size** | Off by default. While on, the element sizes itself to its content instead of a fixed value — measured text, sprite/flipbook pixel size, sub-widget canvas, throbber diameter, children bounds, or the horizontal/vertical box flow (spacing + padding) — and the **Size** field shows the live computed value. |
+| **Desired Size** | Off by default. While on, the element sizes itself to its content instead of a fixed value — measured text, sprite/flipbook pixel size, sub-widget canvas, throbber diameter, children bounds, the flow of a horizontal or vertical box (spacing + padding), the cells of a grid box or the rows of a wrap box — and the **Size** field shows the live computed value. A `GridBox` or `WrapBox` with a stretch anchor takes the parent's size on the stretched axis and sizes only the other one to its content. |
 | **Scale** | X/Y multiplier applied around the pivot. |
 | **Pivot** | Normalized pivot point (default `0.5, 0.5` — the center): `0, 0` is the element's bottom-left corner, `1, 1` its top-right. This is the point that is placed at **Position**, and the element rotates and scales around it. |
 | **Rotation** | Rotation in degrees around the **Pivot**: positive values turn clockwise, negative ones counter-clockwise. Children rotate together with their parent, and hover and clicks follow the rotation. |
@@ -2382,7 +2520,7 @@ The inspector shows these groups for **every** element, in this order. Type-spec
 | **Custom Anchors** | Use free **Anchor Min** / **Anchor Max** ranges (`0..1`) instead of a preset, so each edge tracks the parent independently. |
 | **Z Order** | Draw order within this widget. |
 | **Global Z** | Sort this element against the *scene* by Z instead of inside the UI overlay. A negative Z Order with Global Z on turns the element into a scene background. |
-| **Post Processed** | Draw the element inside the scene so it receives bloom, exposure, depth of field and so on; it then also follows the scene's **Render Scale**. Off (default) draws it as a crisp full-resolution overlay after post-processing. Forced on, and disabled in the UI, for a Global-Z background. |
+| **Post Processed** | Draw the element inside the scene so it receives bloom, exposure, depth of field and so on; it then also follows the scene's **Render Scale**. Off (default) draws it as a crisp full-resolution overlay after post-processing; the accessibility colour filters reach it as chosen in [Preferences → Accessibility → Filters on UI](Editor-EN-DOC.md#108-accessibility). Forced on, and disabled in the UI, for a Global-Z background. |
 | **Visible** | Hide the element (and its children) without deleting it. |
 
 **Appearance**
@@ -2393,6 +2531,7 @@ The inspector shows these groups for **every** element, in this order. Type-spec
 | **Lighting** | `Unlit` or `Lit` — whether the element takes part in the dynamic 2D lighting and shadow system. Available on Image, Button, Throbber, Panel, ProgressBar, Slider, Checkbox, Dropdown, ScrollView, Text, InputField, Toggle and plugin elements. |
 | **Shadow Receiver** | (`Lit` only) let dynamic shadows fall onto this element, in both world-space and screen-space widgets. |
 | **Sprite** | A `.ice_sprite` **or** `.ice_flipbook` drawn as the element's visual. Available on Image, Button, Throbber, InputField, Checkbox, Toggle and Dropdown. Assigning a flipbook clears the sprite and vice versa. |
+| **Texture** | *(Image)* A texture shown instead of the sprite or flipbook: the **Render Target** of a camera, a texture made by a script or a texture file path. Empty shows the sprite. A camera's render target and script textures exist only while the game runs; until the texture exists the element shows its sprite. |
 
 **Tooltip** *(all elements)*
 
@@ -2401,6 +2540,7 @@ The inspector shows these groups for **every** element, in this order. Type-spec
 | **Tooltip Text** | Text shown when the player hovers this element at runtime. |
 | **Tooltip Localization Key** | A key from the game localization table ([4.18](#418-localization-ice_localization)). When set and a localization is loaded, the tooltip shows the key's translation for the current game language instead of **Tooltip Text**, and switches the moment the language changes — exactly like a Text element's **Localization Key**. A key missing from the table shows the key itself; with no localization loaded, **Tooltip Text** is used. |
 | **Tooltip Delay** | Seconds the pointer must hover before it appears. |
+| **Rich Text** | Read [text markup](LuaAPI-EN-DOC.md#83-richtext--text-markup) in the tooltip (on by default). A Text or Dropdown element has this switch in its own group, where it covers the element's text and tooltip together. |
 | **Tooltip Mode** | `Dynamic` (default) — the tooltip follows the cursor. `Static` — it stays where it appeared until the pointer leaves the element. |
 | **Tooltip Corner** | Corner of the cursor the tooltip opens from: `Bottom Right` (default), `Bottom Left`, `Top Right` or `Top Left`. Near a screen edge it flips to the opposite side, so it always stays on screen. |
 | **Font** / **Font Size** / **Text Color** | The tooltip's own text style — independent of the element's text, so a Text or Input Field element can have a tooltip styled differently from its content. Default: the system font, `24` px, white. |
@@ -2428,7 +2568,9 @@ Toggle and Dropdown. **Use 9-Slice** stretches the sprite with fixed corners; **
 **Gamepad Navigation** *(interactable elements)* — **Nav Up / Down / Left / Right** each
 point at another element, or `Auto` to let the engine pick the nearest neighbour in that
 direction. Neighbours are picked by where the elements actually are on screen, taking the
-rotation of the elements and of their parents into account.
+rotation of the elements and of their parents into account. Inside a `GridBox` or `WrapBox`,
+`Auto` moves cell by cell and the box's **Edge Navigation** decides what happens at its edge
+(see [GridBox and WrapBox](#4132-element-type-reference)).
 
 **Interaction**
 
@@ -2439,6 +2581,7 @@ rotation of the elements and of their parents into account.
 | **OnClick / OnHover / OnUnhover / OnPressed / OnReleased** | Names of Lua functions called on those events. |
 | **OnValueChanged** | Only for Slider, InputField, Checkbox, Dropdown and Toggle. |
 | **OnFocusGained / OnFocusLost** | Called when the element gains or loses input focus. |
+| **OnSubmit** | Only for InputField. Called when the player confirms the text — Enter on a hardware keyboard or *Done* on an on-screen keyboard — right before the field loses focus and **OnFocusLost** runs. Esc or a tap somewhere else ends editing without it. |
 | **State Colors** | **Use Custom State Colors** replaces the built-in hover/press tints with **Hovered Color** and **Pressed Color**. On a touch screen an element counts as hovered only while a finger is on it: once the finger lifts, the hover ends (with **OnUnhover**), so the element under the last touch never keeps its **Hovered Color** and is not mistaken for a selected one. |
 | **State Sounds** | **Use Custom State Sounds** plays **Hovered Sound** and **Pressed Sound** on interaction. |
 
@@ -2461,18 +2604,20 @@ rotation of the elements and of their parents into account.
 | Element | Category | What it is | Own properties |
 | ------- | -------- | ---------- | -------------- |
 | **Panel** | Common | A rectangle used as a background or container. | **Backdrop Blur** — frosted-glass blur of whatever is behind the panel (lower the panel color's alpha to reveal it; the real blur appears in Play mode, the editor canvas shows an approximation) and **Blur Strength**. |
-| **Text** | Common | A text label. | **Text** (multi-line) or **Localization Key**; **Font**, **Font Size**, **Text Color**; **Outline Width** (canvas pixels, `0`–`16`, `0` = none) and **Outline Color** — an outline around the glyphs that scales with the element like the font size; **Horizontal / Vertical Alignment**; **Text Wrap**. |
+| **Text** | Common | A text label. | **Text** (multi-line) or **Localization Key**; **Font**, **Font Size**, **Text Color**; **Outline Width** (canvas pixels, `0`–`16`, `0` = none) and **Outline Color** — an outline around the glyphs that scales with the element like the font size; **Horizontal / Vertical Alignment**; **Text Wrap**; **Rich Text** — read [text markup](LuaAPI-EN-DOC.md#83-richtext--text-markup) (`<b>`, `<color=#FF8800>`, `<size=40>`, icons, button glyphs, links, wave, shake) in the text and the tooltip, on by default; **Letter Spacing** and **Line Spacing** (canvas pixels, negative values move characters or lines closer); **Shadow Offset** (`0, 0` = no shadow) and **Shadow Color**; **Auto Size** with **Min Font Size** — the font gets smaller until the text fits the element; **Overflow** — `Overflow` (drawn past the edges), `Ellipsis` (cut, ending with "…"), `Truncate` (cut), `Clip` (hidden outside the element); **Typewriter Speed** (characters per second, `0` = the whole text at once), **Typewriter Sound** and **Visible Characters** (`-1` = all) — the text types itself in the game; **OnLinkClicked**, **OnLinkHovered**, **OnTypewriterChar**, **OnTypewriterFinished** — work without **Interactable**. The canvas shows the markup, spacing, shadow and fitting as the game does, the whole text without typing. See [Lua API → Rich text, spacing, shadow, fitting and typewriter](LuaAPI-EN-DOC.md#rich-text-spacing-shadow-fitting-and-typewriter). |
 | **Button** | Common | A clickable element with hover/press states. | Uses the shared sprite, state colors and state sounds; its label is normally a child Text element. |
-| **Image** | Common | A sprite or flipbook. | Uses the shared sprite and 9-slice groups. |
-| **Input Field** | Input | An editable text box with a caret and selection on every platform. A tap or click focuses it, puts the caret where it landed and opens the on-screen keyboard on phones; dragging selects text, a double tap / click selects a word, a triple one everything, and arrows, Home / End, word jumps, undo / redo and Ctrl (Cmd on Apple) +C / X / V / A work on a hardware keyboard. Enter, the keyboard's *Done* key or Esc removes the focus (firing **OnFocusLost**) and hides the keyboard. Tapping a focused field brings back a keyboard the player hid, a long press selects a word and opens **Cut / Copy / Paste / Select all**, and text longer than the field scrolls inside it — see [Screen keyboard](LuaAPI-EN-DOC.md#screen-keyboard-mobile-ime). | The Text group (text, font, size, color, outline, alignment, wrap) plus **Max Length** (`0` = unlimited). |
+| **Image** | Common | A sprite or flipbook, or a texture by name. | Uses the shared sprite and 9-slice groups; **Texture** shows a texture by name — for example the render target of a camera — instead. |
+| **Input Field** | Input | An editable text box with a caret and selection on every platform. A tap or click focuses it, puts the caret where it landed and opens the on-screen keyboard on phones; with a gamepad the player reaches it with the D-pad / stick and presses **A** to open an on-screen keyboard — the engine's built-in one, or the system one where the platform has one for gamepads (Xbox, Android TV, Steam Big Picture on Linux). Dragging selects text, a double tap / click selects a word, a triple one everything, and arrows, Home / End, word jumps, undo / redo and Ctrl (Cmd on Apple) +C / X / V / A work on a hardware keyboard. Enter or the keyboard's *Done* key fires **OnSubmit** and removes the focus (firing **OnFocusLost**); Esc removes it without **OnSubmit**; the keyboard hides. Tapping a focused field brings back a keyboard the player hid, a long press selects a word and opens **Cut / Copy / Paste / Select all**, and text longer than the field scrolls inside it — see [Screen keyboard](LuaAPI-EN-DOC.md#screen-keyboard). | The Text group (text, font, size, color, outline, alignment, wrap) plus **Max Length** (`0` = unlimited) and **Input Type**: **Text**; **Number** — only digits, a minus sign in front and one decimal point (a comma becomes a point; full-width, Arabic-Indic and Devanagari digits become 0–9), on-screen keyboards show a number pad; **Email** — spaces are dropped, on-screen keyboards add **@** and **.com**; **Password** — dots are shown instead of the characters, the text cannot be copied or cut, text-to-speech does not read it, and word jumps and a double tap take the whole text. |
 | **Slider** | Input | A draggable value control. | **Min**, **Max**, **Value**; **Fill Color**; **Bar Sprite/Flipbook**; **Fill Sprite/Flipbook**; **Thumb Sprite/Flipbook**. |
 | **Checkbox** | Input | An on/off box. | **Is Checked**; **Check Color**; **Check Sprite**. |
 | **Toggle** | Input | A sliding on/off switch. | **Toggled**; **Toggled Color**; **Untoggled Color**; **Handle Ratio** (`0.2`–`0.8`) sizes the handle relative to the track; **Handle Sprite**. |
-| **Dropdown** | Input | A selection list. | **Options** list (add / edit / remove); **Selected Index**; **Max Height** before the list scrolls; **Font**, **Font Size**, **Text Color**, **Outline Width**, **Outline Color** — for the selected option and the open list alike. |
+| **Dropdown** | Input | A selection list. | **Options** list (add / edit / remove); **Selected Index**; **Max Height** before the list scrolls; **Font**, **Font Size**, **Text Color**, **Outline Width**, **Outline Color**, **Rich Text**, **Letter Spacing**, **Shadow Offset** / **Shadow Color** and **Overflow** (as on Text) — for the selected option and the open list alike. |
 | **Progress Bar** | Display | A fill bar. | **Min**, **Max**, **Value**; **Fill Color**; **Bar Sprite/Flipbook**; **Fill Sprite/Flipbook**. |
 | **Throbber** | Display | A loading spinner. | **Speed**; **Radius**; **Dots**; **Clockwise**; **Paused**. |
 | **HorizontalBox** | Layout | Lays children out left to right. | **Spacing** between children; **Padding (L,T,R,B)**. |
 | **VerticalBox** | Layout | Lays children out top to bottom. | **Spacing**; **Padding (L,T,R,B)**. |
+| **GridBox** | Layout | Puts children into equal cells, row by row (column by column when vertical), in the order of the hierarchy — inventories, level select screens, card grids. | **Orientation**; **Columns** (**Rows** when vertical) — the cells of each line; **Cell Size** (`0` on an axis = automatic); **Fill Cells**; **Spacing** between the cells of a line; **Line Spacing** between lines; **Padding (L,T,R,B)**; **Content Alignment**; **Edge Navigation**. |
+| **WrapBox** | Layout | Puts children one after another at their own size and continues on a new row when the next one does not fit (a new column when vertical) — tags, badges, button bars that adapt to the width. | **Orientation**; **Wrap Size**; **Spacing** between the children of a line; **Line Spacing** between lines; **Padding (L,T,R,B)**; **Content Alignment**; **Edge Navigation**. |
 | **SizeBox** | Layout | Forces a fixed size on its child. | **Override Width**; **Override Height**; **Override Size** (the width/height applied when the overrides are on). |
 | **Overlay** | Layout | Stacks children on top of each other in the same rectangle. | None beyond the shared groups. |
 | **ScrollView** | Layout | A scrollable viewport. | **Content Size** (`0,0` = auto-calculate from children bounds); **Scroll Offset**; **Scrollbar V**; **Scrollbar H**; **Drag Scroll** (touch/mouse drag scrolling). |
@@ -2509,10 +2654,59 @@ rotation of the elements and of their parents into account.
 > dragging are measured along the slider itself at any angle.
 
 > **Layout containers own the placement of their children.** `HorizontalBox`, `VerticalBox`,
-> `SizeBox` and `Overlay` rewrite the position of every child (and, for `SizeBox` and
-> `Overlay`, its size) on every frame, identically in the editor canvas and in the game.
-> Dragging such a child around the canvas therefore has no lasting effect — control the
-> layout with **Spacing**, **Padding** and the order of the children in the hierarchy.
+> `GridBox`, `WrapBox`, `SizeBox` and `Overlay` rewrite the position of every child (and, for
+> `SizeBox`, `Overlay` and a `GridBox` with **Fill Cells**, its size) on every frame,
+> identically in the editor canvas and in the game. Dragging such a child around the canvas
+> therefore has no lasting effect — control the layout with the settings of the container and
+> the order of the children in the hierarchy. The same rules hold in every container:
+>
+> * Children are laid out in the order of the hierarchy; **Z Order** only decides which child
+>   is drawn on top. A hidden child takes no place.
+> * A child takes the place of its **Size**. Its **Scale** enlarges or shrinks it around its
+>   pivot without moving its neighbours, so a hover "pop" never shifts a row or sends a child
+>   to another line.
+> * The anchor of a child does not move it: every one of the 9 anchor presets gives the same
+>   place. On an axis where the anchor stretches (a stretch preset, or **Custom Anchors** with
+>   a range), the child spans the whole container on that axis (its range of it for custom
+>   anchors).
+> * Containers inside containers are laid out from the outside in, in the same frame.
+
+> **GridBox and WrapBox.** A `GridBox` puts its children into equal cells: **Columns** cells
+> in a row, rows going down — or, with **Orientation** `Vertical`, **Rows** cells in a column,
+> columns going right. **Cell Size** is the width and height of every cell; `0` on an axis is
+> automatic — the cells share the inner area of the box (its size minus **Padding**), or, while
+> the box has **Desired Size** on, take the size of its largest child and the box hugs them.
+> With **Fill Cells** on (the default) every child takes the size of its cell, except a child
+> with **Desired Size** and except on an automatic axis of a box with **Desired Size**, where
+> the children keep their own size. A child smaller than its cell is placed in it, and a block
+> of cells smaller than the box is placed in the box, by **Content Alignment**; the columns stay
+> in line even when the last row is shorter.
+>
+> A `WrapBox` puts its children one after another at their own size and starts a new row when
+> the next child would not fit — or, with **Orientation** `Vertical`, a new column. A row ends at
+> **Wrap Size** pixels, or at the inner width of the box when it is `0`; a box with
+> **Desired Size** on and **Wrap Size** `0` keeps everything on one line. **Content Alignment**
+> places every row in the box (left, center or right) and the rows together (top, middle or
+> bottom), and lines up children of different heights within their row.
+>
+> In both boxes **Spacing** is the gap between neighbours in a row (in a column when vertical)
+> and **Line Spacing** the gap between rows (columns). With **Desired Size** on and a stretch
+> anchor, a box takes the parent's size on the stretched axis and sizes only the other axis to
+> its content: a `GridBox` with the `StretchTop` anchor inside a `ScrollView` fills the width
+> of the view, its automatic cells share that width, and it grows downward with every new
+> row, so the view scrolls over exactly its rows.
+>
+> **Gamepad and keyboard navigation** goes cell by cell in these boxes: left and right move to
+> the neighbour in the row, up and down to the nearest child of the next row (for a vertical box
+> the other way round), skipping cells with nothing to focus, and the directions follow the
+> rotation and flip of the box. A cell with several focusable elements is walked through first.
+> At the edge of the box, **Edge Navigation** decides: `Leave` (the default) moves the focus on
+> to the nearest element outside the box, `Loop` jumps to the other end of the same row or
+> column, and `Next Line` continues a move along a row on the previous or next row in reading
+> order (a move across the rows then leaves the box). The explicit **Nav Up / Down / Left /
+> Right** links of an element still come first. Scripts read where the layout put a child with
+> `GetWidgetElementGridCell` and the other functions of
+> [Lua API → Grid and wrap boxes](LuaAPI-EN-DOC.md#grid-and-wrap-boxes).
 
 > **ScrollView scrollbars are interactive.** The visible bar can be dragged with the mouse
 > or a finger, and pressing anywhere on the track jumps the thumb to that spot and keeps
@@ -2545,6 +2739,8 @@ actually draws or uses:
 | | Color R/G/B/A | all except SubWidget |
 | | Sprite — a `.ice_sprite` or `.ice_flipbook` per keyframe (*Bar Sprite/Flipbook* on ProgressBar and Slider) | Image, Button, Throbber, InputField, Checkbox, Toggle, Dropdown, ProgressBar, Slider |
 | Text | Text Color R/G/B/A, Font Size, Outline Color R/G/B/A, Outline Width | Text, InputField, Dropdown |
+| | Letter Spacing | Text, Dropdown |
+| | Visible Characters | Text |
 | | Text | Text, InputField |
 | Value | Value, Min, Max, Fill Color R/G/B/A | ProgressBar, Slider |
 | Checkbox | Is Checked, Check Color R/G/B/A | Checkbox |
@@ -2553,7 +2749,10 @@ actually draws or uses:
 | WidgetSwitcher | Active Child | WidgetSwitcher |
 | Panel | Backdrop Blur, Blur Strength | Panel |
 | ScrollView | Scroll Offset X/Y | ScrollView |
-| Layout | Spacing, Padding Left/Top/Right/Bottom | HorizontalBox, VerticalBox |
+| Layout | Spacing, Padding Left/Top/Right/Bottom | HorizontalBox, VerticalBox, GridBox, WrapBox |
+| | Line Spacing | GridBox, WrapBox, Text |
+| | Cells Per Line, Cell Size Width/Height | GridBox |
+| | Wrap Size | WrapBox |
 | SizeBox | Override Size Width/Height | SizeBox |
 | Throbber | Speed, Radius, Dots | Throbber |
 | Interaction | Interactable | all |
@@ -2561,8 +2760,8 @@ actually draws or uses:
 
 **Between keyframes.** Numbers — positions, sizes, colors, opacity, values, spacing and the
 rest — are interpolated with the **easing** of the keyframe the segment starts from: `Linear`,
-`EaseIn`, `EaseOut`, `EaseInOut`, `Bounce` or `Elastic`. Font Size and Dots are interpolated
-and rounded to whole numbers. On/off properties (Flip X/Y, Visible, Interactable, Is Checked,
+`EaseIn`, `EaseOut`, `EaseInOut`, `Bounce` or `Elastic`. Font Size, Visible Characters, Dots and Cells Per Line are
+interpolated and rounded to whole numbers. On/off properties (Flip X/Y, Visible, Interactable, Is Checked,
 Toggled, Backdrop Blur), indices (Z Order, Selected Index, Active Child), Sprite and Text switch
 exactly at a keyframe and hold until the next one, so they have no easing. Before its first
 keyframe a track holds the first value, after its last keyframe the last one. Keyframe values
@@ -2605,9 +2804,10 @@ The canvas always shows the selected animation at the playhead exactly as the ga
 * **Pause** freezes the animation, which keeps holding its properties. Setting the time of a
   stopped or finished animation shows that moment and pauses there; **Resume** continues from it.
 * While an animation plays or is paused it wins over the layout containers: children of a
-  `HorizontalBox`, `VerticalBox`, `SizeBox` or `Overlay` follow their animated Position (and
-  Size), and animated Spacing or Padding re-flows the box in the same frame. Once the animation
-  ends or stops, the container lays its children out again. An element with **Desired Size** on
+  `HorizontalBox`, `VerticalBox`, `GridBox`, `WrapBox`, `SizeBox` or `Overlay` follow their
+  animated Position (and Size), and animated Spacing, Line Spacing, Padding, Cells Per Line,
+  Cell Size or Wrap Size re-flows the box in the same frame. Once the animation ends or stops,
+  the container lays its children out again. An element with **Desired Size** on
   keeps sizing itself to its content, so a Size track has no effect on it.
 * A Sprite keyframe that switches to a flipbook restarts it from the first frame. A Text keyframe
   is visible only while the element has no **Localization Key**.
@@ -2647,10 +2847,13 @@ that the active camera blends into.
 The post-process stack is extensive:
 
 * **Bloom** (intensity, threshold, radius) and **Bloom Dirt**.
-* **Color Grading** (saturation, contrast, gamma, tint) and a **LUT**.
+* **Color Grading** (saturation, contrast, gamma, tint) and a **LUT**. Saturation and
+  contrast work from `0`, gamma from `0.05`; values above `1` never break dark pixels.
 * **Tonemap** (`None`/`Reinhard`/`ACES`) and **Auto Exposure** (compensation, min/max,
   speeds).
-* **Vignette**, **Film Grain**, **Chromatic Aberration**.
+* **Vignette**, **Film Grain** (intensity and **Luminance Response**: at `1`, the default,
+  the grain lives in the midtones and leaves pure black and white clean; at `0` it covers
+  every pixel alike), **Chromatic Aberration**.
 * **Ambient Occlusion (SSAO)**, **Screen-Space Reflections (SSR)**.
 * **Godrays**, **Lens Flare**, **Lens Sharpen**, **CAS** (contrast-adaptive sharpen).
 * **Depth of Field**, **Motion Blur**.
@@ -2666,6 +2869,11 @@ The **navigation grid** settings define how AI pathfinding is built in that volu
 **Allow Diagonal**, **Auto Build From Colliders**, **Agent Radius** and **Agent Height**,
 the side-view **Max Jump Height / Max Jump Distance / Max Fall Height** limits, and its own
 bounds (or **Infinite Unbound**).
+
+**Auto Build From Colliders** takes only what stays in place: static bodies, colliders without
+a Rigidbody and the collision shapes of sprites and flipbooks on such entities. Colliders of
+dynamic and kinematic bodies, and of the entities parented under them, move, so they are left
+out, and AI agents get around them with [avoidance](LuaAPI-EN-DOC.md#avoidance-rvo--orca).
 
 The **audio volume** applies a mixer snapshot (Preferences > Audio > Mixer Snapshots) while
 the listener is inside the view: choose the **Snapshot**, and it fades in over the **Blend
@@ -2852,7 +3060,7 @@ are ticked per-entity at runtime.
 
 | Kind | Nodes |
 | ---- | ----- |
-| **Composites** | `Selector`, `Sequence`, `Parallel` (require-one/require-all policy), `RandomSelector`. |
+| **Composites** | `Selector`, `Sequence`, `Parallel` (require-one/require-all policy), `RandomSelector`, `Utility` (re-score interval, inertia, randomness). |
 | **Decorators** | `Inverter`, `Repeater` (repeat count), `RepeatUntilFail`, `Cooldown` (seconds), `BlackboardCondition` (key, operation, value, **abort mode**), `ForceSuccess`, `ForceFailure`, `TimeLimit`. |
 | **Tasks** | `Wait` (duration), `MoveTo` (target blackboard key + acceptable radius), `SetBlackboardValue` (typed value), `ClearBlackboardValue`, `PlayAnimation` (state name), `RunEQS` (query + result key), `CustomLua` (function name). |
 | **Services** | Periodic ticks (interval + Lua function) attached to a node. |
@@ -2860,6 +3068,22 @@ are ticked per-entity at runtime.
 Supporting systems: the **Blackboard** (typed key/value memory), **EQS**
 (Environment Query System) for spatial scoring queries, and **AI Perception**
 (sight/sense). Conditions and custom tasks can call into Lua.
+
+**Utility** runs the child with the highest score. Every child of a `Utility` node has a
+**Utility Score** section in its properties: a **Weight**, a **Cooldown** (seconds the option
+scores 0 after it finishes or is replaced) and a list of **Considerations**. A consideration
+reads an **Input** — **Blackboard Value** (a Float, Int or Bool key; a missing key gives 0),
+**Distance to Key** (from the AI to the point or entity of a Vector2 or Entity key; without
+one the consideration gives 0) or **Lua Function** (a function of the entity script that
+returns a number; `true` counts as 1) — maps it between **Min** and **Max** to 0..1 and shapes
+it with a **Curve**: `Linear`, `Power`, `Logistic (S-curve)`, `Step`, `Bell` or `Points`, each
+with its own parameters and **Invert**, with a plot of the curve under it. While a child runs,
+the node scores all children again every **Re-score Interval** seconds and a better child takes
+over; the running child gets the **Inertia** bonus, and **Randomness** picks among the best
+children at random. When the chosen child fails, the next best one with a score above 0 is
+tried; the node fails when none succeeds. How the scores are combined is described in
+[Lua API → Utility AI](LuaAPI-EN-DOC.md#utility-ai), along with the same scoring for scripts.
+During Play the **AI State Overlay** shows the scores of every Utility node above its entity.
 
 **The AI Editor** is a node graph with a blackboard panel:
 
@@ -2883,8 +3107,8 @@ Supporting systems: the **Blackboard** (typed key/value memory), **EQS**
     cycle is refused. Deleting a link moves the child under the root.
   * **Order.** Children run left to right: drag a node sideways to change its place. Each
     child of a `Selector`, `Sequence` or `Parallel` carries a numbered badge with its
-    position in that order; the children of a `RandomSelector` have none, because it picks
-    one at random.
+    position in that order; the children of a `RandomSelector` and of a `Utility` node have
+    none, because they pick one at random or by score.
   * **Shortcuts** (graph focused): `Ctrl+C`, `Ctrl+X`, `Ctrl+V` (pastes at the mouse) and
     `Ctrl+D` copy, cut, paste and duplicate the selection, `Delete` removes the selected
     nodes or the selected service, and `Ctrl+Z` / `Ctrl+Y` undo and redo inside the editor.
@@ -2908,9 +3132,16 @@ The Class Editor is a mini-scene with:
 
 * **A viewport** showing the assembled entity, with a grid, a lit/unlit preview and the
   debug overlays. **Reset Camera** re-frames the entity; you can edit either the
-  **local** or the **global** transform.
+  **local** or the **global** transform. A click selects the instance under the cursor:
+  sprites, flipbooks, tilemaps, box and capsule colliders and decals by their drawn shape
+  with rotation (a part without a picture by its grey placeholder box), circles, polygons
+  and chains by their outline, the other components by their icon; the selected sprite,
+  flipbook, tilemap or decal is outlined along its shape. Colliders and lights are drawn,
+  picked and moved by the gizmo where the game puts them — with the class's Flip X on they
+  sit on the mirrored side — turning a light with the gizmo turns its spot direction and
+  cookie, and the lit preview shows light cookies.
 * **A components panel** to add and configure components — Transform, Sprite Renderer,
-  Collider (box/sphere/capsule), Tilemap Renderer, Flipbook, Audio, FX, Widget,
+  Collider (box/sphere/capsule/polygon/chain), Tilemap Renderer, Flipbook, Audio, FX, Widget,
   Rigidbody (with ragdoll settings), Animator, Skeleton, Camera, Decal, Light (point/spot),
   Point Marker, AI, Joint, Stencil, Destructible, **Replication** (multiplayer sync),
   nested **Class Components** (compose other classes), and the component types native
@@ -2947,14 +3178,16 @@ adds component types:
 | ---- | ---------- |
 | **Rendering** | Sprite Renderer, Tilemap Renderer, Animator, Skeleton, Flipbook, Decal, Camera. |
 | **Lighting** | Point Light, Spot Light. |
-| **Collisions** | Rigidbody, Box Collider, Sphere Collider, Capsule Collider, Joint, Destructible. |
+| **Collisions** | Rigidbody, Box Collider, Sphere Collider, Capsule Collider, Polygon Collider, Chain Collider, Joint, Destructible. |
 | **Audio & Effects** | Audio, FX. |
 | **UI** | Widget, Point Marker. |
 | **Logic** | AI Brain, Class Component. |
 | **Plugins** | The component types of loaded native plugins — see [Plugins](#plugins) below. |
 
 **Stencil Mask** and **Replication** are always available on the entity rather than added
-from this menu, and **Transform** is intrinsic. Components marked *(single)* below exist
+from this menu, and **Transform** is intrinsic. Its global transform has the **Enabled** checkbox: with it off, every
+entity of the class starts off, placed in a level or spawned — see
+[Lua API → Disabling an entity](LuaAPI-EN-DOC.md#disabling-an-entity). Components marked *(single)* below exist
 once per class; the rest are lists you can add many instances to. A class marked
 **Is Component** cannot take the single-instance components (Animator, Skeleton, Camera,
 Rigidbody, Destructible, AI), because those belong to the class that hosts it.
@@ -3000,9 +3233,14 @@ Instances can be reordered (**move up/down**), and any component header offers
 | Property | Meaning |
 | -------- | ------- |
 | **Sprite** | The `.ice_sprite` to draw. |
+| **Texture** | A texture to show instead of the sprite: the **Render Target** of a camera, a texture made by a script or a texture file path. Empty shows the sprite. A camera's render target and script textures exist only while the game runs, so they show from Play on; until a texture exists the sprite is drawn. |
 | **Color** | Tint (RGBA). |
 | **Flip X / Flip Y** | Mirror the sprite horizontally / vertically around its pivot. Both off = the image exactly as authored. |
+| **Draw Mode** | `Simple` (default) draws the region at its own size. `Sliced` draws a 9-slice by the sprite's **Border** ([4.2](#42-sprite-ice_sprite)): the corners keep their size while the edges and the middle stretch. `Tiled` repeats the region at its native pixels from the bottom-left corner; with a border the corners stay fixed while the edges and the middle repeat. Switching to `Sliced` or `Tiled` fills an empty **Size** with the region size. |
+| **Size** | *(Sliced / Tiled)* The drawn size in pixels before Scale; `0` on an axis uses the region size. It is set by typing values — there are no gizmo handles — and Scale still scales the whole result, borders included. **Reset Size** puts the region size back. |
+| **Tile Mode** | *(Tiled)* `Continuous` keeps the native pixels and cuts the last tiles at the right and top; `Adaptive` fits a whole number of slightly stretched tiles. |
 | **Material** | `Shading Mode`, `Blend Mode` and `Alpha Clip Threshold` for this instance, or a custom material assigned on the sprite asset. |
+| **Render Layers** | The [render layers](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture) the instance is on: a camera draws it only if the camera draws one of these layers. New instances are on `Default`. |
 | shadows, visibility, socket/collider attach | See the shared tables above. |
 
 **Tilemap Renderer** — one or more tilemap instances.
@@ -3012,6 +3250,8 @@ Instances can be reordered (**move up/down**), and any component header offers
 | **Tilemap** | The `.ice_tm` to draw (drag one in from the Content Browser). |
 | **Layers** | Read-out of the map's layers. |
 | **Flip X / Flip Y** | Mirror the whole map — the layout, every tile image and every tile collider and shadow — for orthogonal, isometric and hexagonal maps alike. Both off = the map as painted in the Tilemap editor. |
+| **Seamless Collision** | On by default. Solid tiles collide through one smooth outline, joined with every touching tilemap instance that has it on too, so bodies slide over tile joints without snagging; ray casts and overlap tests still find the tiles solid inside. Off: every tile gets its own shape. Sensor, one-way, Chain-mode and per-frame animated tiles keep their own shapes either way — see [Lua API → Tile colliders](LuaAPI-EN-DOC.md#tile-colliders). |
+| **Render Layers** | The [render layers](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture) the instance is on: a camera draws it only if the camera draws one of these layers. New instances are on `Default`. |
 | — | Shadows are authored **per tile** in the Tileset and Tilemap editors, not here. Box-shaped tiles with the same shadow settings act as one solid area — across layers and across instances placed side by side on the same grid — that light does not pass through and whose inside fades from the lit faces by the tiles' **Shadow Light Depth** (fully lit by default) — see [Graphics → 2D shadows](Graphics-EN-DOC.md#71-how-ray-cast-shadows-work). |
 
 **Flipbook** — one or more flipbook instances.
@@ -3022,7 +3262,9 @@ Instances can be reordered (**move up/down**), and any component header offers
 | **Playing** | Start playing immediately. |
 | **Speed Multiplier** | Playback rate. |
 | **Color**, **Flip X / Flip Y** | As for sprites. |
+| **Draw Mode**, **Size**, **Tile Mode** | As for sprites; the border comes from the sprite of the current frame. |
 | **Material** | Shading / blend / alpha-clip, or the flipbook's own material. |
+| **Render Layers** | The [render layers](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture) the instance is on: a camera draws it only if the camera draws one of these layers. New instances are on `Default`. |
 | shadows, visibility, socket/collider attach | See the shared tables above. |
 
 **Animator** *(single)* — drives a flipbook from an `.ice_animation` state machine.
@@ -3051,6 +3293,7 @@ Instances can be reordered (**move up/down**), and any component header offers
 | **Local Wind** | Extra wind for this skeleton only, in pixels per second squared (X right, Y up). Added to the global wind. |
 | **Global Wind Scale** | How much of the global wind this skeleton feels (`0` = sheltered). |
 | **Dynamics Gravity Scale** | Gravity multiplier for the hair, cloth and dynamic bones of this skeleton. |
+| **Render Layers** | The [render layers](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture) of the whole skeleton (`Default` for a new one). |
 | shadows, visibility | See the shared tables above. |
 
 **Camera** *(single)*
@@ -3058,12 +3301,22 @@ Instances can be reordered (**move up/down**), and any component header offers
 | Property | Meaning |
 | -------- | ------- |
 | **Primary** | Use this camera as the active view. Only one primary camera renders at a time. |
-| **Ortho Width** | Visible world width in pixels — larger means more of the scene is seen. |
+| **Ortho Width** | Zoom: world units per pixel of the view (`1` shows the world at its own size); larger shows more of the scene. |
 | **Offset** | Offset of the camera center from the entity position. |
 | **Background** | Color the camera clears to where nothing is drawn. |
 | **Near Plane / Far Plane** | Z clip planes. |
 | **Player Index** | Split-screen slot (`-1` = not assigned, `0`–`3` = player). |
 | **Viewport Rect** | Viewport rectangle (X, Y, Width, Height) in normalized `0..1` coordinates. |
+| **Render Layers** | The [render layers](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture) this camera draws (**Everything** for a new camera). |
+| **Render Target** | *(Render to Texture)* Name of a texture to draw into instead of the screen — a minimap, a monitor, a mirror. Show it by putting the same name in the **Texture** field of a sprite or of a widget Image. Empty = a normal camera. Renders only while the game runs (Play and builds). |
+| **Texture Size** | Width and height in pixels of the texture the camera creates (`1`–`8192`). A render target made by a script keeps its own size. |
+| **Texture Filter** | `Bilinear` (smooth) or `Nearest (Point)` (sharp pixels) — how the texture looks when it is shown scaled. |
+| **Background Alpha** | Opacity of the **Background** color in the texture; `0` leaves the empty parts transparent. |
+| **Manual Update** | Draw only when a script calls `RenderCameraTarget`. |
+| **Update Rate** | Redraws per second; `0` = every frame. |
+| **Render Order** | Cameras with a lower order draw first in a frame, so one camera can show the texture of another. |
+| **Lighting** | Draw the texture with the scene's lighting and shadows; off draws everything unlit, which is cheaper. |
+| **Post Process** | Apply the project's post-processing and the post-process volumes at the camera's position to the texture (off by default). |
 
 **Decal** — decals placed by hand as part of the level: graffiti, cracks, stains. Runtime
 marks (bullet holes, blood) are spawned from script instead — see
@@ -3084,6 +3337,7 @@ not expire.
 | **Override Sort Order** / **Sort Order** | Use an explicit draw order instead of the asset's. |
 | **Flip X / Flip Y** | Mirror the decal. |
 | **Visible** / **Render In Game** | Editor visibility, and whether it also draws in Play mode. |
+| **Render Layers** | The [render layers](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture) the instance is on: a camera draws it only if the camera draws one of these layers. New instances are on `Default`. |
 
 ##### Lighting
 
@@ -3097,10 +3351,18 @@ not expire.
 | **Radius** | ● | ● | Attenuation radius in pixels; the light fades to zero at this distance. |
 | **Falloff Exponent** | ● | ● | How light fades with distance (`1` = linear, `2` = quadratic). |
 | **Cast Shadows** | ● | ● | Requires `Lit` mode and shadows enabled in Settings. |
-| **Direction** | | ● | Where the spot points, in degrees. |
+| **Direction** | | ● | Where the spot points, as an X, Y vector in the light's own axes (default `0, -1`, down). It turns with the light's and the entity's rotation and mirrors with the entity's Flip X. |
 | **Inner Angle** | | ● | Cone angle of full brightness in the center. |
 | **Outer Angle** | | ● | Cone angle where the light fades to zero; must be ≥ the inner angle. |
-| **Cookie Texture** | ● | ● | A texture that masks/patterns the light, with its own **Cookie Intensity** and **Cookie Rotation** (degrees, clockwise positive). The image is projected as authored — upright on a point light, and upright on a spot light whose beam points down, turning with the beam. |
+| **Cookie Texture** | ● | ● | A texture that masks/patterns the light, with its own **Cookie Intensity** and **Cookie Rotation** (degrees, clockwise positive). The image is projected as authored — upright on a point light, and upright on a spot light whose beam points down, turning with the beam. A point light's cookie also turns with the light's and the entity's rotation. On a mirrored light — the entity's Flip X, or a negative scale on one axis (two mirrors cancel out) — the image and its rotation are mirrored too. |
+| **Render Layers** | ● | ● | The [render layers](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture) the light is on: it shines only in the picture of cameras that draw one of these layers. |
+
+A light sits at its **Local Transform** on the entity and follows it the way colliders do: it moves and turns
+with the entity, and its offset grows with the entity's scale. The entity's **Flip X** — the Flip X of its first
+sprite, flipbook or skeleton, the same one physics uses — moves the light to the mirrored side and mirrors its
+rotation, the spot direction and the cookie, so a lamp held in front of a character stays in front when the
+character turns around. A negative scale of the entity or of the light mirrors the direction and the cookie on
+that axis. **Radius** stays in pixels: scale does not change it.
 
 ##### Collisions
 
@@ -3119,27 +3381,45 @@ not expire.
 | **Ragdoll Gravity Scale** | Gravity multiplier while the ragdoll is active. |
 | **Ragdoll Angular Damping** | Angular damping while the ragdoll is active. |
 
-**Colliders** — Box, Sphere and Capsule instances share one component and almost all their
-properties.
+**Colliders** — Box, Sphere, Capsule, Polygon and Chain instances share one component and
+almost all their properties.
 
-| Property | Box | Sphere | Capsule | Meaning |
-| -------- | :-: | :----: | :-----: | ------- |
-| **Size** | ● | | | Width and height in pixels. |
-| **Radius** | | ● | ● | Circle / capsule radius in pixels. |
-| **Length** | | | ● | Length of the capsule's straight section. |
-| **Density** | ● | ● | ● | Mass per area (kg/m²); with the shape this gives the body its mass. `0` = massless. |
-| **Friction** | ● | ● | ● | Surface friction (`0` = ice, `1` = grippy), combined with the other contact's friction. |
-| **Restitution** | ● | ● | ● | Bounciness (`0` = none, `1` = full). |
-| **Is Sensor** | ● | ● | ● | Detect overlaps and fire events without blocking movement (trigger volume). |
-| **One-Way Platform** + **Direction** | ● | ● | ● | Solid only from one side (`Up`, `Down`, `Left`, `Right`). |
-| **Collision Group** | ● | ● | ● | The Collision Matrix in Settings decides which groups interact. |
-| **Collision Enabled** | ● | ● | ● | `NoCollision`, `QueryOnly`, `PhysicsOnly` or `QueryAndPhysics`. |
-| **Contact Events** | ● | ● | ● | Fire begin/end contact callbacks. |
-| **Sensor Events** | ● | ● | ● | Fire overlap callbacks. |
-| **Hit Events** | ● | ● | ● | Fire hit callbacks with impact speed and normal on hard collisions. |
-| **Pre-Solve Events** | ● | ● | ● | Fire a callback before the solver resolves each contact (advanced custom response). |
-| **Separate Body** | ● | ● | ● | Simulate this collider as its own dynamic body (a *part*) instead of a shape on the entity body. Connect it with a joint (*Target Part*) and attach sprites to it. |
-| shadow properties | ● | ● | ● | See the shared shadow table. |
+| Property | Box | Sphere | Capsule | Polygon | Chain | Meaning |
+| -------- | :-: | :----: | :-----: | :-----: | :---: | ------- |
+| **Size** | ● | | | | | Width and height in sprite units (1 = 64 px). The box grows right and up from its position, its bottom-left corner, and turns around its own center. |
+| **Radius** | | ● | ● | | | Circle / capsule radius in sprite units (1 = 64 px), around the collider's position. |
+| **Length** | | | ● | | | Length of the capsule's straight section in sprite units (1 = 64 px); the capsule stands upright before its rotation. |
+| **Points** | | | | ● | ● | The outline, point by point, in sprite units (1 = 64 px) around the collider's position. A polygon needs at least 3 points and must not cross itself; a chain needs at least 2. Up to 4096. |
+| **Loop** | | | | | ● | Connect the last point back to the first. |
+| **Reverse Side** | | | | | ● | An open chain collides from the left of its drawing direction (from above when drawn left to right), a loop from outside; this turns the side around. |
+| **Density** | ● | ● | ● | ● | | Mass per area (kg/m²); with the shape this gives the body its mass. `0` = massless. |
+| **Friction** | ● | ● | ● | ● | ● | Surface friction (`0` = ice, `1` = grippy), combined with the other contact's friction. |
+| **Restitution** | ● | ● | ● | ● | ● | Bounciness (`0` = none, `1` = full). |
+| **Is Sensor** | ● | ● | ● | ● | | Detect overlaps and fire events without blocking movement (trigger volume). |
+| **One-Way Platform** + **Direction** | ● | ● | ● | ● | ● | Solid only from one side (`Up`, `Down`, `Left`, `Right`), in the axes of the body (of the part for a Separate Body collider): the entity's Flip X swaps `Left` and `Right`; the collider's rotation and a negative scale do not change the side. |
+| **Collision Group** | ● | ● | ● | ● | ● | The Collision Matrix in Settings decides which groups interact. |
+| **Collision Enabled** | ● | ● | ● | ● | ● | `NoCollision`, `QueryOnly`, `PhysicsOnly` or `QueryAndPhysics`. A chain cannot be a sensor and exists only with `PhysicsOnly` or `QueryAndPhysics`. |
+| **Contact Events** | ● | ● | ● | ● | ● | Fire begin/end contact callbacks. |
+| **Sensor Events** | ● | ● | ● | ● | ● | Fire overlap callbacks. |
+| **Hit Events** | ● | ● | ● | ● | ● | Fire hit callbacks with impact speed and normal on hard collisions. |
+| **Pre-Solve Events** | ● | ● | ● | ● | ● | Fire a callback before the solver resolves each contact (advanced custom response). |
+| **Separate Body** | ● | ● | ● | ● | | Simulate this collider as its own dynamic body (a *part*) instead of a shape on the entity body. Connect it with a joint (*Target Part*) and attach sprites to it. |
+| shadow properties | ● | ● | ● | ● | ● | See the shared shadow table; a chain has no **Shadow Origin**. |
+
+A polygon is split into convex Box2D pieces of up to 8 points, so any simple outline works,
+concave too; the panel shows how many pieces it makes, or warns when the outline gives
+none. In the Class Editor viewport the selected polygon or chain shows its points: drag a
+point to move it, double-click an edge to add a point there, right-click a point to remove
+it. The point list in the panel edits the same points by number.
+
+Sizes and points grow with the collider's and the entity's scale (a circle takes the larger of the two axes, a
+capsule its radius from X and its length from Y). The entity's **Flip X** — the Flip X of its first sprite,
+flipbook or skeleton — mirrors every collider to the other side like a mirror: positions, the side a box grows
+to, rotations, polygon and chain points, the side a chain collides from and the side of a one-way collider,
+together with Separate Body parts and their joints. Use it to turn a character or a machine around. A negative scale mirrors colliders the way it
+mirrors the art: positions and points follow the scaled entity and a box grows from its corner to the other
+side (left for a negative X, down for a negative Y), while rotations stay as authored. The editor's collider
+overlays, physics, shadows, navigation, FX collisions and scripts all use the same shapes.
 
 **Joint** — connects this entity's body to another body.
 
@@ -3148,7 +3428,7 @@ properties.
 | **Joint Type** | all | `Revolute` (hinge), `Distance` (rope/spring), `Weld`, `Prismatic` (slider), `Wheel`, `Motor`. |
 | **Target Entity Tag** | all | Tag of the entity to connect to (it needs a Rigidbody). |
 | **Target Part** | all | Connect to a *Separate Body* collider part of **this** entity instead; overrides the target tag. |
-| **Anchor A / Anchor B** | all | Local anchors on each body, in pixels from the body origin. |
+| **Anchor A / Anchor B** | all but motor | Local anchors on each body, in pixels from the body origin, turning with the body: anchor A follows the scale and Flip X of this entity, anchor B those of the target entity, or of this entity when the target is a part (then from the part body — the center of a box, circle or capsule, the position of a polygon). |
 | **Collide Connected** | all | Let the two connected bodies still collide with each other. |
 | **Enable Spring**, **Hertz**, **Damping Ratio** | revolute, distance, prismatic, wheel | Make the joint springy: stiffness in oscillations per second, and damping (`0` = bouncy, `1` = critically damped). |
 | **Enable Limit** | revolute, distance, prismatic, wheel | Restrict motion to the range below. |
@@ -3218,9 +3498,10 @@ properties.
 | **FX** | The `.ice_fx` asset. |
 | **Playing** | Simulate immediately. |
 | **Loop** | Restart the effect when its emitters finish. |
-| **Speed Multiplier** | Simulation rate. |
+| **Speed Multiplier** | Simulation speed of the instance, `0`–`10` (`1` = normal, `0` freezes it); its sub-effects follow it. |
 | **Play On Wake** | Start when the entity spawns / Play begins. |
-| **Flip X / Flip Y** | Mirror the effect. |
+| **Flip X / Flip Y** | Mirror the whole effect around the instance position — emitters, spawn shapes, velocities, forces, spin and particle images. |
+| **Render Layers** | The [render layers](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture) of the effect; its sub-effects and the effects its particle events spawn get the same layers. |
 | shadow properties | Cast Shadow here means the effect's **particle lights** may cast shadows — the FX asset's Light module must also allow it. |
 
 ##### UI
@@ -3235,6 +3516,7 @@ properties.
 | **Render Order** | Sorting among widgets. |
 | **Interactable** | Whether the widget receives input. |
 | **Player Index** | `-1` = shared across all players (HUD); `0`–`3` = visible only in that local player's split-screen viewport. |
+| **Render Layers** | *(world-space widgets)* The [render layers](Graphics-EN-DOC.md#111-render-layers-and-render-to-texture) of the widget. A widget on the screen is always drawn on the screen and never in camera textures. |
 
 **Point Marker** — editor-visible debug markers.
 
@@ -3261,6 +3543,7 @@ properties.
 | **Movement Mode** | `Auto` (physics when it has a dynamic Rigidbody, otherwise transform), `Transform` (move directly) or `Physics` (drive the Rigidbody velocity). |
 | **Arrival Radius** | Distance at which a physics-driven agent counts as having arrived. |
 | **Perception Enabled** | Turn on sight/hearing perception, then: **Sight Radius**, **Sight Angle** (FOV cone), **Hearing Radius**, **Require Line of Sight**, **Forget Time** (seconds a lost target is remembered), **Use Facing X** (aim the cone along the sprite's FlipX facing instead of its rotation) and **Awareness Radius** (detect in any direction within this radius, ignoring the cone; `0` = off). |
+| **Avoidance** | Steer around other agents with Avoidance and around walls (RVO/ORCA) while following a path or a flow field or running `MoveTo` / `MoveWithVelocity`, then: **Avoidance Radius** (the agent's size, pixels), **Avoidance Priority** (higher gives way less; `0` gives way completely), **Neighbor Distance** (pixels), **Max Neighbors**, **Time Horizon** and **Wall Time Horizon** (how many seconds ahead collisions with agents and with walls are avoided). See [Lua API → Avoidance](LuaAPI-EN-DOC.md#avoidance-rvo--orca). |
 
 **Class Component** — nests another class inside this one.
 
@@ -3303,6 +3586,9 @@ plugin is not loaded, the section says so and keeps the saved values untouched
 | **Stencil ID** | Reference value (`1`–`255`). Writers and readers with the same ID interact. |
 | **Compare Function** | `Equal` or `NotEqual` — used in `Read` mode to decide which pixels pass. |
 
+A mask acts on every sprite, flipbook, skeleton, tilemap and particle effect of the frame,
+whichever of them wrote it ([Graphics → Stencil masking](Graphics-EN-DOC.md#47-stencil-masking)).
+
 **Replication** — multiplayer synchronization. Every field below **Replicate** appears once
 it is ticked.
 
@@ -3333,12 +3619,17 @@ editor's own UI language). Structure:
 }
 ```
 
-At runtime the game loads this asset, picks a language, and looks up keys (with
-`{}`-style format arguments and automatic RTL handling for Arabic/Hebrew). Widgets can
-bind text and tooltips directly to a localization key. The game starts in the first
-language of `Languages` unless a script picks another: `SetGameLanguage` for a chosen one,
-`UseSystemLanguage` for the player's own system language when the table has it (Lua API,
-Localization).
+The engine loads every `.ice_localization` of `Content` by itself when the game starts — on
+every platform, from loose files, the game's paks (also with Protect Content), the APK and
+the web build — and at every Play in the editor, so Play and the built game always have the
+same texts and no script has to load a table. A project can split its texts over several
+tables: they are read in the order of their paths, their languages add up, and the first
+table keeps a key that two of them have. The game looks up keys (with `{}`-style format
+arguments and automatic RTL handling for Arabic/Hebrew), and widgets can bind text and
+tooltips directly to a localization key. The game starts in the first language of the first
+table unless a script picks another: `SetGameLanguage` for a chosen one, `UseSystemLanguage`
+for the player's own system language when the tables have it. `LoadLocalization` adds a table
+from outside `Content` — a mod's — on top of them (Lua API, Localization).
 
 Plural forms are ordinary keys named `key#form` — `coins#one`, `coins#few`, `coins#many`,
 `coins#other` — so the Localization Creator edits them like any other key, and `LocalizePlural`
@@ -3384,13 +3675,17 @@ tilemaps, materials, classes, widgets, etc.).
   the function navigator, snippet templates, autocomplete and optional auto-compile.
   Scripts move, rename and delete like any other asset (references inside them are fixed up
   and a redirector is left behind), they are syntax-checked by **Compile Scripts**
-  (`Ctrl+R`), and they can be stepped through in the **Lua Script Debugger**. The **Lua
-  language and engine API are documented separately** in
+  (`Ctrl+R`), and they can be stepped through in the **Lua Script Debugger**. A game built
+  with **Protect Content** ships every `.lua` of `Content/` as bytecode inside its encrypted
+  pak; `require` loads it the same way, and errors still name the file and the line
+  ([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)).
+  The **Lua language and engine API are documented separately** in
   [LuaAPI-EN-DOC.md](LuaAPI-EN-DOC.md).
 * **`.txt`** — a plain text note (badge `NT`), creatable via **Other ▸ Text Note**.
   Double-clicking one opens the **Text Note editor**: a syntax-neutral code editor with a
   *File ▸ Save* (`Ctrl+S`) and an *Edit* menu (undo/redo, copy/cut/paste, select all).
-  Useful for design notes, TODO lists and small data files.
+  Useful for design notes, TODO lists and small data files; a script reads one with
+  [`Content.ReadText`](LuaAPI-EN-DOC.md#content--reading-the-games-own-files).
 
 ### 4.21 Decal (`.ice_decal`)
 
@@ -3436,8 +3731,10 @@ fade out, and **Max Instances**: a per-asset cap that starts fading the oldest d
 kind once it is exceeded.
 
 **Placement** — the Z offset that lifts the decal in front of its surface, the sort order
-among decals (hand-placed and script-spawned decals are sorted together, so the order is
-predictable no matter where a decal came from), an offset along the hit normal, **Follow Receiver** (attach to the entity that
+among decals on the same Z (hand-placed and script-spawned decals are sorted together, so the
+order is predictable no matter where a decal came from; a translucent or additive decal takes
+its place among the other translucent draws of the scene by Z, see
+[Graphics → The scene-drawing chain](Graphics-EN-DOC.md#33-the-scene-drawing-chain)), an offset along the hit normal, **Follow Receiver** (attach to the entity that
 was hit so the decal moves with it) and **Clip To Receiver** (cut the decal to the bounds of
 the surface it was placed on, so blood never hangs off the edge of a character).
 
