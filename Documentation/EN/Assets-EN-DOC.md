@@ -270,7 +270,10 @@ When a file is **created, modified or deleted**, the editor:
 
 * refreshes the asset manager, so open editors, thumbnails and the viewport pick up the new
   contents;
-* reloads every class instance in the open level, so an edited class updates in place;
+* outside Play mode, reloads every class instance in the open level, so an edited class
+  updates in place. During Play the running game keeps its entities as they are — a changed
+  `.ice_class` reloads the scripts of its instances instead (see below) — and the class
+  instances of the level are reloaded when Play stops;
 * reloads the game localization tables when a `.ice_localization` changed — during Play too,
   keeping the game's language and the tables it loaded with `LoadLocalization`;
 * lists the change in a small floating **File Changes** window (`Created` / `Modified` /
@@ -281,13 +284,20 @@ The Content Browser's folder tree and item grid show files and folders created, 
 deleted outside the editor within about a second and a half; changes made from the browser
 itself appear at once.
 
-The editor reloads assets at most once every two seconds, and holds off for a few seconds
-after its own saves so they do not trigger a reload storm. When many files arrive at once — a
-whole folder copied in — every new file still gets its sidecar from the watcher as soon as it
-appears, and the refresh picks all of them up.
+The editor reloads assets at most once every two seconds: changes that come sooner are not
+dropped but reloaded together when the two seconds are up. After its own saves it holds off
+for a few seconds and until it has looked at the folder again, so the files it wrote never
+come back as changes from outside — however long the frames after the save are (the first
+frames of Play while shaders compile) and however slowly the folder is scanned. A change made
+outside the editor at that same moment does not reload anything by itself; the next refresh
+picks it up — after the next change the editor notices, on entering Play with **Update All
+Assets on Play** or with **File → Update All Assets** (`Ctrl+R`). When many files arrive at
+once — a whole folder copied in — every new file still gets its sidecar from the watcher as
+soon as it appears, and one refresh picks all of them up.
 
-Class scripts are a separate case: with **Edit → Auto-Compile on Play** on, a changed
-`.ice_class` hot-reloads its script on the live entities — see
+Class scripts are a separate case: with **Edit → Auto-Compile on Play** on, a class changed
+during Play — saved in the Class Editor or by another program — hot-reloads the scripts of
+its instances and of the instances of classes that inherit from it; see
 [Editor → Edit](Editor-EN-DOC.md#32-edit).
 
 Note that the watcher **does not** rewrite references — moving or renaming assets outside
@@ -2375,7 +2385,7 @@ white color, rotation 0°.
 
 | Module | Parameters |
 | ------ | ---------- |
-| **Collision** | **Collision Response** — `None (Pass Through)`, `Destroy`, `Bounce`, `Slide`; **Bounce Factor** (bounce only); **Friction** (slide only); **Radius Scale** — collision radius relative to the visual size; **Destroy On Second Hit**; **Ignore Sensors** — skip trigger colliders; **Sensor Overlap Events** — report overlaps with sensors to Lua via `OnFXSensorOverlap` (damage zones, "in water" checks) without any physical response. Particle motion is swept against boxes, circles, capsules, polygon and chain colliders, sprite outlines and tile collider polygons/chains, including tile rotation, spans and animated collider frames. Fast particles stop at thin surfaces; Slide removes inward speed and applies Friction to tangential speed, while Bounce changes only normal speed. Repeated contacts keep body displacement from pushing particles through solid terrain. Disabled colliders are skipped; Query Only behaves as a sensor, and Physics Only is solid. Tile queries cover the swept cells, and tilemaps whose tilesets have no colliders are skipped. |
+| **Collision** | **Collision Response** — `None (Pass Through)`, `Destroy`, `Bounce`, `Slide`; **Bounce Factor** (bounce only); **Friction** (slide only); **Radius Scale** — collision radius relative to the visual size; **Destroy On Second Hit**; **Ignore Sensors** — skip trigger colliders; **Ignore Groups** — collision groups whose colliders, sprite outlines and tiles the particles pass through as if they were not there: no response, no `OnFXCollision` or On Collision event, no push on bodies, and a fluid is neither woken nor kept awake by colliders of these groups. Nothing is checked by default, so every group collides. Check the characters' groups for water and blood that characters stand inside instead of pushing aside, while terrain, items and debris still hold the liquid. The group of a collider is its Collision Group, including changes made during Play with `SetCollisionGroupByName` and the `Set…ColliderGroup` functions; sprite outlines use the group the entity got from `SetCollisionGroupByName` when there is one, as physics does, tiles use the Collision Group of their tile data, and a group that does not exist counts as Default; **Sensor Overlap Events** — report overlaps with sensors to Lua via `OnFXSensorOverlap` (damage zones, "in water" checks) without any physical response, including sensors of ignored groups. Particle motion is swept against boxes, circles, capsules, polygon and chain colliders, sprite outlines and tile collider polygons/chains, including tile rotation, spans and animated collider frames. Fast particles stop at thin surfaces; Slide removes inward speed and applies Friction to tangential speed, while Bounce changes only normal speed. Repeated contacts keep body displacement from pushing particles through solid terrain. Disabled colliders are skipped; Query Only behaves as a sensor, and Physics Only is solid. Tile queries cover the swept cells, and tilemaps whose tilesets have no colliders are skipped. |
 | **Particle Collision** | Particles collide with each other — balls, beads, marbles. **Collision Radius**; **Bounce**; **Repulsion Force** — extra push-apart that prevents stacking. |
 | **Kill Condition** | **Condition Type** — `Box Zone`, `Sphere Zone`, `Speed Min`, `Speed Max`; **Mode** — `Kill Inside`, `Kill Outside`, `Contain (Bounce Back)`; **Zone Center**; **Zone Size** (box) or **Zone Radius** (sphere); **Speed Threshold** (speed conditions); **Relative To Emitter**. |
 | **Event Handler** | **Trigger** — `On Spawn`, `On Collision`, `On Death`; the **FX asset** to spawn; **Spawn Count**; **Inherit Velocity** + **Velocity Scale** — every particle of the spawned effect gets the triggering particle's velocity times the scale (sparks keep flying the way the bullet went). |
@@ -2397,8 +2407,8 @@ white color, rotation 0°.
 | **SPH Core** | **Rest Density** — target density (lower = more spread out); **Stiffness (Pressure)** — how strongly particles push apart above rest density; **Near Stiffness** — near-pressure that stops particles collapsing into each other, key to the liquid look; **Viscosity** — velocity smoothing between neighbours (low = water, high = honey); **Surface Tension** — cohesion that minimizes surface area; **Interaction Radius** — neighbour search radius, best at ~2–4× particle size; **Particle Mass**. |
 | **Stability & Control** | **Velocity Damping** per frame (`1.0` = none); **Max Speed** — prevents numerical blow-ups; **Collision Damping** — extra velocity lost when the fluid hits a collider; **Sub-Steps** per frame (2–3 is usually enough); **Allow Sleep** — stop simulating the settled areas of the fluid and wake an area when something disturbs it next to it, while the rest of the fluid keeps moving (a large CPU saving; automatically disabled when a force module is present) and, with it on, **Sleep Speed** — an area sleeps once, for about half a second, none of its particles has moved farther than this speed would carry it; particles trembling in place count as settled (`0` disables sleeping). How areas sleep and wake — [Lua API, Fluid sleep](LuaAPI-EN-DOC.md#fluid-sleep). |
 | **Water / Pool Settings** | **Pre-Fill Area** — instantly fill the spawn shape on the first frame (use with a Box/Circle Spawn Shape); **Pre-Fill Count**. |
-| **Render Mode** | **Fluid Render** — `Particles` (individual sprites) or `Metaball (Surface)` (a smooth merged surface); **Surface Threshold** — density cutoff at the edge (lower = thicker liquid); **Blob Scale** — multiplier of the drawn particle size (higher = wider, more connected blobs; collision sizes stay unchanged). Match Collision → Radius Scale to the drawn support: for square, unrotated blobs against axis-aligned terrain faces, use at least Blob Scale. A smaller radius allows the surface to overlap the collider even when particle centers stay outside. **Surface Resolution** — `Full`, `Half` or `Quarter`: the resolution of the surface's density buffer relative to the screen (default `Full`). `Half` and `Quarter` cost much less on phones and weak GPUs; the surface gets softer and tiny droplets lose detail. |
-| **Physics Interaction** | **Affect Rigid Bodies** — two-way coupling, so objects float, sink and get carried by the flow; **Push Scale** — momentum transferred to bodies (`0` = the fluid reacts to bodies but never moves them); **Body Drag** — viscous drag on bodies moving through the fluid. Requires the Collision module and a dynamic Rigidbody. |
+| **Render Mode** | **Fluid Render** — `Particles` (individual sprites) or `Metaball (Surface)` (a smooth merged surface); **Surface Threshold** — density cutoff at the edge (lower = thicker liquid); **Blob Scale** — multiplier of the drawn particle size (higher = wider, more connected blobs; collision sizes stay unchanged). Match Collision → Radius Scale to the drawn support: for square, unrotated blobs against axis-aligned terrain faces, use at least Blob Scale. A smaller radius allows the surface to overlap the collider even when particle centers stay outside. **Surface Opacity** — opacity of the whole surface, `0`–`1` (default `1`, opaque); below `1` the liquid is see-through. **Surface Resolution** — `Full`, `Half` or `Quarter`: the resolution of the surface's density buffer relative to the screen (default `Full`). `Half` and `Quarter` cost much less on phones and weak GPUs; the surface gets softer and tiny droplets lose detail. |
+| **Physics Interaction** | **Affect Rigid Bodies** — two-way coupling, so objects float, sink and get carried by the flow; **Push Scale** — momentum transferred to bodies (`0` = the fluid reacts to bodies but never moves them); **Body Drag** — viscous drag on bodies moving through the fluid. Requires the Collision module and a dynamic Rigidbody; bodies of the Collision module's **Ignore Groups** are not touched by the fluid and get no push. |
 | **Fluid-To-Fluid** | **Interact With Other Fluids** — push against particles of other fluid emitters that also have this on, so water and lava do not pass through each other; the lighter fluid (lower Particle Mass) floats on top. **Separation** — how hard they push apart; **Mixing Drag** — how much they drag each other along. |
 
 `Metaball (Surface)` merges the particles of one emitter. Separate emitters remain
@@ -2415,11 +2425,16 @@ contains the entire drawn quad at arbitrary rotations, use Radius Scale at least
 `Blob Scale * length(particleSize) / max(particleSize.x, particleSize.y)` (`sqrt(2) * Blob Scale`
 for square particles).
 
+Inside the liquid the summed density reaches `1`, so the surface is opaque there and hides
+whatever is behind it. **Surface Opacity** (`0`–`1`) multiplies the alpha of the whole surface,
+edge included: below `1` the liquid is see-through, and characters that stand inside water
+(Collision → **Ignore Groups**) stay visible, tinted by it.
+
 Keep a surface's particles on one Z plane. Its particle Z, including the emitter's
 position offset, is used for depth and Lit lighting/shadows. The surface uses alpha
 blending and the Sprite Renderer's **Shading Mode**; sprite textures, sub-images and
-custom materials are not used. Changing **Fluid Render**, **Blob Scale** or **Surface
-Resolution** changes only the appearance, not the SPH simulation or collision radii.
+custom materials are not used. Changing **Fluid Render**, **Blob Scale**, **Surface Opacity**
+or **Surface Resolution** changes only the appearance, not the SPH simulation or collision radii.
 
 The surface is built only inside the part of the screen its particles cover: particles
 outside the camera view are skipped, and a puddle in a corner costs as much as its own

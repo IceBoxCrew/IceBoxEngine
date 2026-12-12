@@ -16,6 +16,36 @@ under Help > Documentation.
 
 :Added:
 
+- Splash Screen (Build Game > Splash Screen, all seven platforms, off by
+  default): the built game shows an image of your choice from its first
+  frame while the renderer starts, the shaders compile and the start level
+  loads, then dissolves into the running game. Smart, Fill or Fit decide how
+  the image fills screens of other shapes, a background color and an
+  optional loading bar complete it, and the dialog previews it on monitor,
+  ultrawide, tablet and phone screens. Player input is held back while it
+  covers the game. Android draws it from the app's first frame over a start
+  window of the same background color, and the iOS launch screen, the web
+  page and the Xbox splash image show the same picture before the engine
+  starts.
+- Lua and Visual Script: Splash.Hold and Splash.Release keep the splash
+  screen on while the game prepares something of its own, Splash.IsVisible
+  tells whether it is on screen, and OnSplashFinished reaches class, level
+  and widget scripts and mods once it has dissolved - on the first frame in
+  a game without a splash screen.
+- Icon section in Build Game (all seven platforms): one picture makes every
+  icon of the game - window, taskbar, shortcut, installer, phone home
+  screen, browser tab and Xbox tiles. A background color for the platforms
+  that need an opaque icon, the size of the picture inside mobile icon
+  shapes (Standard, Fill Mask, With Margins) and an optional monochrome
+  icon for Android themed icons (Android 13+) and the notification icon
+  complete it, and a live preview shows the desktop sizes, the Android
+  shapes, iOS and a browser tab. The editor draws every icon file itself,
+  so no ImageMagick is needed, and pixel art is recognized and stays crisp
+  at every size.
+- Web builds get a full set of icons: favicon.ico with 16, 32 and 48 px, an
+  opaque home screen icon for iPhone and iPad, and a manifest.webmanifest
+  with 192 px, 512 px and maskable icons, so the game can be installed as
+  an app.
 - Lua: MoveSaveFile moves or renames a file or a folder inside the save folder
   in one atomic step, DeleteSaveFolder deletes a folder with everything inside
   it, and GetSaveFolders lists the folders of the save folder or a subfolder.
@@ -281,8 +311,13 @@ under Help > Documentation.
   seam. Every piece of the outline keeps the friction, restitution and
   contact, hit and pre-solve events of its own tile. Inside the outline the
   tiles stay solid for ray casts and overlap tests but never push a body,
-  so one that ends up inside the rock is not shoved out sideways. Turn it
-  off for one shape per tile.
+  so one that ends up inside the rock is not shoved out sideways. Square
+  tiles are traced along the cell grid, also across touching tilemaps whose
+  grids line up; after tile edits the outline is rebuilt once per physics
+  step and, on maps of single-cell square tiles, only next to cells that
+  became solid or empty or changed a surface on the outline, while ray casts
+  and overlap tests see the new tiles at once. Turn it off for one shape per
+  tile.
 - GridBox and WrapBox (Widget Editor > + Add Element > Layout). A GridBox puts
   its children into equal cells, row by row (column by column when vertical) in
   the order of the hierarchy, with the number of columns (rows), a fixed or
@@ -612,6 +647,20 @@ under Help > Documentation.
   draws a Metaball liquid with a smaller density buffer: Half and Quarter
   cost much less on phones and weak GPUs. Also in the Property Matrix and
   in Lua as the FluidSurfaceResolution parameter of SetFXEmitterParam.
+- Ignore Groups in the Collision module of FX: the particles pass through
+  the colliders, sprite outlines and tiles of the checked collision groups
+  as if they were not there - no bounce, no OnFXCollision, no push on
+  bodies - and colliders of those groups neither wake a sleeping fluid nor
+  keep it awake. Water and blood can let characters stand inside them this
+  way, while terrain, items and debris still hold the liquid. Nothing is
+  checked by default, so every group collides as before. Also in the
+  Property Matrix, and in Lua and Visual Script as
+  SetFXCollisionIgnoreGroups and GetFXCollisionIgnoreGroups.
+- Surface Opacity in the Fluid module of FX: below 1 a Metaball liquid is
+  see-through - whatever is behind it shows through, tinted by it, so
+  characters standing inside water stay visible. 1 by default, opaque as
+  before. Also in the Property Matrix and in Lua as the
+  FluidSurfaceOpacity parameter of SetFXEmitterParam.
 - Lua and Visual Script: OnSaveSceneState and OnLoadSceneState reach entity
   scripts. OnSaveSceneState comes right before an entity is written into a
   scene state snapshot, and OnLoadSceneState after a snapshot is loaded,
@@ -644,6 +693,14 @@ under Help > Documentation.
   world, None leaves the interface as drawn. The filters the world shares
   with the interface run once over the finished frame, so translucent
   panels, fades and the edges of text are corrected exactly like the world.
+- Contrast Pivot (Edit > Preferences > Accessibility) and
+  Settings.SetContrastPivot and GetContrastPivot in Lua and Visual Script:
+  the tone the accessibility contrast turns around - darker tones get
+  darker, lighter ones lighter. 0.5 suits a normally lit picture; a dark
+  game sets the middle tone of its own picture, so a player who raises the
+  contrast gets a crisper picture instead of a darker one. It is stored in
+  Config/Engine.json and GameSettings.json with the other accessibility
+  settings, and Settings.ResetDefaults returns to the game's value.
 
 - Platformer controller: with ledgeGrab, a character pushing towards a wall
   in the air grabs its top edge and hangs on it. Up or jump climbs up in
@@ -674,8 +731,45 @@ under Help > Documentation.
   controller, PlatformerController.RemoveClimbLine and ClearClimbLines; the
   controller reports the new events ledgeGrab, climbUp, letGo, crouch and
   stand and the new states crouch, hang and climbUp.
+- Lua: video replay. Replay.StartFrames keeps the last seconds of the picture
+  the player sees - after fog of war and post-processing, without the
+  interface - in a ring of frames in video memory, for the whole view or for
+  a region around a focus point or an entity. FreezeFrames turns the ring
+  into a clip; GetClipFrame returns its frame for a time, ready for
+  Draw.Region, and SaveClipFrame writes a frame to a PNG in the save folder.
+- Lua: RenderTarget.Save writes a render target to a PNG in the save folder
+  and returns the path of the file, ready for FileDialog.SaveFile with
+  source.
+- Lua and Visual Script: FileDialog.Share opens the system share sheet on
+  Android and iOS with a file from the save folder, a text or both, and
+  FileDialog.SaveToGallery puts a PNG, JPEG or GIF picture from the save
+  folder into the photo gallery - the Photos library on iOS and the
+  Pictures folder, with an album folder inside, on Android, Windows, macOS
+  and Linux. Android 10 and newer need no permission for it.
+  FileDialog.CanShare and CanSaveToGallery tell where they work.
+- Lua: RenderTarget.Create takes depth = false for a render target without
+  a depth and stencil buffer - 4 bytes of video memory less per pixel for a
+  picture drawn in screen space. A camera that renders into such a target
+  draws the scene with a depth buffer of its own and copies the picture.
+- Lua: the state replay also records each sprite and flipbook instance,
+  skeletons, animators, lights and FX components, the entities created and
+  destroyed during the recording with destruction pieces, loose particle
+  effects, decals, tile edits and the main camera. Playback recreates the
+  entities that are gone for display only, hides the ones that did not exist
+  yet and follows the recorded camera. Replay.Play takes restore, pause,
+  camera and onEnd options, and Replay.GetEntitySample also returns sprites,
+  flipbooks, the skeleton, the animator, lights and effects. Replays are saved
+  as compressed binary files; JSON replays of earlier versions still load.
 :Improved:
 
+- Game icons cover every size each platform asks for: Windows icons have
+  all 15 sizes from 16 to 256 px, Linux games and their .deb and .AppImage
+  packages install the icon at every size from 16 to 512 px, macOS games
+  get every size up to 1024 px with the Retina variants, and Android icons
+  get a background layer of their own color.
+- Lua: Screen.SetWindowIcon draws the icon sharp at every size the system
+  shows, keeps pixel art crisp, and also works on the Web, where it sets
+  the icon of the browser tab.
 - Widget menus can be navigated with any connected gamepad while no local
   player is registered; before, only the gamepad in the first slot worked,
   so after unplugging one of two gamepads the other could not move the
@@ -1076,6 +1170,19 @@ under Help > Documentation.
   left bound.
 :Fixed:
 
+- The window and taskbar icon of games, the editor, the launcher and the
+  updater looked jagged on Windows and Linux, and an icon with fine detail
+  could show a black-and-white checkered edge: the window got one large
+  picture that the system shrank without smoothing. Every size is now
+  drawn from the original picture, and the engine's own icons are sharp at
+  every size on Windows, Linux, macOS and Android.
+- Closing the editor while a game build runs stops the build at once, as
+  the Stop button does: the build script is stopped, the half-written
+  output folder is removed and the temporary files with the keystore
+  passwords and the content key are deleted. Before, the editor window
+  froze until the whole build had finished, the build was left unfinished
+  and those files stayed in the temporary folder; closing the editor while
+  a keystore was being generated left its password file there as well.
 - The editor started by a program that asks for a normal window, such as
   PowerShell Start-Process -WindowStyle Normal, now always ends up maximized
   as intended.
@@ -1084,6 +1191,15 @@ under Help > Documentation.
 - Worker.Release, Stop in the editor and closing the game no longer hang in
   the rare case when the cancellation arrives just as a worker starts waiting
   for a module source.
+- Worker.Release no longer holds up the frame while the worker's thread
+  closes its Lua machine, which took tens of milliseconds for a worker with
+  a large heap: the handle and its queued messages are discarded at once and
+  the thread finishes in the background. A released worker that has not
+  stopped yet still counts toward the workers running at once.
+- Worker.GetStats of a running worker shows elapsedMs, memoryKB,
+  allocatedBytes and allocations of the work done so far in native builds
+  and Web builds with pthreads too; before, they stayed at zero until the
+  worker finished or yielded.
 - A custom cursor no longer flashes the system arrow when the game switches
   it, for example on every mouse click.
 - project.get_build_settings returned an empty dict; it now returns every
@@ -1238,6 +1354,20 @@ under Help > Documentation.
   wider than 0.7 no longer risks the same. PP.SetSaturation and
   PP.SetContrast keep values at 0 or more and PP.SetGamma at 0.05 or more,
   and the passes treat values from views and volumes the same way.
+- The accessibility Contrast no longer cuts the picture off: at 1.5 every
+  shade darker than about a sixth of full brightness turned pure black and
+  the light ones pure white, so in a dark game raising the contrast made
+  almost the whole picture black. The tones now bend smoothly into black
+  and white around the Contrast Pivot, pure black and white stay where they
+  are at any value, and contrast below 1 no longer grays the black. The
+  editor's own interface follows the same curve.
+- The tooltip of Brightness in Preferences > Accessibility named 1.0 as the
+  value that changes nothing; it is 0.
+- iOS: Permissions.Request("PHOTO_LIBRARY_ADD") and the Save Image action
+  of a share sheet terminated a game whose Info.plist had no
+  NSPhotoLibraryAddUsageDescription. The build declares it now, like the
+  tracking and motion strings, and Extra Usage Descriptions can replace
+  its text.
 - Python: set_component and set_instance with another fx_path switch the
   effect; before, the old effect kept playing. remove_instance no longer
   leaves the particles of the removed FX behind.
@@ -1535,6 +1665,41 @@ under Help > Documentation.
   copy a multisampled frame correctly when the copy has another size, area
   or format - for example a window without alpha on OpenGL ES and WebGL 2,
   or a capture into a render target of another size - instead of failing.
+- Replay: playback runs on real time, so a killcam started after PauseGame,
+  at a time scale of 0, during HitStop or in slow motion plays and ends.
+- Replay: Stop, the end of playback, Clear and Load return the live world -
+  positions, velocities and everything the replay changed - instead of
+  leaving it at the last frame of the replay.
+- Replay: recording and the killcam buffer no longer allocate memory for
+  every sample; a sample stores only what changed since the previous one.
+- The editor no longer takes its own saves for changes made outside it.
+  When the frames right after a save were long - the first frames of Play
+  with Update All Assets on Play while shaders compile or a heavy OnStart
+  runs - or the project lay on storage so slow that the editor looks at
+  Content less often than every three seconds, the saved level came back
+  as an outside change: the editor refreshed every asset and reloaded
+  every class instance, in Play in the middle of the running game, so
+  OnConstruct ran again on live entities.
+- Hot reload during Play: a class saved in the Class Editor or changed by
+  another program reloads the scripts of its instances and of the
+  instances of classes that inherit from it - OnConstruct and OnCreate run
+  anew while the entities keep their components, as Auto-Compile on Play
+  promises. Before, scripts were never reloaded during Play, while any
+  changed file and every save of a class, sprite, flipbook, skeleton or
+  texture reset the components of every class instance of the running
+  game, leaving their physics bodies behind in the world and the entities
+  without physics. Changes to the components of a class reach the
+  instances of the level when Play stops.
+- Files changed outside the editor less than two seconds after an asset
+  reload are reloaded once the two seconds are up instead of being
+  skipped, and every change of an .ice_localization reloads the game's
+  localization tables; before, the tables were reloaded only when theirs
+  was the first file changed and no reload had happened for two seconds.
+- After a class was changed outside the editor, its instances in the open
+  level could run the old OnConstruct.
+- Built games no longer scan the Content folder at startup or keep a file
+  watcher thread running, and a game without a Content folder no longer
+  writes a warning about it to its log.
 --------------------------------------------------------------------------------
 
 This file is rewritten for every new version of IceBoxEngine. It always lists

@@ -6583,7 +6583,7 @@ own key — print the dict to see them all. The ones used most:
 |-----|------------------------|
 | `BuildName`, `BuildVersion`, `BuildVersionCode`, `BuildPublisher` | **Game Name**, **Version Name**, **Version Code**, **Publisher** |
 | `BuildPath` | **Output Path**; the build's own folder is created inside it |
-| `BuildIconPath` | **Icon Path** |
+| `BuildIconPath`, `BuildIconBackground`, `BuildIconMobileScale`, `BuildIconMonochromePath` | The **Icon** section: **Icon Path**, **Background Color** as `"#RRGGBB"`, **Mobile Icon Scale** (`0` Standard, `1` Fill Mask, `2` With Margins), **Monochrome Icon** ([Profiling & Building → Game icon](Profiling-And-Building-EN-DOC.md#77-game-icon)) |
 | `BuildPlatform` | **Target Platform**: `0` Windows, `1` Linux, `2` Android, `3` Web, `4` macOS, `5` iOS, `6` Xbox |
 | `BuildConfig` | **Configuration**: `0` Debug, `1` Release |
 | `BuildArch` | **Architecture** on Windows and Linux: `0` x64, `1` x86, `2` arm64 |
@@ -6591,14 +6591,16 @@ own key — print the dict to see them all. The ones used most:
 | `IncludePlugins`, `IncludeMods` | **Include Plugins**, **Include Mods** |
 | `CookAssets`, `PackContent`, `GenerateManifest`, `CreateInstaller` | **Cook Assets**, **Pack Content**, **Generate Manifest**, **Create Installer** |
 | `PlayerDataInUserFolder` | **Keep Player Data in the User Folder** (Windows and Linux) |
+| `SplashScreen`, `SplashImagePath`, `SplashFit`, `SplashBackground`, `SplashProgressBar` | The **Splash Screen** section: on or off, **Splash Image**, **Fit** (`0` Smart, `1` Fill, `2` Fit), **Background Color** as `"#RRGGBB"`, **Loading Bar** ([Profiling & Building → Splash screen](Profiling-And-Building-EN-DOC.md#76-splash-screen)) |
 | `ProtectContent` | **Protect Content** (Windows, Linux and macOS; needs `PackContent`). Setting it to `True` creates the content key `Config/ContentKey.json` when the project has none, as ticking the checkbox does; if the key cannot be created, nothing changes and the function returns `False`. The key itself is never a build setting ([Profiling & Building → Protect Content](Profiling-And-Building-EN-DOC.md#protect-content)) |
 | `WindowsPackageFormat`, `LinuxPackageFormat` | The installer format: `0`, `1` or `2`, in the order of the panel's list |
 
 `set_build_settings(settings)` changes only the keys you pass. A value must have the type the key
 already has (`bool`, `int` or `str`) and must be one the panel can hold: an unknown key, a wrong type,
 a choice out of range or a text too long for its field changes nothing — the function returns `False`
-and the console says why. `BuildPath`, `BuildIconPath` and the iOS file paths are kept with `/`
-separators, as the panel saves them. While a build runs, the settings cannot change.
+and the console says why. `BuildPath`, `BuildIconPath`, `BuildIconMonochromePath`, `SplashImagePath` and the iOS file
+paths are kept with `/` separators, as the panel saves them; a `BuildIconBackground` or `SplashBackground` that is not
+a `#RRGGBB` color is refused. While a build runs, the settings cannot change.
 
 The Android keystore passwords are never saved: `AndroidKeystorePassword` and `AndroidKeyPassword` set
 them for this editor session only, like the panel's password fields, and `get_build_settings()` does
@@ -6659,8 +6661,9 @@ if project.start_build():
 > With a `timeout`, `build_game()` and `wait_build()` return when it passes, and the build goes on in
 > the background (`running` is still `True`). The script time limit of `editor.set_script_timeout()`
 > ([5.28](#528-python-runtime-control)) stops the waiting the same way, and the script ends with its
-> timeout error. With `--quit-after-python` the editor closes as soon as the scripts return, so wait
-> for the build there without a timeout ([18.3](#183-examples)). The build prints many lines, and the
+> timeout error. With `--quit-after-python` the editor closes as soon as the scripts return, and closing
+> the editor stops a build that is still running, as **Stop** does, so wait for the build there without
+> a timeout ([18.3](#183-examples)). The build prints many lines, and the
 > console keeps only the newest ones up to its buffer limit ([9.4](#94-managing-the-buffer-and-the-panel)):
 > raise it with `console.set_buffer_limit()` before the build and write the log out with
 > `console.save()` after it.

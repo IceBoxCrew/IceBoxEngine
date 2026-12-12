@@ -1536,7 +1536,7 @@ configured per volume:
 | **Screen-space GI/AO/SSR** | **Ambient Occlusion (SSAO)** (intensity, radius), **Screen-Space Reflections (SSR)** (intensity, max distance, max steps, thickness, roughness cutoff, edge fade), **Godrays** (samples, decay, weight, exposure, screen-space light position), **Global Illumination** (radiance cascades: cascade count, base ray count, max distance, intensity — with a compute path where available), procedural **Sky** (texture, time of day, intensity, horizon offset — drawn *before* the scene). |
 | **Stylize** | **Heat Haze** (intensity, speed, scale, top/bottom mask), **Underwater** (tint + intensity, distortion + speed + scale, caustics + scale + speed). |
 | **Custom** | **Custom post-process materials** (materials with `Domain = PostProcess`), each with a strength, an enable flag and a **Before**/**After** placement in the chain. A material that fails to compile is remembered so it is not retried every frame. |
-| **Accessibility** | Two accessibility passes driven by [Preferences → Accessibility](Editor-EN-DOC.md#108-accessibility): **Field of View** (a screen-space lens warp — barrel above 90°, pincushion below, aspect-corrected, with automatic scale compensation so the frame stays filled; it bends the world only) and the colour pass — tone first (saturation, contrast, brightness, gamma), then colorblind correction (Protanopia / Deuteranopia / Tritanopia / Achromatopsia with strength) of the resulting colours. **Filters on UI** decides which colour filters also reach the interface drawn after post-processing: none, colorblind correction only, or all of them (the default); full-screen videos that are not post-processed always get every filter. The filters the world shares with the interface run once over the finished frame in the output pass ([3.2](#32-the-frame-step-by-step)), the rest right after the custom materials marked *After*. Either pass activates the post-process path on its own, so accessibility settings apply even in a level with no volume. |
+| **Accessibility** | Two accessibility passes driven by [Preferences → Accessibility](Editor-EN-DOC.md#108-accessibility): **Field of View** (a screen-space lens warp — barrel above 90°, pincushion below, aspect-corrected, with automatic scale compensation so the frame stays filled; it bends the world only) and the colour pass — tone first (saturation, contrast around the contrast pivot that keeps black and white in place, brightness, gamma), then colorblind correction (Protanopia / Deuteranopia / Tritanopia / Achromatopsia with strength) of the resulting colours. **Filters on UI** decides which colour filters also reach the interface drawn after post-processing: none, colorblind correction only, or all of them (the default); full-screen videos that are not post-processed always get every filter. The filters the world shares with the interface run once over the finished frame in the output pass ([3.2](#32-the-frame-step-by-step)), the rest right after the custom materials marked *After*. Either pass activates the post-process path on its own, so accessibility settings apply even in a level with no volume. |
 | **Anti-aliasing** | **FXAA** as a post pass (MSAA/SSAA are handled at raster time — Section [10](#10-image-quality-aa-hdr--scaling)). |
 
 ### 9.3 Effect order
@@ -1771,10 +1771,11 @@ own post-process chain with the volumes at the camera's position. The view is th
 camera's **Ortho Width** is world units per texture pixel. The camera creates the render target the first time
 (with **Texture Size** and **Texture Filter**) unless a texture with that name already exists; it resizes and
 refilters the texture it created when those fields change, and draws into a render target made by a script as it
-is. On every backend the texture holds the picture upright — its first row is the top, like a loaded image — so a
-sprite, a widget Image, `Draw` or a material shows it the right way up. These cameras are never the primary view, a
-split-screen view or the audio listener, and screen-space content — widgets on the screen, screen-space `Draw`,
-debug drawing, the cinema overlay, subtitles — never enters their textures. Scripting is in
+is; into one made without a depth buffer (`depth = false`) it renders the view into a buffer of its own with depth
+and copies the picture in. On every backend the texture holds the picture upright — its first row is the top, like a
+loaded image — so a sprite, a widget Image, `Draw` or a material shows it the right way up. These cameras are never
+the primary view, a split-screen view or the audio listener, and screen-space content — widgets on the screen,
+screen-space `Draw`, debug drawing, the cinema overlay, subtitles — never enters their textures. Scripting is in
 [Lua API → Camera](LuaAPI-EN-DOC.md#render-layers-and-render-to-texture).
 
 ### 11.2 Pixel-perfect rendering

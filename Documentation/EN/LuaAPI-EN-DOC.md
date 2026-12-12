@@ -150,6 +150,7 @@
 56. [Video — Runtime Video Playback](#56-video--runtime-video-playback)
 57. [Voice — Microphone, Opus, Voice Analysis](#57-voice--microphone-opus-voice-analysis)
 58. [Replay — Recording, Playback, Killcams](#58-replay--recording-playback-killcams)
+   - [Video replay](#video-replay)
 59. [Matchmaking — Player Matchmaking](#59-matchmaking--player-matchmaking)
 60. [Console — Developer Console & Command System](#60-console--developer-console--command-system)
 61. [Draw — Immediate-Mode Rendering (Draw / Texture / RenderTarget)](#61-draw--immediate-mode-rendering-draw--texture--rendertarget)
@@ -185,6 +186,7 @@
    - [Recipes for game portals](#recipes-for-game-portals)
 83. [RichText — Text Markup](#83-richtext--text-markup)
    - [Text from players](#text-from-players)
+84. [Splash — Game Splash Screen](#84-splash--game-splash-screen)
 
 ---
 
@@ -3062,6 +3064,7 @@ function OnConstruct()
     --
     -- Called in RUNTIME (Play Mode):
     --   • Before OnCreate, as the very first callback
+    --   • Again, followed by OnCreate, when its class is hot-reloaded
     --
     -- Use this to set up visuals, generate tilemaps, configure
     -- components — anything you want to SEE in the editor without
@@ -3300,6 +3303,15 @@ function OnScreenResized(width, height)
 end
 
 -- ═══════════════════════════════════
+-- SPLASH SCREEN (see section 84)
+-- ═══════════════════════════════════
+
+function OnSplashFinished()
+    -- The game's splash screen has dissolved and the game is fully on screen: start the title
+    -- music or the intro here. Without a splash screen it comes on the first frame
+end
+
+-- ═══════════════════════════════════
 -- LOCALIZATION
 -- ═══════════════════════════════════
 
@@ -3408,6 +3420,13 @@ end
 > event nodes and change nothing by themselves. In the editor the state and position events describe the editor
 > window, the window the game runs in there (see [section 77](#77-system--operating-system-and-window)).
 
+> **Splash screen.** `OnSplashFinished()` comes once per launch of the game, when its splash screen has dissolved and
+> the game is fully on screen — the moment to start the title music, an intro or the menu animation. A game built
+> without a splash screen, and Play in the editor, get it on the first frame, so code that waits for it works the
+> same everywhere. It reaches class, level and widget scripts and mods, has a Visual Script event node, and comes only
+> once: scripts that start after it, in a level loaded later for example, do not get it (see
+> [section 84](#84-splash--game-splash-screen)).
+
 ### Batched class updates
 
 Define `OnUpdateBatch(entities, dt)` in a class script to update its instances with one protected Lua call per
@@ -3514,6 +3533,10 @@ function OnScreenResized(width, height)
     -- The game area changed size in pixels
 end
 
+function OnSplashFinished()
+    -- The splash screen has dissolved (on the first frame in a game without one)
+end
+
 function OnLanguageChanged(newLang, oldLang)
     -- Game language changed
 end
@@ -3550,6 +3573,8 @@ end
 │  OnLateUpdate(dt) ← after animations, pre-render        │
 │       ↓                                                 │
 │  OnDestroy()    ← cleanup                               │
+│                                                         │
+│  Hot-reload class ──► OnConstruct() and OnCreate() anew │
 │                                                         │
 │  IsEditorMode = nil (not set)                           │
 └─────────────────────────────────────────────────────────┘
@@ -7266,7 +7291,7 @@ local visible = IsSpriteVisible()
 
 ```lua
 -- Show another texture instead of the sprite asset: a texture file, a texture made by a script
--- (Texture.Create, Draw.CreateRenderTarget, Video) or the render target of a camera
+-- (Texture.Create, RenderTarget.Create, Video) or the render target of a camera
 local found = SetSpriteTexture("Content/Textures/hero_damaged.png")   -- → true when the texture exists right now
 SetSpriteTexture("Minimap")              -- the render target of a camera named "Minimap"
 SetSpriteTexture("")                     -- back to the sprite asset
@@ -8951,12 +8976,14 @@ local pp = GetCameraTargetPostProcess(mapCam)
 
 - **The texture.** The first time the camera renders, it creates the render target with its **Texture Size** and
   **Texture Filter** unless a texture with that name already exists; while it keeps rendering, a new size or filter
-  changes that texture. If a script made the render target first (`Draw.CreateRenderTarget`), the camera draws into
-  it with the script's size and filter. A name that belongs to a texture that is not a render target — a file, a
-  `Texture.Create` texture, a video — is not used: the camera logs a warning and tries again when its target name or
-  size changes or when textures are created or destroyed. Camera textures live until Play stops, like every script
-  texture, are transparent until the first render, and work in every function that takes a texture name:
-  `SetSpriteTexture`, `Draw.Sprite`, `Material.SetTexture`, `RenderTarget.ReadPixels` and the others.
+  changes that texture. If a script made the render target first (`RenderTarget.Create`), the camera draws into
+  it with the script's size and filter; into one made with `depth = false` it draws the scene into a buffer of its
+  own with depth and copies the picture over, so the picture is the same. A name that belongs to a texture that is
+  not a render target — a file, a `Texture.Create` texture, a video — is not used: the camera logs a warning and
+  tries again when its target name or size changes or when textures are created or destroyed. Camera textures live
+  until Play stops, like every script texture, are transparent until the first render, and work in every function
+  that takes a texture name: `SetSpriteTexture`, `Draw.Sprite`, `Material.SetTexture`, `RenderTarget.ReadPixels`
+  and the others.
 - **The picture.** The camera sees the world from its position with its own **Ortho Width** (world units per pixel of
   the texture), rotation and offset and fills the whole texture, so the shape of the view follows the texture size.
   The background is the camera's **Background** color with **Background Alpha**: 1 is opaque, 0 leaves the empty parts
@@ -10255,6 +10282,35 @@ end)
 Requires the **Collision** module on the emitter (it drives the collider cache).
 The reported entity is the owner of the sensor collider, not the FX itself.
 
+### Collision groups — `SetFXCollisionIgnoreGroups` / `GetFXCollisionIgnoreGroups`
+
+```lua
+-- Water that characters stand inside instead of pushing it aside
+SetFXCollisionIgnoreGroups({ "Player", "Enemy", "NPC" })
+SetFXCollisionIgnoreGroups("Player", 1)          -- second FX instance, one group
+SetFXCollisionIgnoreGroups(0x0006)               -- layer mask: bit N = collision group N
+SetFXCollisionIgnoreGroups()                     -- collide with every group again
+local ignored = GetFXCollisionIgnoreGroups()     -- → mask
+```
+
+`SetFXCollisionIgnoreGroups(groups [, index])` sets **Ignore Groups** of the Collision module on every emitter of an
+FX instance (`index`, default 0). The particles pass through the colliders, sprite outlines and tiles of these groups
+as if they were not there: no bounce or slide, no `OnFXCollision`, no push on bodies with **Affect Rigid Bodies**, and
+colliders of these groups neither wake a sleeping fluid nor keep it awake. The groups that are not listed collide as
+before, so water and blood can let characters stand inside them while terrain, items and debris still hold the liquid.
+`groups` is a collision group name, a list of group names or indexes, or a layer mask (bit N = group N); `nil` or an
+empty list clears it, and the particles collide with every group again. The whole fluid wakes once, to settle around
+its new obstacles. An unknown group name or index prints a warning, returns `false` and keeps the current setting; an
+entity without that FX instance returns `false` too. `OnFXSensorOverlap` still reports sensors of the ignored groups.
+
+`GetFXCollisionIgnoreGroups([index])` returns the mask of the first emitter of the instance — `0` when no group is
+ignored or the instance has no emitters.
+
+Like `SetFXEmitterFlag`, both work on the live runtime cache: the setting takes effect while the emitter has the
+Collision module, holds until Play stops, and is reset when the emitter's parameters are re-cached or the asset is
+swapped with `SetFXAsset`. The group of a collider is the one physics uses — see **Ignore Groups** in the
+[FX module reference](Assets-EN-DOC.md#4122-fx-module-reference).
+
 ### Fluid queries — `GetFluidDensityAt` / `GetFluidsAt`
 
 ```lua
@@ -10335,7 +10391,9 @@ A sleeping square wakes by itself when something changes next to it:
 - a collider appears, disappears, moves, changes shape or switches between solid and sensor, or a
   moving body's collider is near it — within twice the **Interaction Radius**, or the particles'
   collision radius plus one **Interaction Radius** when that is larger; a body teleported or moved
-  with no velocity counts too;
+  with no velocity counts too. Colliders of the Collision module's **Ignore Groups** do not count,
+  since the fluid passes through them, and a collider whose group changes into or out of them
+  counts as disappearing or appearing;
 - a tile changes under or next to it, or a tileset of the tilemap changes (when the emitter has a
   Collision module);
 - particles of the same fluid that really flow — move farther than the sleep threshold — come
@@ -10343,20 +10401,21 @@ A sleeping square wakes by itself when something changes next to it:
 - a flowing particle of another interacting fluid comes near it;
 - one of its particles dies, or `RemoveFXParticlesInCircle` takes particles near it.
 
-When a square may have lost its support — a collider disappeared or became a sensor, a tile
-changed, particles were removed or died — or when its particles start falling, every square above
-it (against the fluid's gravity) wakes as well, so water never hangs over a hole dug under it. The
-whole fluid wakes at once when the emitter moves, its parameters are rebuilt or written from Lua,
-`SetFXParticleState` or `ClearFXParticles` runs, `WakeFXFluid` is called, or the effect resumes
-after a pause (`PauseFX`, a disabled entity).
+When a square may have lost its support — a collider disappeared, became a sensor or moved into an
+ignored group, a tile changed, particles were removed or died — or when its particles start
+falling, every square above it (against the fluid's gravity) wakes as well, so water never hangs
+over a hole dug under it. The whole fluid wakes at once when the emitter moves, its parameters are
+rebuilt or written from Lua, `SetFXParticleState` or `ClearFXParticles` runs, `WakeFXFluid` is
+called, or the effect resumes after a pause (`PauseFX`, a disabled entity).
 
 Sleep is disabled automatically while a force module is present (Wind, Vortex, Attractor, Curl
 Noise, Noise, Spring Force, Particle Collision, Conditional Module, Custom Script, Size/Color By
 Speed), because those would keep changing the state. Debris, fragments, projectiles and creatures
 away from the fluid, and digging a tilemap away from it, leave it asleep; a body that keeps moving
 in the water keeps awake only the squares around it, and the squares above while it pushes water
-down. Set `SetFXEmitterFlag("FluidAllowSleep", false)` if you would rather simulate the whole fluid
-every frame.
+down. A body of an ignored group leaves the water asleep even while it swims through it. Set
+`SetFXEmitterFlag("FluidAllowSleep", false)` if you would rather simulate the whole fluid every
+frame.
 
 ```lua
 local awake = GetFXFluidAwakeCount()   -- fluid particles awake right now
@@ -10665,6 +10724,7 @@ local val = GetFXEmitterParam("paramName", 1)  -- Second instance
 | `"FluidMetaballThreshold"` | float | Metaball threshold |
 | `"FluidMetaballScale"` | float | Metaball scale |
 | `"FluidSurfaceResolution"` | float | Resolution of the metaball surface's density buffer relative to the screen, `0.25`–`1.0` (`1` = Full, `0.5` = Half, `0.25` = Quarter) |
+| `"FluidSurfaceOpacity"` | float | Opacity of the metaball surface, `0`–`1` (`1` = opaque): below `1` whatever is behind the liquid shows through |
 | `"FluidBodyPushScale"` | float | Momentum transferred to rigid bodies |
 | `"FluidBodyDrag"` | float | Viscous drag on submerged bodies (1/sec) |
 | `"FluidSleepSpeed"` | float | Sleep threshold: an area of the fluid sleeps once, for about half a second, its particles moved less than this speed would carry them |
@@ -10686,6 +10746,8 @@ local val = GetFXEmitterParam("paramName", 1)  -- Second instance
 everything else on `CachedEmitterParams` at runtime — enabling/disabling whole modules,
 boolean flags, and enum/int "mode" fields — applied live to every emitter of the instance
 (no re-authoring needed). All accept an optional trailing instance index (defaults to `0`).
+The collision groups that particles pass through are a mask of their own, set with
+[`SetFXCollisionIgnoreGroups`](#collision-groups--setfxcollisionignoregroups--getfxcollisionignoregroups).
 
 ```lua
 -- Enable / disable a whole module (toggles its runtime gate)
@@ -12628,7 +12690,7 @@ tables, globals, random state or engine objects with the caller.
 | `Worker.GetStatus(id)` | `status, error` | Read the current status and failure message; an invalid handle returns `nil, error`. |
 | `Worker.GetStats(id)` | `table` or `nil` | Read a snapshot of worker statistics; invalid handles return `nil`. |
 | `Worker.Cancel(id)` | `bool` | Request cancellation; `true` when the worker had not finished. A queued worker is cancelled at once. |
-| `Worker.Release(id)` | `bool` | Cancel if needed, wait for cleanup and discard the handle and queued messages. |
+| `Worker.Release(id)` | `bool` | Cancel if needed and discard the handle and its queued messages at once, without waiting for the worker's thread. |
 
 The only option of `Start` is `priority`, the priority of the worker's thread: `"low"`, `"normal"` (default) or
 `"high"`. Use `"low"` for work that may take as long as it needs and `"high"` only for short work the player waits
@@ -12651,6 +12713,12 @@ Within an engine script callback, the worker belongs to that callback's environm
 starts it. Nested callbacks use the innermost script environment. Removing the owner releases its workers;
 starting from an environment already removed during its callback returns `nil, error, "cancelled"`.
 Release finished workers after draining their output: completion does not discard the handle automatically.
+In native builds and Web builds with pthreads `Release` does not wait for the worker's thread: a running worker is
+cancelled and stops at its next cancellation check, its thread then closes the worker's Lua machine in the background,
+and the engine collects the thread in a later frame, so releasing a worker with a large heap does not hold up the
+frame. Until it stops, a released worker still counts toward the workers running at once, so a queued worker waits
+for it, but no longer toward the 64 handles. Resetting the project's module cache (Play and Stop in the editor, script
+reload) and quitting wait for these threads. On Web without pthreads `Release` closes the worker's machine at once.
 
 Both caller machines share a limit of 64 retained handles, queued workers included. The number of workers running at
 once is 8 on Web without pthreads; native builds use at most 8, capped at one fewer than the hardware thread count,
@@ -12749,10 +12817,13 @@ Lua code (concatenation, `string.rep`, `table.concat`) is copied once, in the th
 
 Worker statistics contain `module`, `status`, `threaded`, `elapsedMs`, `memoryKB`, `allocatedBytes`,
 `allocations`, `pendingInput`, `pendingOutput`, `sentMessages`, `receivedMessages` and `error`.
-They are snapshots, so a running worker may advance immediately after they are read. `elapsedMs` measures
-cumulative time spent executing steps, excluding waits for messages, queue room and source loading. Allocation fields
-count cumulative Lua allocation activity, not retained memory. `memoryKB` covers the sampled Lua heap, excludes native
-buffers and retains its last sample after completion.
+They are live snapshots: read while a worker runs, they include the work done so far in its current step, also in
+native builds, where a worker usually runs its whole module in one step, and the worker may advance immediately after
+they are read. `elapsedMs` measures cumulative time spent executing Lua, excluding waits for messages, queue room,
+source loading and `Content` requests. Allocation fields count cumulative Lua allocation activity, not retained memory.
+`memoryKB` is the Lua heap of the worker's machine and excludes native buffers: while Lua runs it follows every
+allocation and release, including the temporary buffers of string functions, and between steps and after completion
+it is the heap the Lua collector reports, kept until the handle is released.
 
 Workers use their own allocator and a snapshot of the current Lua GC and deterministic-state settings taken
 at startup. Main-thread GC commands do not inspect or collect worker machines. Standard `math.random` and
@@ -12960,6 +13031,9 @@ local blocked = IsGameInputBlocked()   -- the same answer, inverted
 >
 > **Cinemas:** a playing cinema with *Block Gameplay Input* closes the gate too, and that wins over
 > `SetGameInputEnabled(true)`. The cinema's own skip and dialogue buttons still work.
+>
+> **Splash screen:** while the splash screen of a built game covers it ([section 84](#84-splash--game-splash-screen)),
+> the gate is closed as well, which also wins over `SetGameInputEnabled(true)`; it opens as the splash screen starts to dissolve.
 
 ### Global game state (Game State)
 
@@ -15177,6 +15251,10 @@ function OnScreenResized(width, height)
     -- The game area changed size: lay out again what depends on it.
 end
 
+function OnSplashFinished()
+    -- The game's splash screen has dissolved: start the menu's intro animation here.
+end
+
 function OnDestroy()
     -- Before the widget unloads: when Play starts or stops, when the level changes,
     -- when assets are refreshed in the editor, and when the widget, its parent widget
@@ -17346,6 +17424,8 @@ Settings.SetGamma(1.0)            -- 0.3 .. 3.0
 local gamma = Settings.GetGamma()
 Settings.SetContrast(1.0)         -- 0.0 .. 3.0
 local contrast = Settings.GetContrast()
+Settings.SetContrastPivot(0.5)    -- 0.01 .. 0.99
+local pivot = Settings.GetContrastPivot()
 Settings.SetBrightness(0.0)       -- -1.0 .. 1.0
 local brightness = Settings.GetBrightness()
 Settings.SetSaturation(1.0)       -- 0.0 .. 3.0
@@ -17383,6 +17463,21 @@ local dyslexic = Settings.IsDyslexiaFriendlyFont()
 Settings.SetDyslexiaFontPath("Content/Fonts/OpenDyslexic-Regular.ttf")
 local fp = Settings.GetDyslexiaFontPath()
 ```
+
+**Contrast and its pivot.** Contrast turns the tones around the pivot: tones darker than the
+pivot get darker, lighter ones get lighter, and the slope at the pivot equals the contrast
+value. The curve bends smoothly into both ends instead of cutting them off, so no shade turns
+into flat black or white, pure black and pure white stay where they are at any value, and
+contrast below 1 softens the picture without graying the black. The pivot is the tone that
+does not move, on the same 0..1 scale as the colours on screen: the default `0.5` is the middle
+of the range and suits a normally lit picture. A dark game whose world mostly lies near the
+bottom of the range sets the middle tone of its own picture, for example `0.1` — with `0.5`
+raising the contrast would push almost the whole picture down towards black. The pivot is
+stored with the other accessibility settings: `Config/Engine.json` →
+`Accessibility.ContrastPivot` is the game's value
+([Preferences → Accessibility → Contrast Pivot](Editor-EN-DOC.md#108-accessibility)) that
+`Settings.ResetDefaults()` returns to, `Settings.Save()` writes it to `GameSettings.json`, and a
+change fires `OnSettingChanged("ContrastPivot")`.
 
 **Colour filters and the interface.** The colour pass applies the tone first — saturation,
 contrast, brightness, gamma — and then the colorblind correction of the resulting colours.
@@ -21328,6 +21423,10 @@ and onto another tilemap instance that touches this one and has seamless collisi
 Every piece of the outline takes the friction, restitution and contact, hit and pre-solve events of the tile it lies on.
 Inside the outline the tiles stay solid for queries: ray casts and overlap tests find the rock as before, but
 those inner shapes never push a body, so a body that ends up inside the rock is not shoved out sideways.
+After tile edits the inner shapes are rebuilt at once and the outline once per physics step — on a map of single-cell
+square tiles only next to the cells that became solid or empty or changed their surface on the outline, keeping the rest
+of the outline — so many edits in one frame cost one rebuild, and ray casts and overlap tests see the new tiles right
+away.
 Only plain solid tiles join the outline. Sensor tiles, one-way platforms, tiles with the **Chain** collider mode (a hollow
 outline of that tile alone) and animated tiles whose collider changes per frame keep their own shapes, and tiles of
 different collision groups get separate outlines. Touching instances are joined when the colliders are built — at the
@@ -30956,7 +31055,9 @@ Writing here requires `WRITE_EXTERNAL_STORAGE` (≤ Android 9) or `MANAGE_EXTERN
 
 > To let the player pick a file or a folder anywhere — shared storage, an SD card, Google Drive — without
 > asking for any permission, use [FileDialog](#67-filedialog--open-save-import-and-export-player-files).
-> It goes through the Storage Access Framework, where the player's choice is the permission.
+> It goes through the Storage Access Framework, where the player's choice is the permission. To put a picture into
+> the gallery, use [`FileDialog.SaveToGallery`](#saving-to-the-photo-gallery): from Android 10 on it needs no
+> permission either.
 
 Use the `Permissions.Dirs` subtable for the `type` argument:
 
@@ -32949,19 +33050,53 @@ end
 
 ## 58. Replay — Recording, Playback, Killcams
 
-The `Replay` module records the runtime state of the scene (entity transforms, physics velocities, custom values) into a timeline and plays it back later. It is designed for **killcams**, **death replays**, **match recording**, **ghost runs**, **trailer captures** and **debug rewind**.
+The `Replay` module has two kinds of replay:
+
+- **State replay** records the state of the world — entities with their animation, colours, lights and effects, entities
+  that appear and disappear, destruction pieces, loose particle effects, decals, tile edits, the camera and your own
+  values — into a timeline and plays it back **on the live scene**. When playback ends, the live world comes back as it
+  was. It is made for **killcams**, **match recording**, **ghost runs**, **trailer captures** and **debug rewind**, and
+  it can be saved to a file and watched later.
+- **Video replay** keeps the last seconds of the **picture the player sees** — after fog of war and post-processing,
+  without the interface — in a ring of frames in video memory. Freeze it into a clip, draw its frames with
+  `Draw.Region`, save a frame as PNG. It shows everything that was on screen, including what a state replay cannot
+  reproduce (liquids, `Draw`, fog of war, PixelWorld), and is made for **death replays**, **photo cards** and
+  **"last moments" screens**.
+
+| | State replay | Video replay |
+|---|---|---|
+| What it keeps | State of entities, effects, decals, tiles, camera, values | Frames of the picture |
+| How it is shown | The live scene is driven by the replay and rendered as usual | You draw the frames (`Draw.Region`, any texture slot) |
+| Resolution | Full, like the game | Chosen frame size |
+| Camera | The recorded camera or the game camera | Fixed — what was on screen |
+| Speed, seeking | Any speed, backwards, seek, loop | Any frame by time |
+| Saving | `Replay.Save` / `Replay.Load` | A frame as PNG |
+| Cost | Reads the tracked state at the end of each sampled frame | One GPU copy per frame |
 
 **Highlights**
 
-- Records `TransformComponent` (Position / Scale / Rotation / Visible / Enabled) for every entity that has an `IDComponent`. Playback turns entities [on and off](#disabling-an-entity) quietly, without `OnEnable`, `OnDisable` and contact-end callbacks.
-- Records linear and angular velocity for entities with a `RigidbodyComponent`.
-- Records arbitrary numeric and string values per frame (`Replay.RecordValue`, `Replay.RecordString`) — useful for HUD: score, ammo, state.
-- Two recording modes: **full session recording** (`StartRecording` / `StopRecording`) and **circular killcam buffer** (`StartBuffer` / `CaptureBuffer`).
-- Playback with **interpolation**, configurable **speed** (slow-mo / fast-forward), **loop**, **seek**, **pause/resume**.
-- Save / Load to JSON inside the user's `Saves/Replays/` folder.
-- Identifies entities by **UUID** (`IDComponent.ID`), so replays survive editor reloads and entt-handle changes.
+- Records every entity that has an `IDComponent` and a `TransformComponent` (or a whitelist): transform, visibility,
+  enabled state, physics velocities, each sprite and flipbook instance, skeleton, animator, lights and FX components.
+  Playback turns entities [on and off](#disabling-an-entity) quietly, without `OnEnable`, `OnDisable` and contact-end
+  callbacks.
+- Entities created or destroyed during the recording appear and disappear at their moments; destroyed ones, including
+  destruction pieces, are recreated for the playback **for display only**.
+- Loose particle effects, decals, tile edits and the main camera are recorded too, plus your numbers and strings
+  (`Replay.RecordValue`, `Replay.RecordString`).
+- Two recording modes: **full session recording** (`StartRecording` / `StopRecording`) and **circular killcam buffer**
+  (`StartBuffer` / `CaptureBuffer`). Memory is not allocated per sample: only changes are stored.
+- Playback runs on **real time**, so it works while the game is paused, in slow motion and during `HitStop`; it can
+  pause the game for its duration, follow the recorded camera and return the live world afterwards (`Replay.Play`
+  options).
+- **Interpolation**, **speed** (slow-mo, fast-forward, backwards), **loop**, **seek**, **pause/resume**.
+- Save / Load to a compressed binary file in the user's `Saves/Replays/` folder; JSON replays of older versions still
+  load.
+- Entities are identified by **UUID** (`IDComponent.ID`), so replays survive editor reloads and entt-handle changes.
 
-> Replays are updated automatically every script tick after `TimeLua / Coroutine / Tween` and before entity `OnUpdate`. The system is reset together with the runtime when you stop play.
+> A state replay is sampled and applied at the **end of every frame**, after scripts, physics, animation and the camera
+> and before rendering. Stopping Play in the editor drops the replay, its settings and the video frames; a level change
+> ends a recording (it becomes the active replay) and a playback (without returning the world — the level is
+> replaced), clears the killcam buffer and keeps the video frames ([Video replay](#video-replay)).
 
 ### Lifecycle and modes
 
@@ -32972,22 +33107,55 @@ Replay.Mode.Recording   -- 1
 Replay.Mode.Playing     -- 2
 ```
 
-A replay can only be in **one** mode at a time. Calling `Play()` while recording stops recording first; calling `StartRecording()` while playing stops playback first.
+A replay can only be in **one** mode at a time. Calling `Play()` while recording stops recording first; calling
+`StartRecording()`, `CaptureBuffer()`, `Load()` or `Clear()` while playing stops playback first and returns the live
+world.
 
-The **killcam buffer** is *independent* of the recording/playing mode: you can have a circular buffer running in the background while playing back a previously captured replay.
+The **killcam buffer** is *independent* of the recording/playing mode: it keeps running in the background. While a
+replay is playing it takes no samples — the world it would sample is the replay itself — and continues afterwards.
+
+### What a state replay records
+
+Samples are taken on **game time** at the chosen rate, at most one per frame. While the game is paused — `PauseGame`,
+`SetTimeScale(0)`, the editor pause — no samples are written, and slow motion writes fewer samples per real second, so
+the replay holds the game's own timeline. A sample stores only what changed since the previous one.
+
+| What | Recorded |
+|---|---|
+| Transform | Position, scale, rotation, `Visible`, `Enabled` |
+| Rigidbody | Linear velocity (pixels per second) and angular velocity |
+| Each `SpriteRenderer` instance | Sprite asset, texture, colour, visibility, `FlipX` / `FlipY`, a source rectangle set at runtime (destruction pieces) |
+| Each `Flipbook` instance | Flipbook, current frame, frame timer, speed multiplier, playing, colour, visibility, flips |
+| `Skeleton` | Animation, skin, time, speed, colour, visibility, flips, playing, loop |
+| `Animator` | Current state and frame |
+| Each light of a `LightComponent` | On/off, colour, intensity, radius, offset; for spot lights also direction and inner/outer angle |
+| Each `FX` instance | Playing, paused, restarts by `PlayFX` / `PlayAllFX` / `PlayEntityFX` |
+| Entity life | The sample it appears in and the sample it is destroyed in, with its components, tag and destruction-piece mesh |
+| Loose particle effects | `SpawnFXAtPosition` and other emitters without an entity: effect, emitter, place, rotation, scale, render layers, time scale, flips, start time |
+| Decals | Every decal: asset, variant, place, depth, rotation, size, tint, order, layers, lifetime and fades, its age, attachment to an entity, clip rectangle |
+| Tilemaps | Each `TilemapRenderer` instance of a tracked entity: changed cells with their old and new value, tile spans and size changes |
+| Camera | The main view as it was shown: centre, zoom, rotation (with shake, lag and cinema cameras) |
+| Values | `Replay.RecordValue` / `Replay.RecordString` |
+
+Loose effects and decals belong to the world and are recorded whatever the [tracking](#tracking-which-entities-to-record)
+is. Sub-emitters spawned by events of an effect are not recorded — the effect spawns them again during playback.
+
+**Not part of a state replay:** PixelWorld, `Bullets`, ropes, floating texts, `Draw` geometry, fog of war, widgets and
+sound. Liquids of the FX **Fluid** module are effects: they are launched again like other effects, but their flow is
+simulated anew. The [video replay](#video-replay) shows all of it as it was.
 
 ### Recording API
 
 | Function | Description |
 |---|---|
-| `Replay.StartRecording(name?, rate?)` | Start recording. `name` (string, optional) — label saved with the file. `rate` (Hz, default `60`) — sampling rate. |
-| `Replay.StopRecording()` | Stop recording and copy the recorded data into the active replay (ready to `Play()` or `Save()`). |
+| `Replay.StartRecording(name?, rate?)` | Start recording (an existing recording starts over). `name` (string, optional) — label saved with the file. `rate` (Hz, default `60`) — sampling rate. |
+| `Replay.StopRecording()` | Stop recording and make the recorded data the active replay (ready to `Play()` or `Save()`). |
 | `Replay.IsRecording()` | `true` while recording. |
 | `Replay.GetRecordedDuration()` | Length of the in-progress recording, in seconds. |
-| `Replay.GetRecordedFrameCount()` | Number of frames recorded so far. |
+| `Replay.GetRecordedFrameCount()` | Number of samples recorded so far. |
 
 ```lua
-Replay.StartRecording("match01", 30)  -- record 30 frames per second
+Replay.StartRecording("match01", 30)  -- 30 samples per second
 -- ... gameplay runs ...
 Replay.StopRecording()
 Replay.Save("match01")
@@ -32995,25 +33163,27 @@ Replay.Save("match01")
 
 ### Killcam (circular buffer) API
 
-The buffer continuously samples the last *N* seconds. When something dramatic happens (death, kill, goal), call `CaptureBuffer()` to freeze the buffer into a playable replay.
+The buffer continuously keeps the last *N* seconds. Samples that leave it are folded into its starting state, so
+everything that existed before the window is there at the first frame. When something dramatic happens (death, kill,
+goal), call `CaptureBuffer()` to turn the buffer into a playable replay; the buffer keeps running.
 
 | Function | Description |
 |---|---|
-| `Replay.StartBuffer(seconds, rate?)` | Start the circular buffer. `seconds` — how much history to keep. `rate` (Hz, default `60`). |
+| `Replay.StartBuffer(seconds, rate?)` | Start the circular buffer (a running one starts over). `seconds` — how much history to keep. `rate` (Hz, default `60`). |
 | `Replay.StopBuffer()` | Stop the buffer and discard its contents. |
 | `Replay.IsBuffering()` | `true` while the buffer is running. |
 | `Replay.GetBufferDuration()` | Configured buffer length in seconds. |
-| `Replay.CaptureBuffer(name?)` | Convert the current buffer contents into the active replay. Returns `true` on success. |
+| `Replay.CaptureBuffer(name?)` | Turn the current buffer contents into the active replay (name `"Killcam"` by default). Returns `true` on success. |
 
 ```lua
 function OnLevelStart()
-    Replay.StartBuffer(8.0, 60)   -- always keep last 8 seconds
+    Replay.StartBuffer(8.0, 60)   -- always keep the last 8 seconds
 end
 
 function OnPlayerDeath()
     if Replay.CaptureBuffer("death_killcam") then
         Replay.SetSpeed(0.4)      -- slow-mo
-        Replay.Play()
+        Replay.Play()             -- pauses the game, returns the world when done
     end
 end
 ```
@@ -33022,39 +33192,77 @@ end
 
 | Function | Description |
 |---|---|
-| `Replay.Play()` | Start playback from `t = 0`. Returns `true` if there is something to play. |
-| `Replay.Pause()` | Pause playback (time freezes, scene stays at current frame). |
+| `Replay.Play(options?)` | Start playback from `t = 0` (from the end when the speed is negative). Returns `true` when it started: there is an active replay and a running scene. Options below. |
+| `Replay.Pause()` | Pause playback (time freezes, the scene stays at the current frame). |
 | `Replay.Resume()` | Resume playback. |
-| `Replay.Stop()` | Stop playback and reset playhead to `0`. |
-| `Replay.IsPlaying()` | `true` if `Play()` was called and `Stop()` has not yet been called. |
+| `Replay.Stop()` | Stop playback, return the live world and resume the game as `Play` options say, reset the playhead to `0`. `onEnd` is not called. |
+| `Replay.IsPlaying()` | `true` from `Play()` until playback ends or stops. |
 | `Replay.IsPaused()` | `true` if currently playing **and** paused. |
 | `Replay.GetTime()` | Current playhead time, in seconds. |
 | `Replay.SetTime(t)` | Seek to time `t` (clamped to `[0, GetDuration()]`). |
 | `Replay.GetDuration()` | Total length of the active replay, in seconds. |
-| `Replay.GetFrameCount()` | Number of frames in the active replay. |
+| `Replay.GetFrameCount()` | Number of samples in the active replay. |
 | `Replay.GetProgress()` | `0..1` progress (`time / duration`). |
 | `Replay.SetSpeed(s)` / `Replay.GetSpeed()` | Playback speed: `0.5` = slow-mo, `2.0` = fast, `-1.0` = backwards. |
 | `Replay.SetLoop(b)` / `Replay.GetLoop()` | Loop the replay automatically. |
-| `Replay.SetInterpolation(b)` / `Replay.GetInterpolation()` | Linear interpolation between sampled frames (default `true`). Disable for snapshot-accurate playback. |
+| `Replay.SetInterpolation(b)` / `Replay.GetInterpolation()` | Interpolation between samples (default `true`): positions, scales, rotations, skeleton time and the camera move smoothly; everything else changes at sample boundaries. Disable for snapshot-accurate playback. |
 
-During playback, the engine **overwrites** `TransformComponent` and (when present) the Box2D body transform / linear velocity / angular velocity of every recorded entity. Other systems (sprites, animator, camera) read from these components, so visuals follow automatically.
+`Replay.Play` options:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `restore` | `true` | Return the live world when playback ends or stops. `false` — entities stay as the replay left them: transform, sprites, animation, lights and effects keep the last frame, and physics bodies are moved there with the recorded velocities. Tiles, decals, loose effects and recreated entities are returned in both cases. |
+| `pause` | `true` | Pause the game for the duration: `Play` calls `PauseGame()` (scripts get `OnPause`) and the end calls `ResumeGame()` with the previous time scale (`OnResume`). The game is resumed only if `Play` paused it and it is still paused; a game that was already paused stays paused — resume it in `onEnd`. `false` — the game keeps running under the replay. |
+| `camera` | `true` | The main view shows the recorded camera (centre, zoom, rotation) and returns to the game camera afterwards. `false` — the game camera keeps working, so a camera that follows an entity follows its replayed position. The editor's free camera (F2) always wins. |
+| `onEnd` | `nil` | Function called once when playback reaches the end without looping, after the world was returned and the game resumed. Not called by `Stop()`, `Clear()`, `Load()`, `Reset()`, another `Play()`, a level change or the end of Play mode. |
+
+Playback runs on **real time** multiplied by `SetSpeed`: it moves while the game is paused (`PauseGame`,
+`SetTimeScale(0)`, the editor pause), in slow motion and during `HitStop`. Without a loop, the last frame stays on
+screen for one frame when the playhead reaches the end (or `0` when playing backwards), then playback finishes:
+`IsPlaying()` becomes `false`, the world is returned and `onEnd` runs.
 
 ```lua
 Replay.Load("last_match")
 Replay.SetSpeed(0.5)
 Replay.SetLoop(false)
-Replay.Play()
-
-function OnLevelUpdate(dt)
-    if Replay.IsPlaying() then
-        ShowReplayHUD(Replay.GetTime(), Replay.GetDuration(), Replay.GetProgress())
-    end
-end
+Replay.Play({ onEnd = function() ShowMenu() end })
 ```
+
+### What playback does to the world
+
+- **Recorded entities** follow the replay: transform, visibility, enabled state, sprites, flipbooks, skeletons, the
+  animator's state and frame, lights and FX components. Entities that do not exist yet or any more at the current
+  time are switched off quietly.
+- **Entities that are gone from the live world** — destroyed during or after the recording: a fallen hero, a burst
+  creature, destruction pieces — are recreated for the playback from the data captured when they appeared or were
+  destroyed, **for display only**: with their `Transform`, `Stencil`, `SpriteRenderer`, `Flipbook`, `Skeleton`,
+  `Animator`, `Light`, `FX` and `Decal` components and the cut meshes of destruction pieces, without scripts, physics
+  and colliders. They are removed when playback ends.
+- **Live entities the replay knows nothing about** (they appeared after the recording) are switched off while it
+  plays when they draw something in the world — a sprite, flipbook, skeleton, tilemap, effect, light or decal — and
+  the current tracking includes them (by default everything). Cameras, widgets and entities with nothing to draw
+  (logic, sound) are left alone, so a banner or music started for the replay keeps working; with `TrackAll(false)`
+  entities outside the whitelist are left alone too, so the static world stays visible.
+- **Loose particle effects** are launched again at their moments, places, rotations and scales, and run at the replay
+  speed. Particles are simulated anew: they look the same but are not identical particle by particle. An effect that
+  started before the current time is fast-forwarded up to 2 seconds to its age; seeking backwards clears and relaunches
+  the effects; while playing backwards they stand still. The live effects that are not part of the replay are frozen,
+  loose ones are hidden, and they continue after playback.
+- **Decals**: the live decals are put aside, the replay's decals are placed at their moments with their age and fades,
+  and the live decals come back exactly as they were.
+- **Tilemaps** of tracked entities show the recorded cells, forward and when seeking back, and get their live cells
+  back at the end. Only the look changes — tile collision stays as in the live world.
+- **Camera**: see the `camera` option.
+- Physics bodies are not moved during playback, and game logic is not re-run: with `pause = false` your scripts, AI
+  and physics keep running and the replay overwrites the recorded entities on top of them every frame before drawing.
+
+A replay is meant to be played in the level it was recorded in: the level's own content comes from the live level,
+and tilemaps are not recreated for display.
 
 ### Tracking which entities to record
 
-By default the system records **every** entity that has an `IDComponent` and a `TransformComponent`. For huge scenes you can limit recording to a whitelist.
+By default the system records **every** entity that has an `IDComponent` and a `TransformComponent`. For huge scenes
+you can limit recording to a whitelist.
 
 | Function | Description |
 |---|---|
@@ -33077,9 +33285,9 @@ Great for replay HUDs (score, ammo, phase) and analytics.
 
 | Function | Description |
 |---|---|
-| `Replay.RecordValue(key, number)` | Stamp a number for the next captured frame. |
-| `Replay.RecordString(key, string)` | Stamp a string for the next captured frame. |
-| `Replay.GetValue(key)` | During playback: number value at the current playhead time, or `nil` if no value was recorded yet. Carries the last recorded value forward. |
+| `Replay.RecordValue(key, number)` | Stamp a number for the next sample. |
+| `Replay.RecordString(key, string)` | Stamp a string for the next sample. |
+| `Replay.GetValue(key)` | Number value at the playhead (`Replay.GetTime()`), or `nil` if no value was recorded yet. Carries the last recorded value forward. |
 | `Replay.GetString(key)` | Same, for string values. |
 
 ```lua
@@ -33088,31 +33296,39 @@ function OnLevelUpdate(dt)
         Replay.RecordValue("score", currentScore)
         Replay.RecordString("phase", currentPhase)
     end
+end
+
+-- In a widget, which keeps updating while the replay pauses the game:
+function OnUpdate(dt)
     if Replay.IsPlaying() then
-        local s = Replay.GetValue("score") or 0
-        local p = Replay.GetString("phase") or ""
-        DrawHUD(s, p)
+        DrawHUD(Replay.GetValue("score") or 0, Replay.GetString("phase") or "")
     end
 end
 ```
 
 ### Save / Load
 
-Replays are written to `Saves/Replays/<name>.replay.json` inside the platform's writable storage. The path is sanitised: `..` and absolute paths are rejected.
+Replays are written to `Saves/Replays/<name>.replay` inside the platform's writable storage: a compressed (zstd),
+versioned binary file with the samples, the string table, the data needed to recreate entities and the starting
+tiles. Entities that are still alive get their creation data on save, so the file can recreate them in a later
+session. The path is sanitised: `..`, drive letters and absolute paths are rejected.
 
 | Function | Description |
 |---|---|
 | `Replay.Save(name)` | Save the **active** replay (the one created by `StopRecording` / `CaptureBuffer` / `Load`). Returns `true` on success. |
-| `Replay.Load(name)` | Load a replay file into the active replay. Returns `true` on success. |
+| `Replay.Load(name)` | Load a replay file into the active replay. Looks for `<name>.replay`, then for a JSON replay `<name>.replay.json` of older versions (it plays transforms, velocities and values). A name ending in `.replay` or `.json` loads exactly that file. Returns `true` on success. |
 | `Replay.HasReplay()` | `true` if there is an active replay. |
 | `Replay.Clear()` | Drop the active replay. |
-| `Replay.Reset()` | Reset all replay state (recording, buffer, playback, tracking, custom values). |
+| `Replay.Reset()` | Reset all replay state (recording, buffer, playback, tracking, custom values, speed, loop, interpolation). |
 
 ```lua
-Replay.Save("match01")        -- -> Saves/Replays/match01.replay.json
+Replay.Save("match01")        -- -> Saves/Replays/match01.replay
 Replay.Load("match01")
 Replay.Play()
 ```
+
+To give the player a copy, pass the file to [`FileDialog.SaveFile`](#67-filedialog--open-save-import-and-export-player-files):
+`FileDialog.SaveFile({ name = "match01.replay", source = "Replays/match01.replay" })`.
 
 ### Inspecting samples manually (custom rendering / ghosts)
 
@@ -33120,15 +33336,41 @@ Useful for ghost replays, mini-map traces, or rendering trails over a still scen
 
 | Function | Description |
 |---|---|
-| `Replay.GetEntitySample(entityOrUUID, time?)` | Returns a table at the given time (default = current playhead). Fields: `x, y, z, scaleX, scaleY, rotation, velocityX, velocityY, angularVelocity, visible, enabled, hasBody`. Returns `nil` if no data. |
+| `Replay.GetEntitySample(entityOrUUID, time?)` | Table with the entity's recorded state at the given time (default = current playhead), or `nil` if the entity is not in the replay or does not exist at that time. Fields below. |
 | `Replay.GetEntityPosition(entityOrUUID, time?)` | Shortcut returning `{x, y, z}` or `nil`. |
+
+| Field | Contents |
+|---|---|
+| `x`, `y`, `z`, `scaleX`, `scaleY`, `rotation` | Transform |
+| `velocityX`, `velocityY`, `angularVelocity`, `hasBody` | Physics |
+| `visible`, `enabled` | Transform flags |
+| `sprites` | Array, one table per sprite instance: `sprite`, `texture`, `color` (`{r, g, b, a}`), `visible`, `flipX`, `flipY`, `region` (`{x, y, w, h}`, only when set at runtime) |
+| `flipbooks` | Array, one table per flipbook instance: `flipbook`, `frame`, `timer`, `speed`, `playing`, `color`, `visible`, `flipX`, `flipY` |
+| `flipbook`, `frame` | Path and frame of the first flipbook instance |
+| `flipX`, `flipY`, `color` | Of the first flipbook instance, or of the first sprite instance when there is no flipbook |
+| `skeleton` | `animation`, `skin`, `time`, `speed`, `playing`, `loop`, `color`, `visible`, `flipX`, `flipY` (only for entities with a skeleton) |
+| `animator` | `state`, `frame` (only for entities with an animator) |
+| `lights` | Array, point lights first, then spot lights: `spot`, `enabled`, `color`, `intensity`, `radius`, `offsetX`, `offsetY`; spot lights also `directionX`, `directionY`, `innerAngle`, `outerAngle` |
+| `effects` | Array, one table per FX instance: `playing`, `paused`, `plays` (how many times it was started) |
 
 ```lua
 local s = Replay.GetEntitySample(player, Replay.GetTime() - 0.5)
 if s then
-    DrawGhost(s.x, s.y, s.rotation, s.scaleX, s.scaleY)
+    DrawGhost(s.x, s.y, s.rotation, s.scaleX, s.scaleY, s.flipbook, s.frame, s.flipX)
 end
 ```
+
+### Memory and cost of a state replay
+
+- A sample costs about **80 bytes** for a moving, animated physics entity (transform, velocity and a flipbook), so
+  60 samples per second of 300 such entities take about 1.4 MB per second. Entities that do not change cost nothing
+  after their first sample; static scenery is free.
+- The killcam buffer keeps `ceil(seconds × rate) + 2` samples and reuses their memory: once it has filled up, sampling
+  allocates nothing.
+- An active replay also keeps a decoded world state every 64 samples for seeking.
+- Sampling reads the tracked components and compares them with the previous sample. Tile edits are found by comparing
+  every tracked tilemap layer with a copy each sample, so their cost grows with the number of cells — on huge maps
+  `TrackAll(false)` with the tilemaps that really change saves time.
 
 ### End-to-end example: match recording with replay viewer
 
@@ -33154,7 +33396,7 @@ function WatchLastMatch()
         Replay.SetSpeed(1.0)
         Replay.SetLoop(false)
         Replay.SetInterpolation(true)
-        Replay.Play()
+        Replay.Play({ onEnd = function() ShowMatchMenu() end })
     end
 end
 ```
@@ -33170,26 +33412,160 @@ function OnPlayerKilled()
     PauseGame()
     if Replay.CaptureBuffer("killcam") then
         Replay.SetSpeed(0.35)
-        Replay.Play()
-    end
-end
-
-function OnLevelUpdate(dt)
-    if Replay.IsPlaying() and Replay.GetTime() >= Replay.GetDuration() then
-        Replay.Stop()
-        ShowDeathScreen()
+        Replay.Play({
+            onEnd = function()
+                ShowDeathScreen()          -- the game was paused before Play, so it stays paused
+            end
+        })
     end
 end
 ```
 
+The killcam runs on real time, so it plays although the game is paused. When it ends, the world is back as it was at
+the moment of death and `ShowDeathScreen` decides when to call `ResumeGame()`.
+
+### Video replay
+
+The video replay copies the main view into a ring of frames in video memory, as the player sees it: scene, lighting,
+particles, fog of war, post-processing and upscaling — **without the interface** (widgets, the `Draw` `overlay` layer,
+video and cinema overlays, the on-screen keyboard). Each frame is one GPU copy; nothing is allocated per frame.
+
+| Function | Description |
+|---|---|
+| `Replay.StartFrames(seconds, rate?, options?)` | Start keeping the last `seconds` of frames at `rate` frames per second of real time (default `30`, at most one per rendered frame). Returns `true`, or `false` with a warning for wrong arguments or a ring that would need more than 1024 MB. A running ring starts over with the new settings. |
+| `Replay.StopFrames()` | Stop and free all frames. |
+| `Replay.IsRecordingFrames()` | `true` while frames are being kept (started and not frozen). |
+| `Replay.SetFrameFocus(x, y)` | World point the `region` follows. Call it every frame for a moving target. |
+| `Replay.SetFrameFocusEntity(id)` | Follow an entity: its position becomes the focus at every frame; when it is gone, the last point stays. |
+| `Replay.ClearFrameFocus()` | Forget the focus: the region is centred on the view. |
+| `Replay.FreezeFrames()` | Stop taking frames and keep the frames already taken as a **clip**. Returns `false` when there is no frame yet. |
+| `Replay.ResumeFrames()` | Drop the clip (or the frames taken so far) and take frames anew with the same settings. |
+| `Replay.GetClipDuration()` | Clip length in seconds (from its first to its last frame), `0` without a clip. |
+| `Replay.GetClipFrameCount()` | Number of frames in the clip, `0` without a clip. |
+| `Replay.GetClipFrame(t)` | The frame shown at `t` seconds from the start of the clip (the last frame taken at or before `t`; earlier than `0` gives the first frame, later than the end the last one), or `nil` without a clip. |
+| `Replay.GetClipFrameAt(index)` | The same by frame number, `0 … GetClipFrameCount() - 1`, or `nil`. |
+| `Replay.SaveClipFrame(t, path)` | Write the frame `GetClipFrame(t)` returns to a PNG in the save folder. Returns the absolute path of the file, or `""`. |
+
+`StartFrames` options:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `scale` | `0.5` | Frame size as a share of the main view's render resolution, `0 < scale ≤ 1` (with Pixel Perfect's **Buffer**, of the game's low-resolution buffer). |
+| `region` | — | `{ w = …, h = … }` (or `{ w, h }`): a world rectangle of that size around the focus point instead of the whole view. The frame is then `w × h` pixels — one world unit per frame pixel, exact for pixel art. |
+| `width`, `height` | — | Frame size in pixels; with only one of them, the other follows the aspect of the region or of the view. |
+| `filter` | `"linear"` | `"linear"` or `"nearest"` — how the picture is scaled into the frame and how frames are sampled when drawn. Pixel-art games want `"nearest"`. |
+| `ui` | `false` | `true` — take the frames **with** the interface, after it is composited and before the accessibility colour filters. |
+| `paused` | `false` | `true` — keep taking frames while the game is paused. |
+
+**Time.** Frames are taken on real time at `rate`. While the game is paused (`IsPaused()`: `PauseGame`,
+`SetTimeScale(0)`, the editor pause) no frames are taken unless `paused = true`, so a pause menu does not overwrite the
+history. Every frame remembers `stamp` — the `GetRealTime()` of the frame it was taken in — so a moment you noted with
+`GetRealTime()` can be found in the clip. `GetRealTime()` starts again with every level, so a level change starts the
+ring anew (the frames of the old level are dropped); a frozen clip is kept.
+
+**Area.** Without `region` the frame shows the whole main view. With `region` it shows the rectangle around the focus
+point, kept inside the view: near the edge of the view the rectangle stops at the edge, and when the region is larger
+than the view in some direction the frame shows the whole view in that direction (its `w` or `h` is then smaller).
+When the camera is rotated, the whole view is taken. The frame size is fixed when the first frame is taken; if the view
+later changes its aspect, frames keep the view's aspect inside that size.
+
+**A frame** from `GetClipFrame` / `GetClipFrameAt` is a table:
+
+| Field | Contents |
+|---|---|
+| `texture` | Name of the page the frame is on (`"replay:0"`, `"replay:1"`, …) — usable in `Draw.Region` and everywhere a texture name is accepted |
+| `x`, `y`, `w`, `h` | Frame rectangle on the page in texels, from the top-left corner — the `sx, sy, sw, sh` of `Draw.Region` |
+| `index` | Number of the frame in the clip, from `0` |
+| `time` | Seconds from the start of the clip |
+| `stamp` | `GetRealTime()` when it was taken |
+| `gameTime` | `GetTime()` when it was taken |
+| `left`, `bottom`, `right`, `top` | World rectangle the frame shows (for a rotated camera: the bounds of the view) |
+
+Draw the frames on the `overlay` layer or in the interface: on the `scene` layer the post-processing and fog of war
+that are already in the frames would be applied a second time.
+
+**What is in the frames.** The main view only — with split screen the first view; cameras that render into a texture
+are not taken. HDR10 output gives SDR frames. Accessibility colour filters that the player's settings apply to the
+world only ([`Settings.SetUIFilters`](#accessibility)) are in the frames; filters shared with the interface are applied
+to the finished screen, so they reach the frames you draw on the `overlay` layer like any interface.
+
+**Pages.** Frames live on atlas pages of up to 4096 × 4096 texels (less if the device allows less), with a 1-texel
+border around each frame. Names starting with `replay:` are reserved: `Texture.Create` and `RenderTarget.Create` refuse
+them, and `Texture.Destroy`, `RenderTarget.Destroy`, `Texture.Fill` and the `Texture.SetPixel*` functions refuse to
+touch a page. `Texture.Exists`, `Texture.GetSize`, `Texture.SetFilter` and `Texture.SetWrap` work as usual. Pages are
+created when the first frame is taken and freed by `StopFrames`, a new `StartFrames` and the end of Play mode.
+
+**Memory:** `(w + 2) × (h + 2) × 4` bytes per frame, `ceil(seconds × rate) + 1` frames. A 192 × 108 region for 3.6 s at
+50 Hz: 181 frames × 85 KB ≈ 15 MB. Half of a 1920 × 1080 view (960 × 540) for 5 s at 30 Hz: 151 frames × 2 MB ≈ 315 MB —
+prefer a `region` or a small `scale` for long rings. A frame larger than a page is reduced to fit. When the frame size
+depends on the view (no `region`, no `width` and `height`), the 1024 MB limit is checked when the first frame is taken:
+a ring that does not fit stops with a warning and `IsRecordingFrames()` becomes `false`.
+
+**PNG.** `Replay.SaveClipFrame(t, path)` writes an opaque PNG of `w × h` pixels. `path` is relative to the save
+folder — the folder `WriteFile` and the `source` of `FileDialog.SaveFile` use, not the
+[Screenshot](#64-screenshot--capturing-the-screen-from-a-game) folder: `.png` is added, `..` and drive letters are
+refused, subfolders are created. Reading a frame back stalls the GPU for a moment, so save single
+frames, not every frame. WebGPU cannot read pixels back: the call warns and returns `""`. To save a composed picture —
+a photo card with a frame, a caption and a border — draw it into a render target and use
+[`RenderTarget.Save`](#rendertarget--offscreen-rendering); to hand the file to the player use
+`FileDialog.SaveFile({ name = "card.png", source = path })` with the same relative path.
+
+### End-to-end example: death replay with slow motion and a zoom
+
+```lua
+local LEAD = 0.6                 -- normal speed until 0.6 s before the death
+local deathStamp, clipStart, clipTime
+
+function OnLevelStart()
+    Replay.StartFrames(3.6, 50, { region = { w = 192, h = 108 }, filter = "nearest" })
+    Replay.SetFrameFocusEntity(hero)
+end
+
+function OnHeroDied()
+    deathStamp = GetRealTime()
+    Delay(0.8, function()        -- keep filming the fall for 0.8 s
+        if Replay.FreezeFrames() then
+            clipStart = Replay.GetClipFrameAt(0).stamp
+            clipTime = 0
+        end
+    end, { unscaledTime = true })
+end
+
+function OnLevelUpdate(dt)
+    if not clipTime then return end
+    local death = deathStamp - clipStart
+    local speed = clipTime < death - LEAD and 1.0 or 0.3
+    clipTime = math.min(clipTime + GetUnscaledDeltaTime() * speed, Replay.GetClipDuration())
+
+    local f = Replay.GetClipFrame(clipTime)
+    if not f then return end
+    local zoom = 1 + math.floor(math.max(0, clipTime - (death - LEAD)) / 0.25)   -- whole steps keep pixels even
+    zoom = math.min(zoom, 3)
+    local sw, sh = math.floor(f.w / zoom), math.floor(f.h / zoom)
+
+    local view = GetViewportSize()
+    Draw.SetLayer("overlay")
+    Draw.SetSpace("screen")
+    Draw.Region(f.texture, view.width / 2, view.height / 2, 192 * 4, 108 * 4,
+                f.x + (f.w - sw) // 2, f.y + (f.h - sh) // 2, sw, sh)
+end
+```
+
+When the clip is no longer needed, `Replay.ResumeFrames()` starts filming again; `Replay.SaveClipFrame(death, "Deaths/last.png")`
+keeps the frame of the death.
+
 ### Notes & best practices
 
-- The **sampling rate** controls only how often frames are recorded; playback can still run at any FPS thanks to interpolation. `30 Hz` is a great default for long matches; `60 Hz` for fast-paced action / killcams.
-- Recording **only stamps state** — it does **not** re-run game logic. During playback your scripts (`OnUpdate`, AI, physics) keep running normally; the replay overrides transforms/velocities **on top** of them. Disable scripts during playback if you want a pure spectator view.
-- An entity is matched between recording and playback by its **UUID**, not its entt-handle. Entities deleted during the recording will simply stop being driven once their last frame has passed.
+- The **sampling rate** controls only how often samples are recorded; playback runs at any FPS thanks to
+  interpolation. `30 Hz` is a great default for long matches; `60 Hz` for fast-paced action and killcams.
+- Recording **only stamps state** — it does **not** re-run game logic.
+- An entity is matched between recording and playback by its **UUID**, not its entt-handle.
 - `Replay.Save/Load` paths are sandboxed inside `Saves/Replays/`. Do not use absolute paths or `..`.
-- The **active replay** persists across `Stop()` and `Pause()` — only `Clear()` / `Reset()` / loading another file will discard it.
-- The killcam buffer keeps copies of every sampled frame, so memory use is `~ rate * seconds * tracked_entities`. Use `TrackAll(false)` + a whitelist on huge open-world scenes.
+- The **active replay** persists across `Stop()` and `Pause()` — only `Clear()` / `Reset()` / a new recording, capture
+  or file replaces it.
+- Use a state replay when the scene can be shown again from data (any speed, the recorded camera, a file to share), and
+  the video replay when the picture itself matters — destruction, liquids, fog of war — or when the replay has to cost
+  nothing while the game runs.
 
 ---
 
@@ -34703,6 +35079,12 @@ and `RenderTarget.Create` refuse them, and `Texture.Destroy`, `Texture.Fill` and
 refuse to touch a video texture, because the video player owns it and rewrites it every frame. `Texture.Exists`,
 `Texture.GetSize`, `Texture.SetFilter` and `Texture.SetWrap` work on it as usual.
 
+**Replay frame pages.** The frames of the [video replay](#video-replay) live on pages named `replay:0`, `replay:1`, …,
+and these names work in all the places listed above too. Names starting with `replay:` are reserved the same way:
+`Texture.Create` and `RenderTarget.Create` refuse them, and `Texture.Destroy`, `RenderTarget.Destroy`, `Texture.Fill`
+and the `Texture.SetPixel*` functions refuse to touch a page, because `Replay.StartFrames` owns it. `Texture.Exists`,
+`Texture.GetSize`, `Texture.SetFilter` and `Texture.SetWrap` work on it as usual.
+
 `SetPixelBytes` accepts **three** kinds of source, in increasing order of speed:
 
 | Source | When to use |
@@ -34871,6 +35253,7 @@ A render target is a texture you can draw into. It is registered by name too, so
 
 ```lua
 RenderTarget.Create("mirror", 512, 512, { filter = "linear", wrap = "clamp" })
+RenderTarget.Create("card", 660, 450, { filter = "nearest", depth = false })   -- a picture: no depth buffer
 RenderTarget.Exists("mirror")
 RenderTarget.GetSize("mirror")
 RenderTarget.Destroy("mirror")
@@ -34878,6 +35261,7 @@ RenderTarget.Destroy("mirror")
 RenderTarget.Clear("mirror", r, g, b, a, clearDepth)   -- clearDepth defaults to true
 RenderTarget.CaptureScene("mirror")                    -- copy this frame's rendered scene into it
 RenderTarget.ReadPixels("mirror", x, y, w, h)          -- flat array of RGBA bytes (slow, stalls the GPU)
+RenderTarget.Save("mirror", "Photos/mirror.png")       -- PNG in the save folder: absolute path, or "" (stalls the GPU)
 
 -- Route immediate-mode geometry into the target:
 Draw.SetTarget("mirror")
@@ -34895,8 +35279,38 @@ Color reads what is already drawn into the target.
 > **WebGPU**, where the browser only exposes asynchronous buffer mapping and the call returns an empty table — a web
 > build that needs pixel readback should be built with `--renderer webgl2`.
 
+The options of `RenderTarget.Create` are `filter` — `"linear"` (default) or `"nearest"`, `wrap` — `"clamp"` (default) or
+`"repeat"`, and `depth` — `true` (default) gives the target a depth and stencil buffer, `false` leaves it out.
+
 The depth buffer of a render target is **not** cleared automatically — call `RenderTarget.Clear` each frame if you draw
 depth-tested world-space geometry into it.
+
+**A target without depth** (`depth = false`) needs 4 bytes of video memory less per pixel — 1.2 MB for a 660 × 450
+card. Make one for a picture drawn in screen space: a card, a photo, a minimap, a menu. In such a target the depth test
+does nothing: z no longer hides what lies behind, so opaque and masked geometry — in world space and under
+`Draw.SetDepthTest(true)` too — covers whatever was drawn before it, and `RenderTarget.Clear` clears only the colour.
+With MSAA on, Vulkan, Direct3D 12 and Metal smooth only targets that have a depth buffer, so a target without one is
+drawn without multisampling. A camera can still render into it
+([Render layers and render to texture](#render-layers-and-render-to-texture)): the camera draws the scene into a buffer
+of its own with depth and copies the picture over.
+
+`RenderTarget.Save(name, path)` writes a render target made with `RenderTarget.Create` to a PNG and returns the absolute
+path of the file, or `""` when nothing was written (not a render target, a refused path, a failed write). `path` is
+relative to the save folder — the folder `WriteFile` and the `source` of `FileDialog.SaveFile` use: `.png` is added,
+`..` and drive letters are refused, subfolders are created. The image lands upright, keeps the target's alpha and has
+the target's size. Geometry routed to a target is drawn when the frame renders, so call `Save` in a later frame than the
+drawing. Like `ReadPixels` it reads back synchronously and stalls the GPU for a moment — save a photo card or a
+photo-mode shot, not every frame; WebGPU cannot read pixels back, there the call warns and returns `""`. To hand the
+file to the player, pass the same relative path to
+[`FileDialog.SaveFile`](#67-filedialog--open-save-import-and-export-player-files), `FileDialog.SaveToGallery` or
+`FileDialog.Share`:
+
+```lua
+local saved = RenderTarget.Save("card", "Postcards/run42.png")
+if saved ~= "" then
+    FileDialog.SaveFile({ name = "Run 42.png", source = "Postcards/run42.png" })
+end
+```
 
 `Clear` also works from `OnUpdate` before rendering begins. Direct3D 12, Vulkan and native Metal flush pending uploads and
 submit outside-frame offscreen clears synchronously, including resolved and multisample attachments; an immediately
@@ -36143,6 +36557,13 @@ function OnRunFinished(result)
 end
 ```
 
+> A card the game composes itself — a picture drawn into a render target, or a frame of the moments before the end
+> kept by the [video replay](#video-replay) — is saved with [`RenderTarget.Save`](#rendertarget--offscreen-rendering)
+> or `Replay.SaveClipFrame`. Those write into the save folder itself rather than `Screenshots`, with the same sandbox
+> rules, and return the absolute path of the written file. From there
+> [`FileDialog.SaveToGallery`](#saving-to-the-photo-gallery) puts the picture into the player's gallery and
+> [`FileDialog.Share`](#sharing) hands it to another app with the system share sheet.
+
 ### Reference
 
 | Function | Returns | Notes |
@@ -36302,14 +36723,17 @@ Screen.SetWindowIcon(icon)
 
 `Screen.SetWindowIcon(buffer)` gives the window an icon drawn in code, a
 [`PixelBuffer`](#pixelbuffer--native-rgba8-canvas) read like the image it is (row `0` at the top), so a game needs no
-icon file. It replaces the icon from the project settings until the game ends or the next call, and the pixels are
-copied, so the buffer can be reused. A square image from 32 x 32 to 256 x 256 looks right everywhere; the operating
-system scales it.
+icon file. It replaces the game's icon ([Profiling & Building → Game icon](Profiling-And-Building-EN-DOC.md#77-game-icon))
+until the game ends or the next call, and the pixels are copied, so the buffer can be reused. The engine draws the
+icon at every size the system shows — the small and the large icon at the display's scale on Windows, 16 to 256 px on
+Linux, up to 1024 px for the Dock on macOS — the way the build draws the game's icons: pixel art (up to 64 x 64, hard
+edges, at most 256 colors) is enlarged by whole pixels and stays crisp, and any other square image of 256 x 256 or
+more is sharp at every size. An image that is not square is centered in a square.
 
 It returns `true` when the window took the icon. Windows and Linux show it in the title bar and the taskbar (on
-Wayland only where the compositor supports window icons), macOS shows it in the Dock. Android, iOS, Web and consoles
-have no window icon, and there it returns `false`, as it does for an empty buffer. In the editor, stopping Play
-puts the editor's own icon back.
+Wayland only where the compositor supports window icons), macOS shows it in the Dock, and on the Web it becomes the
+page's icon in the browser tab. Android, iOS and consoles have no window icon, and there it returns `false`, as it does
+for an empty buffer. In the editor, stopping Play puts the editor's own icon back.
 
 ### Reference
 
@@ -36325,7 +36749,7 @@ puts the editor's own icon back.
 | `Screen.SetOrientation(mode)` | `bool` | `landscape`, `portrait`, `sensorLandscape`, `sensorPortrait`, `fullSensor`, `unspecified`. `true` only if the platform acted. |
 | `Screen.GetOrientation()` | `string` | The last mode requested, `unspecified` if never set. |
 | `Screen.CanSetOrientation()` | `bool` | Whether this platform rotates on request. True on Android and iOS. |
-| `Screen.SetWindowIcon(buffer)` | `bool` | Sets the window icon from a `PixelBuffer`. Desktop only; `false` where the platform has no window icon or the buffer is empty. |
+| `Screen.SetWindowIcon(buffer)` | `bool` | Sets the window icon from a `PixelBuffer`; on the Web, the icon of the browser tab. `false` where the platform has no window icon (Android, iOS, consoles) or the buffer is empty. |
 
 > **See also:** `Settings.IsMobile()` and `Settings.GetPlatform()` for deciding
 > whether an orientation control belongs in the menu at all.
@@ -36564,6 +36988,11 @@ cook fonts with PassThrough.
 > ([Drag & Drop](#6-input--input-keyboard-mouse-gamepad-touch)). The save folder
 > (`WriteFile`, `ReadFile`, [Section 20](#20-scene--scenes-saves-files)) stays the place for
 > the game's own data; `FileDialog` is the door between it and the player's files.
+>
+> Two more doors only lead out: [`Share`](#sharing) hands a file from the save folder, a
+> text or both to another app with the system share sheet, and
+> [`SaveToGallery`](#saving-to-the-photo-gallery) puts a picture from the save folder into
+> the player's photo gallery. Neither gives the game access to anything outside.
 
 ### Platforms
 
@@ -36627,15 +37056,17 @@ does not report them.
 
 | Option | For | Meaning |
 | --- | --- | --- |
-| `title` | all | Title of the dialog. Android and iOS pickers have none and ignore it. |
+| `title` | all | Title of the dialog. Android and iOS pickers have none and ignore it; with `Share` Android shows it on the share sheet and iOS ignores it. |
 | `filters` | `OpenFile`, `SaveFile` | Which files to offer: `{ { name = "Maps", extensions = { "map", "json" } } }`, a plain list `{ "png", "jpg" }`, or one string `"png;jpg"`. Extensions are written without the dot; `"*"` means any file. |
 | `location` | all | Folder to start in: `"home"`, `"desktop"`, `"documents"`, `"downloads"`, `"music"`, `"pictures"`, `"videos"`, or an absolute folder path. Desktop only; a folder that does not exist is ignored. |
 | `multiple` | `OpenFile` | Let the player choose several files. |
 | `importTo` | `OpenFile`, `OpenFolder` | Copy what was chosen into the save folder right away: a subfolder such as `"maps"`, or `true` for the save folder itself. |
 | `overwrite` | `OpenFile`, `OpenFolder` | With `importTo`: replace an item that has the same name instead of adding ` (1)`, ` (2)`, … |
-| `name` | `SaveFile` | The file name the dialog suggests. |
+| `name` | `SaveFile`, `Share`, `SaveToGallery` | The file name the dialog suggests; with `Share` and `SaveToGallery`, the name the file gets — the name of `source` by default. |
 | `data` | `SaveFile` | The text or binary string to write. |
-| `source` | `SaveFile` | Instead of `data`: a file in the save folder to copy out, for example `"replays/best.replay"`. |
+| `source` | `SaveFile`, `Share`, `SaveToGallery` | Instead of `data`: a file in the save folder to copy out, for example `"replays/best.replay"`. |
+| `text` | `Share` | A message that goes with the file, or alone. |
+| `album` | `SaveToGallery` | The gallery folder inside Pictures; `""` (default) is Pictures itself. iOS ignores it. |
 
 **Filters are a hint, not a guarantee.** Windows, macOS and Linux filter by extension. Android
 can only filter by file type, so it narrows the list for images, audio, video and `.zip`, and
@@ -36694,6 +37125,9 @@ exists in the save folder, pass `source` instead of `data`:
 ```lua
 FileDialog.SaveFile({ name = "best.replay", source = "Replays/best.replay" })
 ```
+
+`Replay.Save("best")` writes exactly that file ([Replay](#58-replay--recording-playback-killcams)); a PNG made by
+`RenderTarget.Save` or `Replay.SaveClipFrame` is offered the same way, with the path that was passed to them.
 
 What happens after the player confirms depends on the platform:
 
@@ -36817,6 +37251,83 @@ player picks a destination inside the save folder itself.
 To let the player pick the file name for a single file, use
 `FileDialog.SaveFile({ source = savePath })` instead.
 
+### Sharing
+
+`FileDialog.Share(options, callback?)` opens the system share sheet with a file from the save folder, a text or both,
+and the player picks where it goes: a messenger, mail, a social network, Quick Share, AirDrop:
+
+```lua
+if FileDialog.CanShare() then
+    FileDialog.Share({
+        source = "Postcards/run42.png",              -- a file in the save folder
+        name   = "Run 42.png",                       -- the name the other app sees
+        text   = "My run in Mine No. 13: ABCD-1234",
+        title  = "Share the postcard",
+    }, function(result)
+        if not result.ok and not result.cancelled then
+            ShowMessage("Could not share: " .. result.error)
+        end
+    end)
+end
+
+FileDialog.Share({ text = "Join my world: ABCD-1234" })   -- text alone
+```
+
+| Platform | What the player sees | `ok` and `cancelled` |
+| --- | --- | --- |
+| Android | The system share sheet, or the one of the phone maker | `ok` once the player is back in the game. Android does not tell whether anything was sent, so `cancelled` never comes. |
+| iOS / iPadOS | The share sheet; on iPad a popover in the middle of the screen | `ok` when the player shared, `cancelled` when they closed the sheet. |
+| Windows, macOS, Linux, Web, Xbox | — | `FileDialog.CanShare()` is `false`; the call fails. |
+
+* The other app gets a **copy** of the file, named `name`. The name always ends with the extension of `source`, so a
+  picture stays a picture: `name = "Run 42"` becomes `Run 42.png`. You may delete the source as soon as the callback
+  runs. On Android the copy waits in the game's cache until the next share, so an app that sends in the background
+  still finds it; on iOS it goes away when the sheet closes.
+* `text` goes along as the message — the caption of a picture in a messenger, the body of a mail. Each app decides
+  what it takes: some take only the file, some only the text.
+* The sheet is a dialog like the others: asynchronous, one at a time, and on Android the game is suspended while the
+  sheet and the app the player picked are on screen. The result has no `path`, and `files` is empty.
+
+### Saving to the photo gallery
+
+`FileDialog.SaveToGallery(options, callback?)` puts a PNG, JPEG or GIF picture from the save folder into the player's
+photo gallery. There is no dialog — the picture simply appears among the photos:
+
+```lua
+if FileDialog.CanSaveToGallery() then
+    FileDialog.SaveToGallery({
+        source = "Postcards/run42.png",
+        name   = "Run 42.png",
+        album  = "My Game",
+    }, function(result)
+        if result.ok then
+            ShowMessage("In the gallery: " .. result.name)
+        else
+            ShowMessage("Could not save: " .. result.error)
+        end
+    end)
+end
+```
+
+| Platform | Where the picture goes | Permission |
+| --- | --- | --- |
+| Android 10 and newer | `Pictures/<album>` of the shared storage — Gallery and Google Photos show it at once | None. |
+| Android 7–9 | The same folder | `WRITE_EXTERNAL_STORAGE`: add it to **Extra Permissions** of the Android build and ask for it with `Permissions.Request("WRITE_EXTERNAL_STORAGE")`; until it is granted `CanSaveToGallery()` is `false`. |
+| iOS / iPadOS | The Photos library (Recents); `album` is ignored | The first call asks the player to allow adding photos. After a refusal `CanSaveToGallery()` is `false` until the player allows it in Settings (`Permissions.OpenAppSettings()`). The build declares `NSPhotoLibraryAddUsageDescription` for you. |
+| Windows, macOS, Linux | The player's **Pictures** folder, `<album>` inside it | None. A Mac game with App Sandbox on needs `com.apple.security.assets.pictures.read-write`; the engine's default entitlements have it. |
+| Web, Xbox | — | `CanSaveToGallery()` is `false`; the call fails. |
+
+* `source` is required: a `.png`, `.jpg`, `.jpeg` or `.gif` file in the save folder. `name` defaults to its name and
+  keeps its extension, as with `Share`.
+* `album` is a folder inside Pictures. Characters that file systems do not allow become `_`; `""` means Pictures
+  itself.
+* A picture that is already there is never replaced: Android and the desktop add ` (1)`, ` (2)`, … The callback gets
+  the final name in `result.name`, and `result.path` tells where the picture went — the file on the desktop and on
+  Android 7–9, a `content://` address of the media store on Android 10 and newer, `""` on iOS. The gallery is not a
+  chosen folder: `Read`, `Write` and the other functions do not reach it.
+* The copy runs off the game thread and counts as an open dialog until it is done; `cancelled` is always `false`.
+  You may delete the source as soon as the callback runs.
+
 ### A map editor: export and import
 
 ```lua
@@ -36872,7 +37383,7 @@ end
 
 * Callbacks belong to the level that asked. When the level changes, callbacks that have not
   run yet are dropped — the work itself still finishes (the file is still imported, the save
-  still written, a mod still installed).
+  still written, the picture still saved to the gallery, a mod still installed).
 * Access to chosen files and folders lasts until the game closes.
 * In the editor, stopping Play ends all access, drops the callbacks and cancels a mod
   installation that has not finished, so every Play session starts clean.
@@ -36883,11 +37394,15 @@ end
 | --- | --- | --- |
 | `FileDialog.IsSupported()` | `bool` | System file dialogs are available on this platform. `false` on Web and Xbox, and on Android when the Java bridge is missing from the APK. |
 | `FileDialog.CanPickFolders()` | `bool` | `OpenFolder` is available. |
-| `FileDialog.IsOpen()` | `bool` | A dialog is open, or the work it started (`importTo`, writing a `SaveFile`, unpacking a mod) is still running. |
+| `FileDialog.CanShare()` | `bool` | The system share sheet is available: Android and iOS. |
+| `FileDialog.CanSaveToGallery()` | `bool` | `SaveToGallery` can save here now; see [the platforms](#saving-to-the-photo-gallery). |
+| `FileDialog.IsOpen()` | `bool` | A dialog or a share sheet is open, or the work it started (`importTo`, writing a `SaveFile`, unpacking a mod, saving to the gallery) is still running. |
 | `FileDialog.IsBusy()` | `bool` | `IsOpen()`, or an `Import`, `Export` or mod installation is running. |
 | `FileDialog.OpenFile(options?, callback?)` | `bool` | Choose one file, or several with `multiple = true`. |
 | `FileDialog.OpenFolder(options?, callback?)` | `bool` | Choose a folder. `filters` and `multiple` are ignored. |
 | `FileDialog.SaveFile(options, callback?)` | `bool` | Choose where to save; needs `data` or `source`. |
+| `FileDialog.Share(options, callback?)` | `bool` | The system share sheet with a file from the save folder, a text or both. |
+| `FileDialog.SaveToGallery(options, callback?)` | `bool` | Puts a picture from the save folder into the photo gallery. |
 | `FileDialog.Read(path)` | `string` or `nil` | The whole file. |
 | `FileDialog.Write(path, data)` | `bool` | Replaces the whole file; creates missing folders inside a chosen folder. |
 | `FileDialog.List(folder)` | `table` | Entries of a folder; an empty table on failure. |
@@ -39356,5 +39871,68 @@ The registry and the folder set from Lua are shared by every script of the game 
 when Play starts and stops. The project's folder is **Text Icon Folder** (section **Rich Text**) in
 [Preferences → Engine](Editor-EN-DOC.md#101-engine) (`Content/UI/Glyphs` by default, `Engine.TextIconFolder` in
 `Config/Engine.json`).
+
+---
+
+## 84. Splash — Game Splash Screen
+
+A built game can open on a **splash screen**: your image covers the screen from the game's first frame — while the
+renderer starts, the shaders compile (the first launch on Direct3D 12, Metal, Vulkan and WebGPU takes longest) and the
+start level loads — and then dissolves into the running game in 0.4 seconds. It is turned on and set up in the
+**Build Game** dialog ([Profiling & Building → Splash screen](Profiling-And-Building-EN-DOC.md#76-splash-screen)); a
+game built without it starts exactly as before, and Play in the editor never shows one.
+
+Underneath, the game already runs: `OnConstruct`, `OnCreate`, `OnLevelStart` and the first frames of `OnUpdate`
+happen while the splash screen still covers them, so the player never sees the game assemble itself. The thin bar near
+the bottom follows the engine's loading. While the splash screen covers the game, the player's keys, mouse, touches,
+gamepads and pens do not reach it — the input functions read them as released and `IsGameInputEnabled()` returns
+`false` ([game input gate](#game-input-gate-debug)); they work again from the moment it starts to dissolve. Closing,
+minimizing and resizing the window always work.
+
+| Function | Returns | Notes |
+| --- | --- | --- |
+| `Splash.Hold()` | `bool` | Keeps the splash screen on after the engine has finished loading, while the game prepares something of its own. Every `Hold` that returned `true` needs one `Release`. `false` when the splash screen no longer covers the game — it is dissolving or gone, or the game has none — and then nothing is held. |
+| `Splash.Release()` | — | Ends one `Hold`. When the last one is released, the bar runs to its end and the splash screen dissolves. |
+| `Splash.IsVisible()` | `bool` | `true` while the splash screen is on screen, its dissolve included; always `false` in a game built without one and in the editor. |
+
+| Event | Scripts | When |
+| --- | --- | --- |
+| `OnSplashFinished()` | Class, level and widget scripts, mods | Once per launch, when the splash screen has dissolved and the game is fully on screen; on the first frame in a game without a splash screen and in Play in the editor. |
+
+```lua
+-- Level script: keep the splash screen on until the first world is warmed up,
+-- then start the music once the player sees the game
+local holding = false
+
+function OnLevelStart()
+    Prewarm.Folder("Content/Worlds/Forest")
+    holding = Splash.Hold()
+end
+
+function OnLevelUpdate(dt)
+    if holding and Prewarm.IsComplete() then
+        holding = false
+        Splash.Release()
+    end
+end
+
+function OnSplashFinished()
+    Audio.PlayMusic("Content/Audio/Theme.ogg")
+end
+```
+
+- Hold the splash screen early — in `OnConstruct`, `OnCreate`, `OnLevelStart` or the first `OnUpdate`: the engine
+  starts the dissolve a few frames after the game begins, as soon as frames come at a steady pace, and `Hold` during
+  the dissolve returns `false`.
+- While a hold lasts, the bar creeps towards its end without reaching it. There is no time limit, so release every
+  hold, or the splash screen stays on.
+- `OnSplashFinished` comes once. Scripts that start after it — in a level loaded later, for example — do not get it;
+  `Splash.IsVisible()` tells them whether the splash screen is still on.
+- In Visual Script the functions are in the **Splash** category, and **On Splash Finished** is an event node of
+  classes, levels and widgets.
+- On the Web the splash screen belongs to the game's page and shows while the game downloads; on Android it is drawn
+  over the game from the app's first frame; on iOS and Xbox the system launch screen shows the same image before the
+  game starts ([Profiling & Building → Splash screen](Profiling-And-Building-EN-DOC.md#76-splash-screen)). The
+  functions and the event behave the same on every platform.
 
 ---

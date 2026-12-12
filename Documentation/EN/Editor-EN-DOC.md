@@ -231,13 +231,13 @@ assets.
 
 While it runs, the editor watches the whole `Content/` folder. Files you add, change or
 delete with other tools show up without a restart: new images, sounds, fonts and videos
-get their sidecar automatically, assets and the class instances in the open level are
-reloaded, the Content Browser shows the change within about a second and a half, and a
-small floating **File Changes** window lists what changed (outside Play mode). Exactly
-what is watched and how it behaves is described in
+get their sidecar automatically, assets are reloaded (outside Play mode, the class
+instances in the open level too), the Content Browser shows the change within about a
+second and a half, and a small floating **File Changes** window lists what changed
+(outside Play mode). Exactly what is watched and how it behaves is described in
 [Assets → External changes & auto-refresh](Assets-EN-DOC.md#25-external-changes--auto-refresh).
 
-Class scripts (`.ice_class`) also hot-reload on change when
+During Play, a changed class (`.ice_class`) hot-reloads the scripts of its instances when
 [Auto-Compile on Play](#32-edit) is on — see that entry for the exact behaviour.
 
 ### 2.5 Language, fonts & RTL layout
@@ -347,7 +347,7 @@ A separator sits between **Save Level** and **Level Script Editor**.
 | **Undo** | `Ctrl+Z` | Reverts the last change. Which stack is used depends on focus — see the note below. |
 | **Redo** | `Ctrl+Y` (or `Ctrl+Shift+Z`) | Re-applies the last undone change. |
 | **Compile All Scripts** | `Ctrl+R` | Compiles all class scripts and reports the error count. Disabled while Play mode is running. (`Ctrl+R` in the editor also refreshes assets afterwards — it runs the same pass as **Update All Assets**.) |
-| **Auto-Compile on Play** | (toggle) | Two effects, both on by default: (1) class scripts **hot-reload** on live entities when their `.ice_class` changes on disk — including entities whose class inherits from the changed one; (2) if **Update All Assets on Play** is off, entering Play mode compiles all class scripts first and warns in the Console if any failed. |
+| **Auto-Compile on Play** | (toggle) | Two effects, both on by default: (1) during Play, when an `.ice_class` changes on disk — saved in the Class Editor or by another program — the scripts of its instances and of the instances of classes that inherit from it **hot-reload**: each starts anew with `OnConstruct` and `OnCreate`, while the entity keeps its components (changes to the class's components reach the level's instances when Play stops); (2) if **Update All Assets on Play** is off, entering Play mode compiles all class scripts first and warns in the Console if any failed. |
 | **Preferences** | — | Opens the [Preferences](#10-preferences) window. |
 
 > **Three independent undo stacks.** The editor does not share one history:
@@ -1725,13 +1725,20 @@ snapshots, voice limit — returns to these values. The live mix can be watched 
 ### 10.8 Accessibility
 
 A broad accessibility suite (master **Enable Accessibility Features** toggle, then):
-Gamma, Contrast, Brightness, Saturation; **Field of View (Lens)** with its angle
+Gamma, Contrast with its **Contrast Pivot**, Brightness, Saturation; **Field of View (Lens)** with its angle
 slider; **Colorblind** mode (Protanopia /
 Deuteranopia / Tritanopia / Achromatopsia) with strength; a
 **Dyslexia-Friendly Font**; **Text-to-Speech** (enable, rate, volume, pitch);
 **Game Speed** (0.25×–2×, applied to gameplay delta time); and **Force Mono Audio**.
 These settings are exposed to games so they can honor the player's accessibility
 choices.
+
+**Contrast** turns the tones around the **Contrast Pivot**: darker tones get darker, lighter
+ones lighter, and the curve bends smoothly into both ends, so pure black and white stay in
+place and no shade is cut off into flat black or white. The pivot (0.5 by default) is the tone
+that does not move; a dark game sets it to the middle tone of its own picture (for example
+0.1), so a player who raises the contrast gets a crisper picture instead of a darker one
+([Lua API → Accessibility](LuaAPI-EN-DOC.md#accessibility)).
 
 The colour pass applies the tone first — Saturation, Contrast, Brightness, Gamma — and then
 the **Colorblind** correction of the resulting colours. **Filters on UI** decides which of

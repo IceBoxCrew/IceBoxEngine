@@ -73,6 +73,8 @@
    - 7.3 [Crash Reporter](#73-crash-reporter)
    - 7.4 [Verbose start-up diagnostics](#74-verbose-start-up-diagnostics)
    - 7.5 [Where a shipped game keeps its player data](#75-where-a-shipped-game-keeps-its-player-data)
+   - 7.6 [Splash screen](#76-splash-screen)
+   - 7.7 [Game icon](#77-game-icon)
 8. [Per-platform settings](#8-per-platform-settings)
    - 8.1 [Windows](#81-windows)
    - 8.2 [Linux](#82-linux)
@@ -1145,7 +1147,7 @@ every setting is remembered in the editor config between sessions (passwords exc
 | **Target Platform** | Windows, Linux, Android, Web, macOS, iOS, Xbox. The rest of the dialog changes to match. |
 | **Configuration** | **Debug** or **Release** (see [7.2](#72-configuration-debug-vs-release)). |
 | **Game Name** | The product name; used for the executable/bundle name, installer metadata and the name of the player's data folder ([7.5](#75-where-a-shipped-game-keeps-its-player-data)). |
-| **Icon Path** | App icon (`.png`/`.ico`/`.jpg`/`.jpeg`/`.bmp`); PNG is converted to platform icon formats automatically. |
+| **Icon** | The picture every icon of the game is made from, its background color, the size on mobile and an optional monochrome icon for Android, with a live preview — see [7.7](#77-game-icon). |
 | **Output Path** | Folder to place the finished build — a per-build subfolder is created and **wiped** at the start of each build. It is named after the build itself, `<GameName>-<version>-<Config>-<Platform>-<arch>`, on **all seven platforms**, so builds that differ in version, configuration, architecture or memory model sit side by side instead of overwriting each other. A **…** button opens a native folder picker. |
 | **Version Name / Version Code** | Human version string (e.g. `1.2.0`) and integer build number (minimum 1). |
 | **Publisher** | Studio/publisher name, used in installers and metadata, and as the parent folder of the player's data folder ([7.5](#75-where-a-shipped-game-keeps-its-player-data)). |
@@ -1169,6 +1171,9 @@ start level is not chosen or its file is missing. While a build runs every setti
 locked, the **Build** button becomes **Stop**, and cancelling wipes the half-written output
 folder. **Esc** closes the dialog when nothing is running. **Close** hides the dialog without
 stopping the build: the build runs to its end, and the dialog shows it again when you reopen it.
+Closing the editor itself — the window, **File → Exit** or `editor.quit()` — stops a running build
+the way **Stop** does: the build script is stopped, the half-written output folder is removed, and
+the build's temporary files (keystore passwords, the content key, the icon files) are deleted.
 
 > A cross-platform note: on a Linux host, selecting **Windows** triggers a MinGW
 > cross-compile, and on a Windows host **Linux** builds inside WSL2; a macOS host builds
@@ -1325,6 +1330,117 @@ when they are updated. The copy happens once: a game whose folder already holds 
 copies again. The engine's own tools (the launcher and the updater) keep writing their
 crash reports to `IceBoxEngine/game/`.
 
+### 7.6 Splash screen
+
+The first launch of a game is its slowest: the renderer starts, the shaders compile — on Direct3D 12, Metal, Vulkan
+and WebGPU this takes a noticeable moment, later launches read them from the shader cache — and the start level
+loads. A **splash screen** shows your image during that time instead of a black window. It is off by default: a game
+built without it starts exactly as before.
+
+| Setting | Meaning |
+| ------- | ------- |
+| **Show a splash screen while the game loads** | Turns the splash screen on for the build, on all seven platforms. |
+| **Splash Image** | A `.png`, `.jpg` or `.jpeg` from the project's `Content/` folder. It ships with the game's content and is never stretched. |
+| **Fit** | How the image fills screens of another shape. **Smart** (default): the whole image, with a blurred, darker copy of it filling the margins and a soft shadow around it. **Fill**: the image covers the whole screen and its edges are cropped. **Fit**: the whole image on the background color. |
+| **Background Color** | Behind transparent parts of the image and in the margins of **Fit**; also the background of the system launch screens (below). |
+| **Loading Bar** | A thin animated bar near the bottom of the screen that follows the loading. On by default. |
+| **Preview** | A live thumbnail of the splash screen on a 16:9, 21:9 or 4:3 screen or on a phone held upright or sideways, with the bar animated. The phones have a safe area, so the preview shows how the image and the bar keep clear of a notch. |
+
+How it behaves in the game:
+
+* It appears with the game's first frame and stays while the engine starts and loads the start level; the bar
+  follows the stages (renderer, shaders, systems, level, start). The game then runs its first frames underneath, and as
+  soon as they come at a steady pace the bar finishes and the splash screen dissolves into the game in 0.4 s. It adds
+  no wait of its own: a game that loads in half a second shows it for about half a second.
+* While it covers the game, the player's keys, mouse, touches, gamepads and pens are ignored, so nothing is pressed by
+  accident during loading; input works again from the moment the dissolve begins. Closing, minimizing and resizing
+  the window always work.
+* The image is fitted inside the screen's safe area (notches, rounded corners); with **Fill** it covers the whole
+  screen. With HDR10 output on, its colors are encoded for the HDR display like the rest of the frame.
+* Scripts can keep it on while the game prepares something of its own with `Splash.Hold()` / `Splash.Release()`, and
+  start the title music or the intro in `OnSplashFinished()` ([Lua API → Splash](LuaAPI-EN-DOC.md#84-splash--game-splash-screen)).
+
+| Platform | What the player sees |
+| -------- | -------------------- |
+| Windows, Linux, macOS | The splash screen from the window's first frame, drawn by the engine on every graphics API. |
+| Android | The start window takes the **Background Color**, and from the app's first frame the splash screen is drawn over the game's surface. On Android 12 and newer the system launch screen with the app icon uses the same color. A game built on the Android device itself ([8.8](#88-building-on-android-itself)) keeps the default start-window color. |
+| iOS | The launch screen shows the splash image on the background color — for **Smart** over a blurred, darker copy — and hands over to the engine's splash screen without a gap. A custom **Launch Screen** storyboard from the iOS settings is kept as it is; the splash screen then appears once the engine starts. iOS caches launch screens: after changing the image, delete the app from the device before installing the new build. |
+| Web | The game's page shows the splash screen at once, while the game downloads — the bar follows the download — and while WebAssembly starts, then hands over to the engine. The image is copied next to the page as `splash.png` or `splash.jpg`. |
+| Xbox | `Images/SplashScreenImage.png` of the package is rendered from the splash image with the same **Fit** instead of the icon on a dark background, and `MicrosoftGame.config` gets the **Background Color**, so the console shows the same picture before the game starts. |
+
+The build does not start, and the dialog says why, when the splash screen is on and its image is not chosen, not
+found, not a PNG or JPG, not inside `Content/`, inside a DLC folder left out of the base game
+([15.3](#153-dlc-content-and-the-base-game)), or cannot be read. The settings are part of `BuildSettings` in
+`Config/Editor.json` (`SplashScreen`, `SplashImagePath`, `SplashFit`, `SplashBackground`, `SplashProgressBar` —
+[Python API → 11.4](PythonAPI-EN-DOC.md#114-build-settings-and-game-builds)), and the build writes them into the
+game's `game.json`:
+
+```json
+"SplashScreen": {
+    "Image": "Content/UI/Splash.png",
+    "Fit": "Smart",
+    "Background": "#101820",
+    "ProgressBar": true
+}
+```
+
+A `game.json` without this object starts the game without a splash screen. With **Protect Content** the image is read
+from the encrypted pack like the rest of the content; the copies made for the launch screens of iOS, the Web and Xbox
+are plain image files, as launch screens need them.
+
+### 7.7 Game icon
+
+One picture gives the game every icon it has: the window, title bar and taskbar icon, the shortcuts and installers,
+the phone home screen, the browser tab and the console tiles. When the build starts, the editor makes all of them
+from that picture itself, drawing every size straight from the original, so a 16×16 taskbar icon is as sharp as the
+1024×1024 store icon. The build scripts receive finished files: no ImageMagick or other tool is needed.
+
+| Setting | Meaning |
+| ------- | ------- |
+| **Icon Path** | The picture: `.png`, `.ico`, `.jpg`, `.jpeg` or `.bmp`, ideally square and 1024×1024; from an `.ico` its largest image is taken. Empty: the engine logo. |
+| **Background Color** | Fills the transparent parts where a platform needs an opaque icon: the background layer of the Android icon, the iOS icon, the web game's home screen and app icons (and the color of the installed web app), the Xbox tiles. `#1A1A2E` by default. |
+| **Mobile Icon Scale** | How large the picture is inside the shapes of mobile icons: **Standard**, **Fill Mask** or **With Margins** (below). |
+| **Monochrome Icon** | Optional, for Android: a `.png` silhouette for themed icons (Android 13+) and the notification icon. Only its shape counts: transparent parts stay empty and colors are ignored; a picture without transparency is read as white on black. |
+
+Under the settings a live **preview** shows what the build makes: the desktop icon at 16, 24, 32, 48 and 64 px as
+title bars and taskbars draw it, the Android icon cut as a circle, a squircle and a rounded square, the iOS icon, the
+themed icon and the notification icon when a monochrome icon is set, and a browser tab with the favicon. It follows
+every change of the settings and of the picture on disk. Notes under the fields say when the picture is pixel art,
+smaller than 512×512 (large icons made from it are blurry) or not square (it is fitted into a square and centered).
+
+**Mobile Icon Scale.** An Android launcher cuts the icon into its own shape, iOS rounds its corners, and an installed
+web app can be cut into any shape:
+
+| Mode | Android adaptive icon | iOS icon, web home screen icon | Web maskable icon |
+| ---- | --------------------- | ------------------------------ | ----------------- |
+| **Standard** (default) | 66 of its 108 dp: the safe zone that no launcher shape cuts | The whole tile | 73 % of the canvas, inside the safe zone |
+| **Fill Mask** | 72 dp: the whole visible area; the shape cuts off the corners of the picture | The whole tile | 80 %: the whole safe zone |
+| **With Margins** | 54 dp, with free space around the picture | 75 % of the tile | 60 % of the canvas |
+
+**How the icons are drawn.** Every size is rendered from the original picture with a sharp Catmull-Rom filter, and
+transparent edges stay clean on any background. **Pixel art is recognized automatically** — a picture made of square
+one-color blocks (a 32×32 sprite saved at 1024×1024, for example), or a picture of up to 64×64 with hard edges and at
+most 256 colors — and is enlarged by whole pixels and reduced by averaging whole blocks, so it stays crisp at every
+size.
+
+**What each platform gets:**
+
+| Platform | Icons |
+| -------- | ----- |
+| Windows | `game_icon.ico` with 15 sizes from 16 to 256 px — every size Windows asks for at any display scale — built into the `.exe`, so the window, the title bar, the taskbar, Alt+Tab, Explorer and the shortcuts pick the right size themselves. The same file lies next to the executable for the installer. |
+| Linux | `icon.png` (256×256) next to the executable, named by `IconPath` in `game.json`: the game gives its window every size from 16 to 256 px. The `.deb` and the `.AppImage` put the icon at 16–512 px into the `hicolor` theme for the menu entry ([10.3](#103-installers)). |
+| macOS | `AppIcon.icns` with every size from 16 to 1024 px, Retina included, inside the `.app`: Finder, the Dock, Launchpad and the `.pkg` installer use it. |
+| iOS | An opaque 1024×1024 app icon on the **Background Color**; Xcode makes the smaller sizes from it. **App Icon** in the iOS settings replaces the picture for iOS only ([8.6](#86-ios)). |
+| Android | Launcher icons for all five densities: the adaptive icon (the picture over a **Background Color** layer), the legacy and round icons for Android 7 and, with a **Monochrome Icon**, the themed icon layer and the notification icon. Without a monochrome icon notifications show the app icon, which Android may draw as a plain white shape. |
+| Web | `favicon.ico` (16, 32 and 48 px) and `favicon.png` for the browser tab, an opaque `apple-touch-icon.png` (180 px) for the home screen of an iPhone or iPad, and `icon-192.png`, `icon-512.png` and `icon-maskable-512.png` with `manifest.webmanifest` for installing the game as an app; the page links all of them. |
+| Xbox | `game_icon.ico` built into the `.exe`, and the store art made from the icon: `Square150x150Logo.png`, `Square44x44Logo.png` and `StoreLogo.png` with a transparent background that the console fills with the background color of `MicrosoftGame.config`, and, without a splash screen, `SplashScreenImage.png` with the icon on that color. The config gets the **Background Color** of the icon, or the splash screen's when a splash screen is on: it has one color for both ([8.7](#87-xbox-microsoft-gdk)). |
+
+The build does not start, and the dialog says why, when the picture or the monochrome icon is not found or cannot be
+read. The settings are part of `BuildSettings` in `Config/Editor.json` (`BuildIconPath`, `BuildIconBackground`,
+`BuildIconMobileScale`, `BuildIconMonochromePath` —
+[Python API → 11.4](PythonAPI-EN-DOC.md#114-build-settings-and-game-builds)). A game can still change its window icon
+while it runs with [`Screen.SetWindowIcon`](LuaAPI-EN-DOC.md#65-screen--window-size-and-device-orientation).
+
 ---
 
 ## 8. Per-platform settings
@@ -1441,8 +1557,9 @@ macOS). The engine also ships an Android APK that carries the editor itself; bui
   signing; unsigned/debug-signed otherwise). Passwords are **never stored in the editor
   config** — re-enter them each session — and they are handed to the build script through
   short-lived temp files (`--keystore-pass-file` / `--key-pass-file`, deleted when the
-  build finishes) rather than on the command line, so they do not leak into process
-  listings. The **Generate keystore…** button creates a new release keystore for you with
+  build ends, is stopped or the editor closes) rather than on the command line, so they
+  do not leak into process listings. The **Generate keystore…** button creates a new
+  release keystore for you with
   `keytool` (JDK) — fill in a keystore password (6+ chars) first; the key alias defaults to
   the game name and the file defaults to `<project>/Keystore/<GameName>.jks`, the
   certificate name comes from **Publisher** (or the game name), and generation is refused
@@ -1491,8 +1608,11 @@ macOS). The engine also ships an Android APK that carries the editor itself; bui
   content is embedded into the Emscripten `.data` (so `Engine.json`/`Plugins.json`/`Mods.json`
   are preloaded, not copied loose), and so are the enabled mods.
 * The packaging step also copies the generated companion files next to the `.html`
-  (`.js`, `.wasm`, `.data`) plus `favicon.png` and `apple-touch-icon.png` when the build
-  produced them.
+  (`.js`, `.wasm`, `.data`) plus the page's icons — `favicon.ico`, `favicon.png`,
+  `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` — and
+  `manifest.webmanifest`, which lets Chrome, Edge and Android install the game as an app
+  ([7.7](#77-game-icon)). The manifest starts the game page in full screen, under the
+  **Game Name**, with the icon's **Background Color** as its color.
 * **Fonts.** A browser exposes no OS font, so the developer console, `DebugScreen` text,
   the profiler overlays and widget / `Draw.Text` text without a font stay blank until the
   game assigns a font asset with `SystemFont.Set` — see
@@ -1544,7 +1664,10 @@ macOS). The engine also ships an Android APK that carries the editor itself; bui
   Selecting the Simulator destination forces `--no-ipa` — simulator builds cannot be
   packaged as an IPA.
 * Optional **Entitlements**, **App Icon** (`.png`/`.appiconset`), **Launch Screen**
-  (`.storyboard`) assets.
+  (`.storyboard`) assets. **App Icon** replaces the picture of the **Icon** section
+  ([7.7](#77-game-icon)) for iOS only: a `.png` gets the icon's **Background Color** and
+  **Mobile Icon Scale** like the main picture, and the preview shows it while iOS is the
+  target; a ready `.appiconset` folder is used as it is.
 * **Capabilities:** Game Center, In-App Purchases, CloudKit, Push Notifications and
   **Multicast Networking**. Each enabled capability is merged into the `.entitlements`
   file used for signing. Multicast Networking is what lets the engine's UDP-broadcast
@@ -1555,11 +1678,15 @@ macOS). The engine also ships an Android APK that carries the editor itself; bui
   **Local Network Purpose String** (always written — LAN multiplayer needs it on
   iOS 14+), free-form **Extra Usage Descriptions** (`NSCameraUsageDescription=Reason`,
   one per line) and **Uses Non-Exempt Encryption** (`ITSAppUsesNonExemptEncryption`).
-  `NSUserTrackingUsageDescription` and the Local Network string are declared
-  automatically; naming either one in **Extra Usage Descriptions** replaces the default
-  text instead of duplicating the key. The ATT string is not optional — iOS terminates an
-  app that calls `requestTrackingAuthorization` without it, and both
-  `Consent.ShowForm()` and `Permissions.Request("TRACKING")` do exactly that.
+  `NSUserTrackingUsageDescription`, `NSMotionUsageDescription`,
+  `NSPhotoLibraryAddUsageDescription` and the Local Network string are declared
+  automatically; naming one of them in **Extra Usage Descriptions** replaces the default
+  text instead of duplicating the key. These strings are not optional — iOS terminates an
+  app that asks for tracking, motion data or adding photos without them:
+  `Consent.ShowForm()` and `Permissions.Request("TRACKING")` ask for tracking,
+  `SetDeviceSensorEnabled("stepcounter", true)` for motion data, and
+  `FileDialog.SaveToGallery`, `Permissions.Request("PHOTO_LIBRARY_ADD")` and the Save Image
+  action of the share sheet for adding photos.
 * **Plain `http://`:** with **Edit → Preferences → Engine → Network → Allow Plain HTTP** on,
   `Info.plist` also gets `NSAppTransportSecurity` → `NSAllowsArbitraryLoads`, without which iOS
   refuses unencrypted connections; App Store review asks you to justify it. See
@@ -1683,8 +1810,12 @@ on a Windows host.
 
 `MicrosoftGame.config` and the four required store images —
 `Square150x150Logo.png`, `Square44x44Logo.png`, `StoreLogo.png` and
-`SplashScreenImage.png` — are generated into the build folder from the **Icon Path** you
-chose, scaled to fit rather than stretched. Edit the generated config by hand afterwards
+`SplashScreenImage.png` — are generated into the build folder from the game icon
+([7.7](#77-game-icon)), scaled to fit rather than stretched. The logos keep a transparent
+background, which the console fills with the config's background color: the icon's
+**Background Color**. With a splash screen on, `SplashScreenImage.png` is rendered from the
+splash image instead and the config's background color is the splash screen's
+([7.6](#76-splash-screen)). Edit the generated config by hand afterwards
 if you need something the dialog does not expose; the next build overwrites it, so keep a
 copy of anything you customise.
 
@@ -1811,10 +1942,12 @@ Android game runtime for this ABI, ready-built. Pressing **Build**:
    backend pinned), the enabled `Plugins/` and `Mods/`, the `.iceproject`, `LICENSE.txt`, the
    third-party notices and a generated `game.json` into an assets folder;
 3. repacks the runtime template: the staged assets replace `assets/`, the launcher icons are
-   re-rendered from your icon at every mipmap density, and the binary `AndroidManifest.xml` is
+   replaced by the ones the editor made from your icon ([7.7](#77-game-icon)) at every density —
+   with a **Monochrome Icon** also the themed icon and the notification icon — and the binary `AndroidManifest.xml` is
    rewritten with your package name, version code and name, min/target SDK, screen
    orientation, application label, deep-link scheme and `usesCleartextTraffic` from
-   **Allow Plain HTTP**. The content-provider authority and
+   **Allow Plain HTTP**. The content-provider authorities (among them the file provider that
+   `FileDialog.Share` hands files out through) and
    the package-scoped permission the runtime declares follow the new package name too, so two
    games built on the same phone install side by side instead of blocking each other;
 4. signs the result with your keystore using APK Signature Scheme v1 + v2 + v3 and writes it
@@ -2111,11 +2244,12 @@ is protected with the same key while Windows, Linux or macOS is the target platf
 ### 10.3 Installers
 
 **Create Installer** (Windows/Linux) produces a proper installer with uninstaller and
-system registration, using **Homepage** and **Contact Email** metadata. The best icon
-found in the output folder (`.ico` > `.png` > `.bmp` > `.jpg`) and the project's
-`LICENSE.txt` are passed to the script automatically. A multi-frame `.ico` is reduced to
-its largest frame; with neither ImageMagick nor python3-Pillow installed the icon is shipped
-unconverted and the log says so:
+system registration, using **Homepage** and **Contact Email** metadata. The game icon
+([7.7](#77-game-icon)) and the project's `LICENSE.txt` are passed to the script
+automatically: the Windows installers get `game_icon.ico` with all of its sizes for the
+setup wizard, the uninstaller, the shortcuts and the entry in Add/Remove Programs, and the
+Linux packages get the whole `hicolor` set from 16 to 512 px for the menu entry, the
+`.AppImage` file and its desktop integration:
 
 * **Windows** — an **NSIS `.exe`** installer, an **`.msi`** Windows Installer package, or
   **both**, picked with the **Windows Package Format** dropdown that appears under the
@@ -2208,7 +2342,7 @@ the script as `--format deb|appimage|both`.
 
 * **`.deb`** (needs `dpkg-deb`, with CPack's DEB generator as a fallback) — the game lands
   in `/opt/<Game Name>`, with a launcher on `PATH` as `/usr/bin/<package-name>`, a menu
-  entry in `/usr/share/applications`, a 256×256 icon in the hicolor theme and the license
+  entry in `/usr/share/applications`, the icon at every size from 16 to 512 px in the hicolor theme and the license
   as `/usr/share/doc/<package-name>/copyright`. The package name is the game name reduced
   to a Debian-legal form (lowercase, `a-z0-9+.-`), and the control version is the build
   version with any leading `v` stripped. Removing the package also clears `/opt/<Game Name>`.
@@ -2219,7 +2353,8 @@ the script as `--format deb|appimage|both`.
 * **`.AppImage`** — one portable, self-contained file that runs on any reasonably modern
   distribution without being installed: the player only has to make it executable. Inside
   it is an AppDir whose `AppRun` `cd`s into the payload and starts the game exactly the way
-  the `.deb` launcher does, next to a `.desktop` entry and a 256×256 icon so desktop
+  the `.deb` launcher does, next to a `.desktop` entry and the icon — every size from 16 to
+  512 px in its `hicolor` folder, 256×256 as the AppImage's own icon — so desktop
   integration tools can add a menu entry. An AppImage is mounted **read-only**, so the
   runtime falls back to `~/.local/share/<Publisher>/<Game Name>/` for saves, config and the
   player's `Mods/` folder — the same place a `.deb` installed under `/opt` uses
@@ -2350,7 +2485,10 @@ uninstaller deletes that one. An `.exe` built by CPack's NSIS generator — the 
 3. **Argument assembly** — all dialog settings become command-line flags (see
    [Section 12](#12-build-scripts-reference)); keystore passwords go through temp files, and so
    does the content key of a build with **Protect Content**, whose `Config/ContentKey.json` is checked
-   before the output folder is touched ([10.2](#protect-content)).
+   before the output folder is touched ([10.2](#protect-content)). The game icon is made here
+   ([7.7](#77-game-icon)): the editor renders the platform's icon files into a temporary folder,
+   passes them to the script and deletes the folder when the build ends; an icon that cannot be
+   read stops the build.
 4. **Pre-cook** (mobile/web, if Cook Assets is on) → cooked content directory; on failure
    the build aborts. Folders of DLC excluded from the base game
    ([15.3](#153-dlc-content-and-the-base-game)) are left out; when such folders exist and
@@ -2369,8 +2507,9 @@ uninstaller deletes that one. An `.exe` built by CPack's NSIS generator — the 
 9. **Stage content** — copy `Content/` (cooking it here on desktop), skipping the folders
    of DLC excluded from the base game.
 10. **Write `game.json`** — game name, publisher, version, start scene, build config, build
-    platform, icon file name and the crash-report URL. Skipped on iOS, where CMake writes it
-    inside the signed bundle.
+    platform, the crash-report URL, the splash screen ([7.6](#76-splash-screen)) and, on Linux,
+    the window icon's file name (`IconPath`). Skipped on iOS, where CMake writes it inside the
+    signed bundle.
 11. **Copy sidecar config** — `Config/Engine.json` plus `Plugins.json` / `Mods.json` /
     `CollisionGroups.json` (skipped where they are embedded instead: Web, Android, iOS;
     `Plugins.json` / `Mods.json` are also skipped when the matching **Include** option is
@@ -2392,7 +2531,8 @@ uninstaller deletes that one. An `.exe` built by CPack's NSIS generator — the 
 13. **Patch `Config/Engine.json`** — set `Rendering.RenderBackend` for the chosen API and
     strip the `Editor` and `Network` sections, which are editor-only.
 14. **Copy runtime dependencies** — Windows `.dll`s / Linux `.so`s from the build output
-    (Python and pybind libraries excluded), the app icon, and `game_icon.ico`.
+    (Python and pybind libraries excluded), and the icon: `game_icon.ico` on Windows,
+    `icon.png` on Linux.
 15. **Pack / codesign / manifest / installer** — per the Distribution options and, on
     macOS, the bundle re-sign followed by `.dmg` / `.pkg` / notarization. With **Protect Content**
     the Lua files of the staged `Content/` are compiled to bytecode before packing, and every pak
@@ -2427,7 +2567,7 @@ The scripts accept a consistent flag set assembled by the dialog. Common flags:
 | ---- | ------- |
 | `--debug` / `--release` | Build configuration. |
 | `--game-name "<name>"` | Product name. |
-| `--icon "<path>"` | App icon (converted as needed). |
+| `--icon "<path>"` | The icon. The editor passes the finished file of the platform ([7.7](#77-game-icon)): `game_icon.ico` (Windows, Xbox), `icon.png` (Linux), `AppIcon.icns` (macOS). Run by hand, the scripts also take any picture and convert it themselves — with ImageMagick, PowerShell or Python's Pillow on Windows, Linux and the Web, and with `sips` and `iconutil` on a Mac; Android and the Web make their whole icon set from it. Without the flag the engine logo is used. |
 | `--backend <api>` | `OpenGL46`, `OpenGL33`, `Vulkan`, `D3D12` (Windows), `OpenGLES32`, `WebGL2`, `Metal` (macOS / iOS), `MetalANGLE` (macOS), `MetalMoltenVK`. |
 | `--arch <arch>` | `x64`/`x86`/`arm64` (Windows, Linux), `x86_64`/`arm64` (macOS), or `wasm32`/`wasm64` (Web). |
 | `--wasm64` / `--no-wasm64` | Web only: switch the memory model between Wasm64 (`-sMEMORY64`) and the default Wasm32. Same effect as `--arch wasm64` / `--arch wasm32`. |
@@ -2436,6 +2576,7 @@ The scripts accept a consistent flag set assembled by the dialog. Common flags:
 | `--content-dir "<path>"` | Content to embed (raw or cooked). |
 | `--content-key-source "<path>"` | Windows, Linux and macOS scripts: a C++ file with the game's content key, which the editor writes to a temporary file for a build with **Protect Content** ([10.2](#protect-content)) and deletes after the build. CMake copies it into the build tree as `IceContentKey.cpp` and compiles it into the executable (`-DICE_CONTENT_KEY_SOURCE`); without the flag the game gets no key and that copy is removed. |
 | `--start-scene "<path>"` | Initial scene (Web/Android/iOS). |
+| `--splash-path "<Content/...>"`, `--splash-image "<path>"`, `--splash-fit smart\|fill\|fit`, `--splash-background "#RRGGBB"`, `--no-splash-progress-bar` | The splash screen ([7.6](#76-splash-screen)) for the scripts that write `game.json` themselves. Android takes all but `--splash-image` (it reads the image from the packaged content), Web and iOS take all five, and the Xbox packaging script takes `--splash-image`, `--splash-fit` and `--splash-background` for `SplashScreenImage.png`. Without `--splash-path` the game has no splash screen. |
 | `--clean` | Wipe the intermediate build directory first. |
 | `--jobs <n>` | Parallel compile jobs. Defaults to an automatic value — see below. |
 | `--target <name>` / `--with-editor` | Build a different CMake target / include the editor (desktop and Apple scripts). |
@@ -2450,15 +2591,24 @@ Plus platform-specific flags:
   `--enable-consent`, `--enable-review`, `--enable-notifications`, `--enable-bluetooth`,
   `--enable-local-network`, `--enable-firebase`, `--enable-saved-games`, `--keystore`,
   `--key-alias`,
-  `--keystore-password`/`--keystore-pass-file`, `--key-password`/`--key-pass-file`.
+  `--keystore-password`/`--keystore-pass-file`, `--key-password`/`--key-pass-file`,
+  `--icon-res "<dir>"` (the launcher icons the editor made, as `mipmap-*` and `drawable-*`
+  folders of an Android `res` tree; used instead of `--icon`) and `--notification-icon` (the
+  `--icon-res` set has a notification icon: `game.json` gets `"NotificationIcon": true` and
+  notifications show it).
 * **Web** — `--renderer` (`webgpu`/`webgl2`), `--web3`/`--no-web3`,
-  `--main-loop`/`--no-main-loop`, `--pthreads`/`--no-pthreads`.
+  `--main-loop`/`--no-main-loop`, `--pthreads`/`--no-pthreads`, `--icon-dir "<dir>"` (the
+  page's icons and `manifest.webmanifest` made by the editor, copied next to the page instead
+  of being made from `--icon`).
 * **macOS** — `--deployment-target`, `--bundle-id`, `--category`, `--codesign-identity`,
   `--hardened-runtime`, `--entitlements`, `--notarize`, `--notary-profile`, `--dmg`.
 * **Xbox** — `--device-family desktop|xboxone|scarlett` on `build_xbox.bat`. The packaging
   script `create_game_package_xbox.bat` additionally takes `--game-dir`, `--game-name`,
   `--game-exe`, `--version`, `--device-family`, `--identity-name`, `--publisher-id`,
   `--publisher`, `--title-id`, `--store-id`, `--msa-app-id`, `--requires-live`, `--icon`,
+  `--icon-background "#RRGGBB"` (the background color of the tiles in `MicrosoftGame.config`
+  and behind the icon in `SplashScreenImage.png`; `#101418` when not given),
+  `--splash-image`/`--splash-fit`/`--splash-background`,
   `--format layout|msixvc` and `--skip-art` (reuse the `Images/` set already in the layout
   instead of regenerating it). The editor calls it twice: once with `--format layout`
   before the build manifest is hashed, so `MicrosoftGame.config` and `Images/` are covered
@@ -2467,7 +2617,9 @@ Plus platform-specific flags:
 * **Installer scripts** — `--game-dir`, `--game-name`, `--game-exe`, `--version`, `--arch`,
   `--config`, `--publisher`, `--homepage`, `--contact-email`, `--icon`, `--license`, plus
   `--format exe|msi|both` on `create_game_installer_windows.*` and
-  `--format deb|appimage|both` on `create_game_installer_linux.*`.
+  `--format deb|appimage|both` and `--icon-dir "<dir>"` (a `hicolor` set as `<size>.png`
+  files, installed at every size it has instead of one 256×256 icon made from `--icon`) on
+  `create_game_installer_linux.*`.
 * **iOS** — `--bundle-id`, `--team`, `--code-sign-identity`, `--provisioning-profile`,
   `--deployment-target`, `--destination`, `--export-method`, `--no-ipa`, `--orientation`,
   `--requires-fullscreen`, `--entitlements`, `--app-icon`, `--launch-screen`,
